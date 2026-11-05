@@ -10,9 +10,8 @@ Open Settings from Home, or hold ≡ anywhere except on Now Playing. The top of 
 | Output | Auto, 3.5 mm, 4.4 mm. Both jacks share the same DACs, so this picks the volume table. |
 | Filter | 1 to 5 |
 | Balance | Left to right |
-| Bluetooth level | Standard, or Louder: 6.5 dB more, up to the 3.5 mm jack's top level ([Bluetooth](bluetooth.md)) |
 
-Volume has 50 steps of 1 to 1.5 dB.
+Volume has 85 steps of 1 dB.
 
 ## Display
 

@@ -37,7 +37,7 @@ The player becomes a sound card: the computer's or phone's audio plays through t
 
 1. Set USB mode to DAC (or pick it when asked), and plug in. The player shows the sample rate and bit depth.
 2. On the computer, choose Rippl as the sound output.
-3. Set the volume on the computer, the player, or both. DAC mode has its own remembered volume, starting at 30 of 50. Start low.
+3. Set the volume on the computer, the player, or both. DAC mode has its own remembered volume, starting at 60 of 85. Start low.
 4. The player's buttons act like a headset's: ▶ play/pause, holding vol± next/previous, ≡ next when Menu button is set to Next track.
 5. Unplug when done, or hold ↩ for a second to go back to the player's own music.
 

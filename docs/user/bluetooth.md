@@ -17,7 +17,7 @@ Pairing with a PIN or a six-digit code isn't supported.
 - Music goes to Bluetooth whenever nothing is plugged into either jack. To switch to wired headphones, pause, plug them in and press play: while audio goes to Bluetooth the player can't see the jack.
 - Each play or resume waits about half a second before the music starts, so the headphones don't miss the opening.
 - The headphones' controls work: play, pause, next and previous, and in-ear detection pauses. If they disconnect, playback pauses.
-- Settings → Sound → **Bluetooth level** → *Louder* raises the level sent to the headphones by 6.5 dB, to the 3.5 mm jack's top level; the headphones' own volume is separate.
+- The player sends the level the 3.5 mm jack would get at the same volume; the headphones' own volume is separate.
 - With nothing connected for 5 minutes, Bluetooth switches off to save battery. It comes back when you open its screen, press play with nothing plugged in, or restart.
 
 A Bluetooth mark beside the play icon shows Bluetooth on (dim) or connected (bright). LDAC and other codecs beyond the module's own aren't supported.
