@@ -8,7 +8,7 @@ Open Settings from Home, or hold ≡ anywhere except on Now Playing. The top of 
 |---|---|
 | Gain | Low, High |
 | Output | Auto, 3.5 mm, 4.4 mm. Both jacks share the same DACs, so this picks the volume table. |
-| Filter | 1 to 5 |
+| Filter | The DAC's five filters, by name |
 | Balance | Left to right |
 
 Volume has 85 steps of 1 dB.

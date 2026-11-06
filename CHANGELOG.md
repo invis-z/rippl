@@ -18,7 +18,7 @@ The first Rippl release.
 
 - **Library:** paths up to 1,024 bytes play.
 - **Equaliser:** all formats are equalised on the second processor, which now decodes WAV and FLAC too.
-- **Volume:** 85 steps of exactly 1 dB; Bluetooth gets the 3.5 mm jack's level.
+- **Volume:** 85 steps of exactly 1 dB; Bluetooth gets the 3.5 mm jack's level. Filter names the DAC's five filters.
 - **Faces:** Turntable shows the cover as its label.
 - **Settings:** Start screen moves to System, Lyrics to Display.
 - Folders list tracks by disc, number and file name again.
