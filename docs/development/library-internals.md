@@ -52,9 +52,9 @@ A track is spoken word when its first folder is `Audiobooks`, `Audiobook`, `Podc
 
 ## Building
 
-`library/library_builder` builds from tracks in scan order with a fixed block of RAM (360 KB on the player) and scratch space on the card. RAM holds only what one step needs: buffers, small caches and a few 16-bit columns.
+`library/library_builder` builds from tracks in scan order with a fixed block of RAM (360 KB on the player) and scratch space on the card. Nothing in RAM grows with the number of tracks, albums or folders: wherever a step needs values by number, they go to the card as (number, value) pairs and come back through an external merge sort.
 
-1. **Scan:** each track becomes a 48-byte row on the card with its texts in a heap; folders become 8-byte rows, found again through a hash of (parent, name) in RAM.
+1. **Scan:** each track becomes a 48-byte row on the card with its texts in a heap; folders become rows with a 64-bit path hash, renumbered after the scan if siblings arrived out of order.
 2. **Album artists:** tracks without the tag get their album's shared artist in a sort-and-merge pass.
 3. **Ranking:** every field is ranked by an external merge sort (sorted chunks in RAM, up to 32-way merges), giving a dense key rank per track.
 4. **Views:** albums, track order, group links, folders and All Songs are built from integer tuples with the same sort, in the PC's order. Playlists resolve through tables of casefolded path and file-name hashes, confirmed against the real paths.
