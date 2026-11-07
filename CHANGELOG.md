@@ -22,6 +22,7 @@ The first Rippl release.
 - **Volume:** 85 steps of exactly 1 dB; Bluetooth gets the 3.5 mm jack's level. Filter names the DAC's five filters.
 - **Faces:** Turntable shows the cover as its label.
 - **Settings:** Start screen moves to System, Lyrics to Display.
+- Updates: the install percentage has its own line, and the player restarts by itself after an update.
 - **Folders:** Music → Folders is read live from the card, folders first, sorted by name.
 
 ### Removed

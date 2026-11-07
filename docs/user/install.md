@@ -48,7 +48,7 @@ EchoPod (up to 0.12.0) accepts 5 MiB images like Rippl's, but looks only for `HI
 
 1. Copy the new `RIPPL.IMG` to the top level of internal storage.
 2. Eject both drives. The player shows "Checking RIPPL.IMG", then "Installing update" with a percentage, then "Update installed".
-3. Unplug, then hold Power to turn the player off and on again.
+3. Unplug. The player restarts into the new version.
 
 The updater checks the image before writing, skips an image that is already installed, writes one firmware slot at a time and reads every chunk back. It looks for `RIPPL.IMG` first, then `ECHOMINI.IMG`, then `HIFIEC97.IMG` down to `HIFIEC00.IMG`. Leave no `HIFIECnn.IMG` on the drive afterwards, so FiiO's firmware won't reinstall it if you ever go back. `RIPPL.IMG` can stay.
 
@@ -58,6 +58,6 @@ The updater checks the image before writing, skips an image that is already inst
 2. Delete `RIPPL.IMG` and any `HIFIEC90.IMG` from internal storage.
 3. Copy FiiO's `HIFIECnn.IMG` (for example `HIFIEC40.IMG`) to the top level of internal storage, unchanged. Don't use the `MINIVnnn.IMG` from the same zip: that one is for the 512 MB model.
 4. Eject both drives. The player checks the file and shows "Installing FiiO firmware", then "FiiO firmware installed".
-5. Take the microSD card out, unplug, then hold Power to turn the player off and on again. FiiO's firmware starts, shows "Updating" for a minute or two while it installs the same file, and deletes it.
+5. Take the microSD card out, then unplug. The player restarts into FiiO's firmware, which shows "Updating" for a minute or two while it installs the same file, and deletes it.
 
 To switch to another custom firmware, go back to FiiO's first: Rippl only installs its own images and FiiO's.

@@ -30,7 +30,7 @@ Enter maskrom first ([recovery](recovery.md#2-enter-recovery-mode)). Both read-b
    - Windows: `Copy-Item build\device\RIPPL.IMG E:\` and `Get-FileHash E:\RIPPL.IMG`.
    - macOS: `cp -X build/device/RIPPL.IMG "/Volumes/ECHO MINI/"`, remove the `._RIPPL.IMG` it leaves, and `shasum -a 256` both copies.
 3. Eject both drives. The player shows "Checking RIPPL.IMG", "Installing update" with a percentage, then "Update installed".
-4. Unplug, hold Power to switch off, then switch on. The new build starts.
+4. Unplug. The player restarts into the new build about half a second later.
 
 Before writing, the updater checks the image's shape, load rows, entry vector, header copy and CRC. It writes slot 2, then slot 1, reading every chunk back. It also accepts FiiO's own 8 GB image and refuses the 512 MB model's.
 
