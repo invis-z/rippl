@@ -571,10 +571,13 @@ class ResidentTablesTest(unittest.TestCase):
         opus_end = (make_image.CORE1_OPUS_OFFSET + make_image.CORE1_MODULE_HEADER_SIZE
                     + make_image.CORE1_MODULE_CAPACITY)
         self.assertEqual(opus_end, make_image.RESIDENT_OFFSET)
+        self.assertLessEqual(make_image.RESIDENT_OFFSET + make_image.RESIDENT_CAPACITY,
+                             make_image.CORE1_MP3_OFFSET)
         self.assertEqual(make_image.NP_FACES_OFFSET,
-                         make_image.RESIDENT_OFFSET + make_image.RESIDENT_CAPACITY)
-        self.assertEqual(make_image.CORE1_MP3_OFFSET,
-                         make_image.NP_FACES_OFFSET + make_image.NP_FACES_CAPACITY)
+                         make_image.CORE1_MP3_OFFSET + make_image.CORE1_MODULE_HEADER_SIZE
+                         + make_image.CORE1_MODULE_CAPACITY)
+        self.assertLessEqual(make_image.NP_FACES_OFFSET + make_image.NP_FACES_CAPACITY,
+                             make_image.CORE1_FLAC_OFFSET)
         self.assertEqual(0x0308F000, make_image.NP_FACES_END)
         self.assertNotIn(0x23FA00, [low for low, _ in make_image.GLYPH_REGIONS])
         self.assertEqual(3, len(make_image.GLYPH_REGIONS))
@@ -599,7 +602,7 @@ class ResidentTablesTest(unittest.TestCase):
 
     def test_the_tables_come_from_the_elf_resident_section(self):
         parts = firmware(resident=self.resident(b"\x01\x02\x03\x04"))
-        section = (".resident", SHT_PROGBITS, SHF_ALLOC, 0x0309A800, parts.resident,
+        section = (".resident", SHT_PROGBITS, SHF_ALLOC, 0x0304A000, parts.resident,
                    len(parts.resident))
         self.assertEqual(parts, make_image.firmware_from_elf(firmware_elf(parts, [section])))
 
@@ -633,7 +636,7 @@ class NpFacesTest(unittest.TestCase):
         parts = firmware(code_tail=b"!C" * 40, np_faces=faces)
         image = build(parts)
         offset = make_image.NP_FACES_OFFSET
-        self.assertEqual(0x23CA00, offset)
+        self.assertEqual(0x260200, offset)
         self.assertEqual(b"RNPF", image[offset:offset + 4])
         self.assertEqual(len(faces), word(image, offset + 4))
         self.assertEqual(make_image.crc32(faces[16:]), word(image, offset + 8))

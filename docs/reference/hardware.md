@@ -20,9 +20,9 @@ A map of the Echo Mini hardware Rippl drives, for reading `platform/device`. Mos
 | Range | Size | Use |
 |---|---|---|
 | `0x03004000`–`0x0304A000` | 280 KB | Core 0 data RAM (cleared by the boot ROM) |
-| `0x0304A000`–`0x03050000` | 24 KB | Free once Rippl runs. FiiO's loader runs from `0x0304A000`–`0x0304D9DC` while it loads Rippl, so nothing loaded or cleared at boot may reach `0x0304A000` |
+| `0x0304A000`–`0x03050000` | 24 KB | Free once Rippl runs: the resident tables. FiiO's loader runs from `0x0304A000`–`0x0304D9DC` while it loads Rippl, so nothing loaded or cleared at boot may reach `0x0304A000` |
 | `0x03050000`–`0x0307A000` | 168 KB | Core 0 code |
-| `0x0307A000`–`0x0309EFFF` | 148 KB | High RAM: overlays (rescan, USB), language pack (`0x0308F000`, 12 KB), glyph cache (`0x03092000`, 34 KB), resident tables (`0x0309A800`, 18 KB) |
+| `0x0307A000`–`0x0309EFFF` | 148 KB | High RAM: overlays (rescan, USB), language pack (`0x0308F000`, 16 KB), glyph cache (`0x03093000`, 48 KB) |
 | `0x01000000`–`0x0105FFFF` | 384 KB | Core 1 RAM; rescan scratch while playback is stopped |
 
 ## Display
