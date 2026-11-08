@@ -358,3 +358,6 @@ STR_SETTINGS_BUTTONS = Knapper
 STR_SETTINGS_SYSTEM = System
 STR_MENU_CHAPTERS = Kapitler
 STR_SETTINGS_PLAY_MODE_ICONS = Ikoner for bland og gentag
+STR_SETTINGS_EQ_WIDE_LINE_1 = EQ er slået fra for
+STR_SETTINGS_EQ_WIDE_LINE_2 = 32-bit-spor
+STR_SETTINGS_EQ_WIDE_HINT = EQ er slået fra for 32-bit-spor
