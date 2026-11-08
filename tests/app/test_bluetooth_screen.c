@@ -158,7 +158,7 @@ static void the_connected_device_shows_its_state(void)
     CHECK(row_is(1, "OnePlus Buds 3", "Connected"));
     CHECK(row_is(2, "Pair new device", ""));
     tap(screen, KEY_VOLUME_UP, START_MS + 200);
-    CHECK(line_is(BLUETOOTH_SCREEN_HINT_LINE, "Play disconnects · hold Play forgets"));
+    CHECK(line_is(BLUETOOTH_SCREEN_HINT_LINE, "Play disconnects · hold Play to forget"));
     tap(screen, KEY_PLAY, START_MS + 300);
     CHECK_EQUAL(1, fake_hal_bluetooth_disconnect_count());
 }
@@ -202,7 +202,7 @@ static void play_on_a_disconnected_saved_device_reconnects(void)
     fake_hal_bluetooth()->state = HAL_BLUETOOTH_READY;
     screen->update(screen->context, START_MS + 100);
     tap(screen, KEY_VOLUME_UP, START_MS + 200);
-    CHECK(line_is(BLUETOOTH_SCREEN_HINT_LINE, "Play connects · hold Play forgets"));
+    CHECK(line_is(BLUETOOTH_SCREEN_HINT_LINE, "Play connects · hold Play to forget"));
     tap(screen, KEY_PLAY, START_MS + 300);
     CHECK(row_is(1, "OnePlus Buds 3", "Connecting…"));
     step_link(START_MS + 400);

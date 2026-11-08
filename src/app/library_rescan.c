@@ -232,7 +232,7 @@ static const char *error_text(ScanResult result)
     case SCAN_NO_ROOM:
         return i18n_text(STR_RESCAN_NO_ROOM);
     case SCAN_NO_CODE:
-        return i18n_text(STR_RESCAN_NO_CODE);
+        return i18n_text(STR_RESCAN_NO_MODULE);
     case SCAN_RESTART_NEEDED:
         return i18n_text(STR_RESCAN_RESTART_NEEDED);
     case SCAN_CARD_UNREADABLE:

@@ -112,11 +112,11 @@ static void the_last_usb_row_flags_writes_after_an_eject(void)
     CHECK(text_is("Ejected W0/0 A2", text));
 }
 
-static void the_last_usb_row_says_when_no_computer_answered(void)
+static void the_last_usb_row_says_when_no_host_answered(void)
 {
     char text[DIAGNOSTICS_VALUE_CAPACITY];
     diagnostics_usb_last_text((HalUsbLast){.end = HAL_USB_END_NO_HOST}, text, sizeof text);
-    CHECK(text_is("No computer", text));
+    CHECK(text_is("No host", text));
 }
 
 static void the_usb_errors_row_is_none_without_a_session_or_trouble(void)
@@ -599,7 +599,7 @@ int main(void)
         TEST_CASE(the_last_usb_row_shows_a_clean_eject_and_the_sectors_written),
         TEST_CASE(the_last_usb_row_counts_drives_left_mounted_at_unplug),
         TEST_CASE(the_last_usb_row_flags_writes_after_an_eject),
-        TEST_CASE(the_last_usb_row_says_when_no_computer_answered),
+        TEST_CASE(the_last_usb_row_says_when_no_host_answered),
         TEST_CASE(the_usb_errors_row_is_none_without_a_session_or_trouble),
         TEST_CASE(the_usb_errors_row_lists_each_kind_of_trouble),
         TEST_CASE(the_usb_errors_row_marks_a_session_that_started_at_full_speed),

@@ -1374,7 +1374,7 @@ static void a_library_segment_that_cannot_be_made_is_not_called_a_full_card(void
     fake_hal_set_reserve_result(HAL_RESERVE_FAILED);
     app_request_rescan();
     step();
-    CHECK(toast_is("Could not write the library"));
+    CHECK(toast_is("Couldn't write the library"));
 }
 
 static void a_missing_library_file_on_a_full_card_says_there_is_no_room(void)

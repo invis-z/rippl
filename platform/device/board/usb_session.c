@@ -247,7 +247,7 @@ static void remember_session(UsbSessionEnd end)
 
 static UsbSessionEnd run(void)
 {
-    app_show_notice("USB", i18n_text(STR_USB_COMPUTER_FOUND));
+    app_show_notice("USB", i18n_text(STR_USB_STARTING));
     vbus_debounce_start(&vbus);
     fallback = (UsbFallback){.watching = false};
     prepare_port();
