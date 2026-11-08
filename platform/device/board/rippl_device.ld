@@ -6,13 +6,23 @@ MEMORY
     CODE_RAM (rx) : ORIGIN = 0x03050000, LENGTH = 0x2A000
     HIGH_RAM (rw) : ORIGIN = 0x0307A000, LENGTH = 0x11A00
     NP_FACES_RAM (rx) : ORIGIN = 0x0308BA00, LENGTH = 0x3600
-    LANGUAGE_RAM (rw) : ORIGIN = 0x0308F000, LENGTH = 0x3000
-    GLYPH_RAM (rw) : ORIGIN = 0x03092000, LENGTH = 0x8800
-    RESIDENT_RAM (rw) : ORIGIN = 0x0309A800, LENGTH = 0x4800
+    LANGUAGE_RAM (rw) : ORIGIN = 0x0308F000, LENGTH = 0x4000
+    GLYPH_RAM (rw) : ORIGIN = 0x03093000, LENGTH = 0xC000
+    RESIDENT_RAM (rw) : ORIGIN = 0x0304A000, LENGTH = 0x6000
 }
 
 SECTIONS
 {
+    .resident :
+    {
+        device_resident_start = .;
+        LONG(0) LONG(0) LONG(0) LONG(0)
+        *(.resident .resident.*)
+        *(.rodata.cvt1 .rodata.cvt1.* .rodata.cvt2 .rodata.cvt2.* .rodata.uc437 .rodata.uc437.* .rodata.ExCvt .rodata.ExCvt.*)
+        . = ALIGN(4);
+        device_resident_end = .;
+    } > RESIDENT_RAM
+
     .code :
     {
         KEEP(*(.code_vectors))
@@ -62,15 +72,6 @@ SECTIONS
         . = ALIGN(4);
     } > GLYPH_RAM
 
-    .resident :
-    {
-        device_resident_start = .;
-        LONG(0) LONG(0) LONG(0) LONG(0)
-        *(.resident .resident.*)
-        . = ALIGN(4);
-        device_resident_end = .;
-    } > RESIDENT_RAM
-
     .np_faces :
     {
         LONG(0) LONG(0) LONG(0) LONG(0)
@@ -94,6 +95,6 @@ ASSERT(ADDR(.code) == 0x03050000, "the code vector table must be at 0x03050000")
 ASSERT(ADDR(.data) == 0x03004000, "the entry vector must be at 0x03004000")
 ASSERT(SIZEOF(.data) == 8, "only the entry vector may be in .data: make initialised globals const")
 ASSERT(device_noinit_end <= 0x0304A000, ".data, .bss and .noinit must end below 0x0304A000")
-ASSERT(ADDR(.resident) == 0x0309A800, "the resident tables must start at 0x0309A800")
+ASSERT(ADDR(.resident) == 0x0304A000, "the resident tables must start at 0x0304A000")
 ASSERT(ADDR(.np_faces) == 0x0308BA00, "the Now Playing faces must start at 0x0308BA00")
 ASSERT(NOW_PLAYING_FACES == 0x0308BA10, "the Now Playing faces entry must follow the 16-byte header")

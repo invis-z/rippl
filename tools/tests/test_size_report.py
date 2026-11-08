@@ -145,7 +145,7 @@ class ReportTest(unittest.TestCase):
         self.assertEqual(lines[0], "code window: 4,096 of 172,032 bytes, 167,936 free")
         self.assertEqual(lines[1], "data RAM (.data + .bss): 131,080 of 286,720 bytes, "
                                    "155,640 free")
-        self.assertEqual(lines[2], "resident tables: 15,152 of 18,432 bytes, 3,280 free")
+        self.assertEqual(lines[2], "resident tables: 15,152 of 24,576 bytes, 9,424 free")
         self.assertEqual(lines[3], "np_faces: 6,160 of 13,824 bytes, 7,664 free")
         self.assertEqual(lines[4], ".high_ram: 69,632 of 72,192 bytes, 2,560 free")
         self.assertEqual(lines[5], "rescan overlay: 81,920 of 86,016 bytes, 4,096 free")

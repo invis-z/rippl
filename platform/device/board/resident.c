@@ -6,7 +6,7 @@
 
 #define RESIDENT_IMAGE_OFFSET 0x238200u
 #define RESIDENT_MAGIC 0x53455252u
-#define RESIDENT_END 0x0309F000u
+#define RESIDENT_END 0x03050000u
 
 extern uint8_t device_resident_start[];
 extern uint8_t device_resident_end[];

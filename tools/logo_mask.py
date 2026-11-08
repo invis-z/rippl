@@ -142,14 +142,14 @@ def packed(levels):
 
 
 def render(svg, style):
-    source = ['#include "rippl_logo_data.h"', ""]
+    source = ['#include "rippl_logo_data.h"', "", '#include "core/resident.h"', ""]
     header = ["#pragma once", "", "#include <stdint.h>", "", "enum {"]
     header += [f"    {name}_SIDE = {side}," for name, side in SIZES.items()]
     header += [f"    RIPPL_LOGO_LEVELS = {LEVELS}", "};", ""]
     for name, side in SIZES.items():
         data = packed(coverage(svg, side))
         header.append(f"extern const uint8_t {name}_COVERAGE[{len(data)}];")
-        source.append(f"const uint8_t {name}_COVERAGE[{len(data)}] = {{")
+        source.append(f"RIPPL_RESIDENT const uint8_t {name}_COVERAGE[{len(data)}] = {{")
         source.append(", ".join(f"0x{value:02X}" for value in data) + "};")
         source.append("")
     header.append("")
