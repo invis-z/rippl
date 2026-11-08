@@ -35,7 +35,7 @@ Music opens Cover Flow, Albums, Artists, Album Artists, Genres, Folders, All Son
 
 ## Portrait mode
 
-Settings → Display → Orientation offers Landscape, Portrait and Portrait, flipped; pick whichever puts the buttons where you like them. In portrait, Home shows the album art under the menu, Now Playing puts the cover above the track, and Cover Flow scrolls top to bottom. The volume rocker turns with the screen, for lists, volume, skips and seeking alike.
+Settings → Display → Orientation offers Landscape, Portrait and Portrait, flipped; Portrait suits the right hand, and Portrait, flipped is the other way up. In portrait, Home shows the album art under the menu, Now Playing puts the cover above the track, and Cover Flow scrolls top to bottom. The volume rocker turns with the screen for lists and volume, so its top end goes up and is louder, while holding skips and seeks with the same end as in landscape.
 
 ## Charging
 

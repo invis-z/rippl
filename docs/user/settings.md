@@ -48,7 +48,7 @@ Cover Flow and the cover panel on Home stay dark on every theme.
 | Setting | Values |
 |---|---|
 | Volume buttons | *Tap: volume, hold: skip* (default), *Tap: skip, hold: volume*, *Tap: volume, hold: seek* |
-| Swap volume buttons | Turns + and − around everywhere: volume, lists, skips and seeking |
+| Swap volume buttons | Turns the volume direction around; lists, skips and seeking stay |
 | Menu button | ≡ on Now Playing opens Up Next (default) or skips to the next track |
 | Power on | Press, or Hold: start only when Power is held for about a second, so a tap in a pocket doesn't start it |
 

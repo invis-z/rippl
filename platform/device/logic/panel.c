@@ -15,7 +15,7 @@ enum {
     COMMAND_DISPLAY_ON = 0x29
 };
 
-static const uint8_t MEMORY_ACCESS_FOR[PANEL_ROTATION_COUNT] = {0x60, 0xC0, 0x00};
+static const uint8_t MEMORY_ACCESS_FOR[PANEL_ROTATION_COUNT] = {0x60, 0x00, 0xC0};
 
 static const uint8_t VARIANT_B_STEPS[] = {
     0x11, 0,    0x36, 1,    0x60, 0x3A, 1,    0x05, 0xA4, 2,    0x44, 0x44, 0xB2, 5,

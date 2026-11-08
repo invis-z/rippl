@@ -22,19 +22,19 @@ static void landscape_keeps_the_rocker(void)
     other_keys_never_move(ORIENTATION_LANDSCAPE);
 }
 
-static void portrait_swaps_the_rocker(void)
+static void portrait_keeps_the_rocker(void)
 {
-    CHECK(rocker_swapped_in(ORIENTATION_PORTRAIT));
-    CHECK_EQUAL(KEY_VOLUME_DOWN, oriented(ORIENTATION_PORTRAIT, KEY_VOLUME_UP));
-    CHECK_EQUAL(KEY_VOLUME_UP, oriented(ORIENTATION_PORTRAIT, KEY_VOLUME_DOWN));
+    CHECK(!rocker_swapped_in(ORIENTATION_PORTRAIT));
+    CHECK_EQUAL(KEY_VOLUME_UP, oriented(ORIENTATION_PORTRAIT, KEY_VOLUME_UP));
+    CHECK_EQUAL(KEY_VOLUME_DOWN, oriented(ORIENTATION_PORTRAIT, KEY_VOLUME_DOWN));
     other_keys_never_move(ORIENTATION_PORTRAIT);
 }
 
-static void portrait_flipped_keeps_the_rocker(void)
+static void portrait_flipped_swaps_the_rocker(void)
 {
-    CHECK(!rocker_swapped_in(ORIENTATION_PORTRAIT_FLIPPED));
-    CHECK_EQUAL(KEY_VOLUME_UP, oriented(ORIENTATION_PORTRAIT_FLIPPED, KEY_VOLUME_UP));
-    CHECK_EQUAL(KEY_VOLUME_DOWN, oriented(ORIENTATION_PORTRAIT_FLIPPED, KEY_VOLUME_DOWN));
+    CHECK(rocker_swapped_in(ORIENTATION_PORTRAIT_FLIPPED));
+    CHECK_EQUAL(KEY_VOLUME_DOWN, oriented(ORIENTATION_PORTRAIT_FLIPPED, KEY_VOLUME_UP));
+    CHECK_EQUAL(KEY_VOLUME_UP, oriented(ORIENTATION_PORTRAIT_FLIPPED, KEY_VOLUME_DOWN));
     other_keys_never_move(ORIENTATION_PORTRAIT_FLIPPED);
 }
 
@@ -48,8 +48,8 @@ int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(landscape_keeps_the_rocker),
-        TEST_CASE(portrait_swaps_the_rocker),
-        TEST_CASE(portrait_flipped_keeps_the_rocker),
+        TEST_CASE(portrait_keeps_the_rocker),
+        TEST_CASE(portrait_flipped_swaps_the_rocker),
         TEST_CASE(the_two_portraits_disagree),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));

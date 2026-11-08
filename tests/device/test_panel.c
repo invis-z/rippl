@@ -134,7 +134,7 @@ static void a_partial_window_sets_its_columns_and_rows(void)
 
 static void each_rotation_sets_its_memory_access_mode(void)
 {
-    static const uint8_t modes[PANEL_ROTATION_COUNT] = {0x60, 0xC0, 0x00};
+    static const uint8_t modes[PANEL_ROTATION_COUNT] = {0x60, 0x00, 0xC0};
     for (int rotation = 0; rotation < PANEL_ROTATION_COUNT; rotation++) {
         Entry expected[] = {C(0x36), D(modes[rotation])};
         Recorder recorder;

@@ -1,6 +1,6 @@
 #include "settings/rocker.h"
 
-static const Orientation ROCKER_SWAPPED_ORIENTATION = ORIENTATION_PORTRAIT;
+static const Orientation ROCKER_SWAPPED_ORIENTATION = ORIENTATION_PORTRAIT_FLIPPED;
 
 bool rocker_swapped_in(Orientation orientation)
 {
