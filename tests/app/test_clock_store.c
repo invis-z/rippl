@@ -218,9 +218,6 @@ static void a_new_record_after_usb_sets_the_clock_the_chip_and_the_zone(void)
     CHECK_EQUAL(13, written.hour);
     CHECK_EQUAL(4, written.weekday);
     CHECK_EQUAL(wall_clock_zone_of(PLUS_ONE_HOUR), settings.options[OPTION_TIME_ZONE]);
-    uint32_t unix_time = 0;
-    CHECK(wall_clock_unix(&store.clock, START_MS, &unix_time));
-    CHECK_EQUAL(UNIX_2026_11_05_NOON, unix_time);
     CHECK(!clock_store_after_usb(&store, &settings, START_MS));
     CHECK_EQUAL(1, fake_hal_time_write_count());
 }
@@ -283,9 +280,6 @@ static void setting_the_time_by_hand_writes_the_chip_and_keeps_the_zone(void)
     CHECK_EQUAL(1, civil.day);
     CHECK_EQUAL(0, civil.hour);
     CHECK_EQUAL(wall_clock_zone_of(330), settings.options[OPTION_TIME_ZONE]);
-    uint32_t unix_time = 0;
-    CHECK(wall_clock_unix(&store.clock, START_MS, &unix_time));
-    CHECK_EQUAL(wall_clock_seconds_of(&wanted) - 330 * 60, unix_time);
 }
 
 static void setting_the_time_without_a_chip_still_runs_the_clock(void)
@@ -305,9 +299,6 @@ static void the_zone_setting_is_taken_from_the_settings_at_start(void)
     settings.options[OPTION_TIME_ZONE] = wall_clock_zone_of(PLUS_ONE_HOUR);
     fake_hal_set_time(chip_at(2026, 11, 5, 13, 0, 0));
     clock_store_start(&store, &settings, START_MS);
-    uint32_t unix_time = 0;
-    CHECK(wall_clock_unix(&store.clock, START_MS, &unix_time));
-    CHECK_EQUAL(UNIX_2026_11_05_NOON, unix_time);
 }
 
 int main(void)

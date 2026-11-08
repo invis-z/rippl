@@ -43,7 +43,6 @@ Cover Flow and the cover panel on Home stay dark on every theme.
 | Cover Flow order | By album artist or album title |
 | Artist albums | List or Cover Flow |
 | Folders & playlists | List or Cover Flow |
-| Listen history | Keeps a log of played songs for Last.fm (`.scrobbler.log` on the card) |
 
 ## Buttons
 

@@ -24,12 +24,9 @@ How the library is built is in [library internals](../development/library-intern
 | `/.rippl/rescan_times.bin` | *(none)* | 4,096 B | Player | Last rescan's timings |
 | `/.rippl/bluetooth.bin` | `BT` | 4,096 B | Player | Bluetooth on or off and pairings |
 | `/.rippl/equaliser.bin` | `EMEQ` | 4,096 B | Player | Equaliser choice |
-| `/.rippl/history.bin` | `EHST` | 1 MiB | Player | Listen history |
 | `/.rippl/update.bin` | `EUPD` | 4,096 B | Player | Last firmware update result |
 | `/.rippl/folders.bin` | `EMMF` | 4,096 B | Player | Top-level folders left out of the library |
 | `/.rippl/clock.bin` | `ECLK` | 20 B (not reserved) | A computer | The computer's clock |
-| `/.rippl/history-exported.txt` | *(text)* | | Player, `rippl_history.py` | Newest listen history record exported |
-| `/.scrobbler.log` | *(text)* | | Player | AudioScrobbler log of listens |
 
 The player reserves its files on every start, before the first frame (`app/card_files`): a file that exists is left alone, whatever its size, and a missing one is created at its size, along with `/.rippl` if needed.
 
@@ -230,36 +227,6 @@ Keeps what the firmware installer last did, so Diagnostics → Last update can s
 | 7 | `u8` | reserved (0) |
 | 8 | `u32` | the eMMC status word that CMD13 returned (card state in bits 12:9, ready-for-data in bit 8) |
 | 12 | `u32` | checksum: the bitwise complement of a 31-multiplier sum over the first 12 bytes |
-
-## Listen history (`history.bin`, `EHST`)
-
-Logs the songs the player played. The player turns it into `/.scrobbler.log` itself whenever it connects to a computer, and `tools/rippl_history.py` can do the same on a PC. It's a ring of 2,048 slots of 512 bytes; the player works out the slot count from the file's size. A record with sequence number `n` always sits in slot `(n − 1) mod slots`, so when the ring is full the newest record overwrites the oldest.
-
-| Offset | Type | Field |
-|---|---|---|
-| 0 | `char[4]` | magic `EHST` |
-| 4 | `u32` | sequence number, from 1, one more for every record |
-| 8 | `u32` | session, one more for every start of the player that writes a record |
-| 12 | `u8` | kind: 1 = a play, 2 = connected to a computer |
-| 13 | `u8` | track number (0 when unknown) |
-| 14 | `u16` | reserved (0) |
-| 16 | `u32` | start: milliseconds since the player started, when the play began |
-| 20 | `u32` | end: milliseconds since the player started, when the play ended |
-| 24 | `u32` | Unix time at the end, or 0 when the player doesn't know the time |
-| 28 | `u32` | milliseconds actually listened (pauses and skipped-over parts don't count) |
-| 32 | `u32` | the track's length in milliseconds (0 when unknown) |
-| 36 | `u32` | position in the track where the play began, in milliseconds |
-| 40 | `u32` | position in the track where the play ended, in milliseconds |
-| 44 | 464 B | artist, album and title, each UTF-8 and NUL-terminated, then zeros |
-| 508 | `u32` | FNV-1a checksum of bytes 0–507 |
-
-The artist and the album take at most 159 bytes each and the title gets the rest, cut at a whole UTF-8 character. A "connected to a computer" record has its start and end at the moment the USB session began and no names. A slot is a record when its magic, its checksum and its place (`(sequence − 1) mod slots`) all agree.
-
-### Scrobbler log and export marker
-
-`/.scrobbler.log` at the card's root is the AudioScrobbler 1.1 log Rockbox writes and Last.fm/ListenBrainz uploaders read: UTF-8 with LF line ends, three header lines (`#AUDIOSCROBBLER/1.1`, `#TZ/UTC`, `#CLIENT/Rippl <version>`), then one line per play: artist, album, title, track number (empty when 0), length in seconds, `L` (listened) or `S` (skipped), the Unix time (UTC) the play started, and an empty MusicBrainz ID, separated by tabs and ending with a tab and a newline.
-
-`/.rippl/history-exported.txt` is the sequence number of the newest record already exported, as ten digits and a newline (`0000000042`), shared by the player and `rippl_history.py`; both export only records with a higher number.
 
 ## Clock record (`clock.bin`, `ECLK`)
 

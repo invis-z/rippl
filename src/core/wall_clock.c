@@ -113,16 +113,6 @@ uint32_t wall_clock_local(const WallClock *clock, uint32_t now_ms)
     return clock->anchor_seconds + (now_ms - clock->anchor_ms) / MILLISECONDS_PER_SECOND;
 }
 
-bool wall_clock_unix(const WallClock *clock, uint32_t now_ms, uint32_t *unix_time)
-{
-    if (!clock->known || clock->zone == WALL_CLOCK_ZONE_UNSET) {
-        return false;
-    }
-    *unix_time = wall_clock_local(clock, now_ms) -
-                 (uint32_t)(wall_clock_zone_minutes(clock->zone) * SECONDS_PER_MINUTE);
-    return true;
-}
-
 uint32_t wall_clock_local_of_unix(uint32_t unix_time, uint8_t zone)
 {
     return unix_time + (uint32_t)(wall_clock_zone_minutes(zone) * SECONDS_PER_MINUTE);

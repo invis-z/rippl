@@ -102,22 +102,6 @@ static void the_clock_survives_the_millisecond_counter_wrapping(void)
     CHECK_EQUAL(UNIX_2026_11_05 + 10, wall_clock_local(&clock, 5000));
 }
 
-static void unix_time_needs_a_known_clock_and_a_zone(void)
-{
-    WallClock clock = {0};
-    uint32_t unix_time = 1;
-    CHECK(!wall_clock_unix(&clock, 0, &unix_time));
-    wall_clock_set(&clock, UNIX_2026_11_05, 0);
-    CHECK(!wall_clock_unix(&clock, 0, &unix_time));
-    clock.zone = wall_clock_zone_of(330);
-    CHECK(wall_clock_unix(&clock, 0, &unix_time));
-    CHECK_EQUAL(UNIX_2026_11_05 - 330 * 60, unix_time);
-    clock.zone = wall_clock_zone_of(-300);
-    CHECK(wall_clock_unix(&clock, 60000, &unix_time));
-    CHECK_EQUAL(UNIX_2026_11_05 + 60 + 300 * 60, unix_time);
-    CHECK_EQUAL(UNIX_2026_11_05 + 60, wall_clock_local_of_unix(unix_time, clock.zone));
-}
-
 static void zones_step_by_a_quarter_hour_from_minus_12_to_plus_14(void)
 {
     CHECK_EQUAL(106, WALL_CLOCK_ZONE_COUNT);
@@ -170,7 +154,6 @@ int main(void)
         TEST_CASE(civil_times_are_checked_against_the_calendar),
         TEST_CASE(the_clock_keeps_time_from_its_anchor),
         TEST_CASE(the_clock_survives_the_millisecond_counter_wrapping),
-        TEST_CASE(unix_time_needs_a_known_clock_and_a_zone),
         TEST_CASE(zones_step_by_a_quarter_hour_from_minus_12_to_plus_14),
         TEST_CASE(times_and_dates_format_with_zero_padding),
         TEST_CASE(zones_format_as_utc_offsets),

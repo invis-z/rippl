@@ -19,6 +19,7 @@ The first Rippl release.
 
 ### Removed
 
+- The listen history and `.scrobbler.log`.
 - echo-sync, which built the library on a computer, and the bookmark lister.
 
 ### Fixed

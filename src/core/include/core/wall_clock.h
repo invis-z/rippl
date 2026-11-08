@@ -45,7 +45,6 @@ int32_t wall_clock_zone_minutes(uint8_t zone);
 uint8_t wall_clock_zone_of(int32_t offset_minutes);
 void wall_clock_set(WallClock *clock, uint32_t local_seconds, uint32_t now_ms);
 uint32_t wall_clock_local(const WallClock *clock, uint32_t now_ms);
-bool wall_clock_unix(const WallClock *clock, uint32_t now_ms, uint32_t *unix_time);
 uint32_t wall_clock_local_of_unix(uint32_t unix_time, uint8_t zone);
 void wall_clock_time_text(const WallCivil *civil, char *text, size_t capacity);
 void wall_clock_date_time_text(const WallCivil *civil, char *text, size_t capacity);
