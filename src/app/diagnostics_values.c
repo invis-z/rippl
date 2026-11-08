@@ -80,7 +80,7 @@ void diagnostics_usb_last_text(HalUsbLast last, char *text, size_t capacity)
         return;
     }
     if (last.end == HAL_USB_END_NO_HOST) {
-        string_builder_append(&builder, i18n_text(STR_DIAG_USB_NO_COMPUTER));
+        string_builder_append(&builder, i18n_text(STR_DIAG_USB_NO_HOST));
         return;
     }
     char internal[ARGUMENT_CAPACITY];

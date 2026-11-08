@@ -25,7 +25,7 @@ Enter maskrom first ([recovery](recovery.md#2-enter-recovery-mode)). Both read-b
 
 ## Updates
 
-1. Connect the player. It shows "Computer found" and two drives appear.
+1. Connect the player. It shows "USB connected" and two drives appear.
 2. Copy the image to the top level of internal storage and compare hashes:
    - Windows: `Copy-Item build\device\RIPPL.IMG E:\` and `Get-FileHash E:\RIPPL.IMG`.
    - macOS: `cp -X build/device/RIPPL.IMG "/Volumes/ECHO MINI/"`, remove the `._RIPPL.IMG` it leaves, and `shasum -a 256` both copies.
@@ -42,7 +42,7 @@ Before writing, the updater checks the image's shape, load rows, entry vector, h
 | Diagnostics → Firmware | The commit you built (a `+` means uncommitted changes) |
 | Diagnostics → Key test | Every key registers |
 | Power | A tap toggles the screen; holding 2 s switches off (with a cable, the charge screen) |
-| USB | "Computer found", and the drives mount within about 10 s |
+| USB | "USB connected", and the drives mount within about 10 s |
 | Card | `/.rippl` with its save files, then the library in `/.rippl/library` and the covers in `/.rippl/covers`, committed with `/.rippl/manifest.bin` |
 
 ## Diagnostics

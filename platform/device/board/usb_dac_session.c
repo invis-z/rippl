@@ -347,7 +347,7 @@ static void start_session(void)
 void usb_dac_session(UsbShared *state)
 {
     shared = state;
-    app_show_notice(TITLE, i18n_text(STR_USB_COMPUTER_FOUND));
+    app_show_notice(TITLE, i18n_text(STR_USB_STARTING));
     uint8_t level = board_audio_volume_level();
     start_session();
     uint8_t starting_volume = shared->dac_volume;

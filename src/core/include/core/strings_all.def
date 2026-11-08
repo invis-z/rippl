@@ -3,5 +3,4 @@
 #include "core/strings_settings.def"
 #include "core/strings_player.def"
 #include "core/strings_system.def"
-#include "core/strings_library.def"
 #include "core/strings_language.def"
