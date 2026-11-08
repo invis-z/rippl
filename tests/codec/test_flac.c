@@ -210,8 +210,8 @@ static void blocks_of_16384_samples_decode_exactly(void)
 static void a_frame_larger_than_the_buffer_is_an_error(void)
 {
     Buffer flac = load("big_blocks_16", "flac");
-    FlacBlockBuffer small;
-    flac_use_block_buffer(&decoder, &small);
+    int32_t small[FLAC_MAX_CHANNELS][FLAC_SUBSET_BLOCK];
+    flac_set_buffers(&decoder, small[0], small[1], FLAC_SUBSET_BLOCK);
     CHECK_EQUAL(FLAC_OK, flac_open(&decoder, input_of(&flac)));
     CHECK_EQUAL(FLAC_ERROR, flac_decode_frame(&decoder));
     flac_set_buffers(&decoder, first_bank, second_bank, FLAC_MAX_BLOCK);

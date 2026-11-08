@@ -606,8 +606,3 @@ void flac_set_buffers(FlacDecoder *decoder, int32_t *first, int32_t *second, uin
     decoder->samples[1] = second;
     decoder->capacity = capacity;
 }
-
-void flac_use_block_buffer(FlacDecoder *decoder, FlacBlockBuffer *buffer)
-{
-    flac_set_buffers(decoder, buffer->samples[0], buffer->samples[1], FLAC_SUBSET_BLOCK);
-}

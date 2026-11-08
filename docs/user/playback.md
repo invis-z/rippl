@@ -8,7 +8,7 @@ Now Playing, the queue, lyrics, the equaliser and the formats Rippl plays.
 |---|---|---|---|---|
 | FLAC | `.flac` | 8–192 kHz | up to 24-bit | Blocks up to 16,384 samples |
 | ALAC | `.m4a` | 8–192 kHz | up to 24-bit | Mono and stereo |
-| WAV | `.wav` | 8–192 kHz | up to 32-bit | 32-bit is rounded to 24-bit |
+| WAV | `.wav` | 8–192 kHz | up to 32-bit | 32-bit goes to the DAC whole |
 | MP3 | `.mp3` | 8–48 kHz | — | Gapless with a LAME tag |
 | AAC | `.m4a` | 8–48 kHz | — | AAC-LC, mono and stereo; HE-AAC is refused |
 | Opus | `.opus` | 48 kHz | — | Mono and stereo, packets up to 60 ms |
@@ -58,4 +58,4 @@ The equaliser has FiiO's presets (Retro, Bass, Heavy, Pop, Jazz and Unique), a 7
 
 Open it from Settings → Equaliser or by holding ≡ on Now Playing. Moving through the list plays each preset; ▶ or ↩ keeps the one you're on. A file the player can't use stays in the list and says why. ▶ on **Custom** opens its bands, 63 Hz to 16 kHz: vol± choose a band, ▶ adjusts it by up to ±12 dB, holding ▶ sets it back to 0 dB.
 
-The player remembers the preset, and a file preset by its file name. It applies to Bluetooth too. It's off for 176.4 kHz and above and in USB DAC mode. Turning it on mid-track leaves the equalising to the main processor until the next track.
+The player remembers the preset, and a file preset by its file name. It applies to Bluetooth too. It's off for 176.4 kHz and above, for 32-bit tracks and in USB DAC mode. Turning it on mid-track restarts the second processor, so the music pauses for a moment.

@@ -28,7 +28,7 @@ Rippl is early firmware made by one person and tested on one player. Read this b
 - **Chapters** come from the `chpl` list only (up to 255 per file, to the second, without names).
 - **Equaliser load** has been measured only at 96 kHz 24-bit, with a 10-filter preset on white noise, the hardest case for FLAC: the second core was 82 % busy (16 % with the equaliser off).
 - **Gapless MP3** needs a LAME tag. After a seek, that track's silent end isn't trimmed.
-- After a firmware update, only FLAC and WAV play until the player restarts.
+- After a firmware update, nothing plays until the player restarts.
 
 ## Display
 
@@ -45,4 +45,4 @@ Rippl is early firmware made by one person and tested on one player. Read this b
 
 - ReplayGain, playback speed, HE-AAC, APE and DSD.
 - Bluetooth pairing with a PIN or code; LDAC.
-- The equaliser for tracks at 176.4 kHz and above and in DAC mode.
+- The equaliser for tracks at 176.4 kHz and above, for 32-bit tracks and in DAC mode.

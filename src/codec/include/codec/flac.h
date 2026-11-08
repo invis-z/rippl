@@ -73,10 +73,6 @@ typedef struct FlacDecoder {
     uint32_t capacity;
 } FlacDecoder;
 
-typedef struct FlacBlockBuffer {
-    int32_t samples[FLAC_MAX_CHANNELS][FLAC_SUBSET_BLOCK];
-} FlacBlockBuffer;
-
 FlacResult flac_open(FlacDecoder *decoder, FlacInput input);
 FlacResult flac_read_header(FlacBits *bits, FlacInput input, FlacInfo *info,
                             uint32_t *audio_offset);
@@ -88,4 +84,3 @@ FlacResult flac_seek(FlacDecoder *decoder, uint32_t sample);
 const int32_t *flac_channel(const FlacDecoder *decoder, int channel);
 void flac_set_lpc_hook(FlacDecoder *decoder, FlacLpcHook hook);
 void flac_set_buffers(FlacDecoder *decoder, int32_t *first, int32_t *second, uint32_t capacity);
-void flac_use_block_buffer(FlacDecoder *decoder, FlacBlockBuffer *buffer);

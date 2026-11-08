@@ -15,7 +15,7 @@ A map of the Echo Mini hardware Rippl drives, for reading `platform/device`. Mos
 
 ## Processor and memory
 
-- Core 0 runs Rippl. Core 1 runs one decoder program at a time (FLAC and ALAC; MP3; AAC; or Opus), loaded on demand, with an LPC accelerator beside it for FLAC.
+- Core 0 runs Rippl. Core 1 runs one decoder program at a time (FLAC, ALAC and WAV; MP3; AAC; or Opus), loaded on demand, with an LPC accelerator beside it for FLAC.
 
 | Range | Size | Use |
 |---|---|---|

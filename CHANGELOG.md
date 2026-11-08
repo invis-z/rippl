@@ -10,9 +10,14 @@ The first Rippl release.
 
 - **Files move from `/.echo` to `/.rippl`.** The first start sets the card up again: settings, the equaliser, resume, Up Next, favourites, bookmarks, Bluetooth devices, music folder choices and the library start fresh. Old `/.echo` files can be deleted.
 
+### Added
+
+- 32-bit WAV goes to the DAC with all 32 bits.
+
 ### Changed
 
 - **Library:** paths up to 1,024 bytes play.
+- **Equaliser:** all formats are equalised on the second processor, which now decodes WAV and FLAC too.
 - **Faces:** Turntable shows the cover as its label.
 - **Settings:** Start screen moves to System, Lyrics to Display.
 - Folders list tracks by disc, number and file name again.
