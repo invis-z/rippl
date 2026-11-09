@@ -45,3 +45,4 @@ The first Rippl release.
 
 - FLAC files starting with an ID3 tag play.
 - Corrupt FLAC and library files can no longer overflow the decoder or reader.
+- The big scroll letter is drawn sharp from a 64 px font.

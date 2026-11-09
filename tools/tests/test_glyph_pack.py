@@ -61,7 +61,7 @@ class CharacterSetTest(unittest.TestCase):
 
     def test_the_inter_faces_hold_latin_greek_cyrillic_and_vietnamese_letters(self):
         config = json.loads((ASSETS_DIRECTORY / "glyph_pack.json").read_text())
-        for face in config["faces"][2:]:
+        for face in [face for face in config["faces"] if face["name"].startswith("inter_")]:
             wanted = glyph_pack.face_characters(config, face)
             self.assertTrue(set(range(160, 256)) <= wanted)
             for character in "ĄęŁőŞğÇșțƠưЖжЯёΩλẠệ‧●„†‰′‹":
