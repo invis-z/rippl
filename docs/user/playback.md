@@ -6,8 +6,8 @@ Now Playing, the queue, lyrics, the equaliser and the formats Rippl plays.
 
 | Format | Extension | Sample rates | Bit depth | Notes |
 |---|---|---|---|---|
-| FLAC | `.flac` | 8–192 kHz | up to 24-bit | Blocks up to 16,384 samples |
-| ALAC | `.m4a` | 8–192 kHz | up to 24-bit | Mono and stereo |
+| FLAC | `.flac` | 8–192 kHz | up to 24-bit; 32-bit up to 96 kHz | Blocks up to 16,384 samples |
+| ALAC | `.m4a` | 8–192 kHz | up to 24-bit; 32-bit up to 96 kHz | Mono and stereo |
 | WAV | `.wav` | 8–192 kHz | up to 32-bit | 32-bit goes to the DAC whole |
 | MP3 | `.mp3` | 8–48 kHz | — | Gapless with a LAME tag |
 | AAC | `.m4a` | 8–48 kHz | — | AAC-LC, mono and stereo; HE-AAC is refused |
@@ -17,7 +17,7 @@ Now Playing, the queue, lyrics, the equaliser and the formats Rippl plays.
 - Files at 8–24 kHz are raised 2, 3, 4 or 6 times to 44.1 or 48 kHz with a 64-tap filter; 32 kHz plays natively.
 - `.m4b` audiobooks play as AAC or ALAC, with chapters ([audiobooks and podcasts](audiobooks-podcasts.md)).
 - APE, WMA, DSF, DFF and Ogg Vorbis appear in the library but don't play; Rippl says so. WebM isn't supported: `ffmpeg -i in.webm -c copy out.opus` turns WebM with Opus audio into a file Rippl plays.
-- AAC, Opus, and FLAC and ALAC above 96 kHz run the second processor at full speed, which may cost some battery.
+- AAC, Opus, 32-bit FLAC and ALAC, and FLAC and ALAC above 96 kHz run the second processor at full speed, which may cost some battery.
 
 Playback is gapless. MP3 needs the LAME tag that LAME and ffmpeg write; without one a short gap remains.
 
