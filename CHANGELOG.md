@@ -13,7 +13,7 @@ The first Rippl release.
 
 ### Added
 
-- 32-bit FLAC and ALAC up to 96 kHz. 32-bit WAV goes to the DAC with all 32 bits.
+- 352.8 and 384 kHz WAV, FLAC and ALAC, and 32-bit FLAC and ALAC up to 96 kHz. 32-bit WAV goes to the DAC with all 32 bits.
 - Daylight saving for the clock: Europe, US & Canada, Australia and New Zealand.
 - **DRE** setting for the DACs' dynamic range enhancement.
 - `/.rippl/rippl.log`, listing files the player couldn't open or use, with the reason.

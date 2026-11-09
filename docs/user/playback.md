@@ -6,9 +6,9 @@ Now Playing, the queue, lyrics, the equaliser and the formats Rippl plays.
 
 | Format | Extension | Sample rates | Bit depth | Notes |
 |---|---|---|---|---|
-| FLAC | `.flac` | 8–192 kHz | up to 24-bit; 32-bit up to 96 kHz | Blocks up to 16,384 samples |
-| ALAC | `.m4a` | 8–192 kHz | up to 24-bit; 32-bit up to 96 kHz | Mono and stereo |
-| WAV | `.wav` | 8–192 kHz | up to 32-bit | 32-bit goes to the DAC whole |
+| FLAC | `.flac` | 8–384 kHz | up to 24-bit; 32-bit up to 96 kHz | Blocks up to 16,384 samples |
+| ALAC | `.m4a` | 8–384 kHz | up to 24-bit; 32-bit up to 96 kHz | Mono and stereo |
+| WAV | `.wav` | 8–384 kHz | up to 32-bit | 32-bit goes to the DAC whole |
 | MP3 | `.mp3` | 8–48 kHz | — | Gapless with a LAME tag |
 | AAC | `.m4a` | 8–48 kHz | — | AAC-LC, mono and stereo; HE-AAC is refused |
 | Opus | `.opus` | 48 kHz | — | Mono and stereo, packets up to 60 ms |

@@ -2,14 +2,14 @@
 
 <p align="center">Replacement firmware for the Snowsky (FiiO) Echo Mini 8 GB music player.</p>
 
-Rippl gives the Echo Mini an iPod-style Cover Flow browser, a music library built on the player, favourites, playlists and an Up Next queue, with gapless hi-res playback up to 192 kHz. It's a fork of [EchoPod](https://github.com/BasilSkyWalk/echopod) 0.12.0, and isn't made or supported by FiiO.
+Rippl gives the Echo Mini an iPod-style Cover Flow browser, a music library built on the player, favourites, playlists and an Up Next queue, with gapless hi-res playback up to 384 kHz. It's a fork of [EchoPod](https://github.com/BasilSkyWalk/echopod) 0.12.0, and isn't made or supported by FiiO.
 
 > [!WARNING]
 > **Rippl is under active development, tested on one player, and comes with no warranty.** On-card file formats (`/.rippl` and settings) are unstable and may change or reset without migration between builds. Read the [known issues](docs/user/known-issues.md) before installing, and make sure you can [recover the player](docs/development/recovery.md).
 
 ## Features
 
-- **Playback:** FLAC, ALAC, WAV, MP3, AAC, Opus and QOA, gapless, from 8 kHz to 192 kHz, 32-bit FLAC and ALAC up to 96 kHz. Low-rate files are upsampled with a proper filter.
+- **Playback:** FLAC, ALAC, WAV, MP3, AAC, Opus and QOA, gapless, from 8 kHz to 384 kHz, 32-bit FLAC and ALAC up to 96 kHz. Low-rate files are upsampled with a proper filter.
 - **Library:** Cover Flow, Artists, Album Artists, Albums, Genres, Folders, All Songs, M3U playlists and Favourites, built on the player and kept current by incremental rescans.
 - **Now Playing:** the cover with lyrics from `.lrc` files, or one of four animated faces: Cassette, VU meters, Turntable and LCD deck.
 - **Queue:** shuffle by song or album, repeat, Up Next, and resume after power-off.
