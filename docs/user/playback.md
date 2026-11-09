@@ -14,7 +14,7 @@ Now Playing, the queue, lyrics, the equaliser and the formats Rippl plays.
 | Opus | `.opus` | 48 kHz | — | Mono and stereo, packets up to 60 ms |
 | QOA | `.qoa` | 8–48 kHz | 16-bit | Names come from the path; QOA has no tags |
 
-- Files at 8–32 kHz are raised 2, 3, 4 or 6 times, to 44.1, 48 or 96 kHz, by drawing straight lines between their samples.
+- Files at 8–24 kHz are raised 2, 3, 4 or 6 times to 44.1 or 48 kHz with a 64-tap filter; 32 kHz plays natively.
 - `.m4b` audiobooks play as AAC or ALAC, with chapters ([audiobooks and podcasts](audiobooks-podcasts.md)).
 - APE, WMA, DSF, DFF and Ogg Vorbis appear in the library but don't play; Rippl says so. WebM isn't supported: `ffmpeg -i in.webm -c copy out.opus` turns WebM with Opus audio into a file Rippl plays.
 - AAC, Opus, and FLAC and ALAC above 96 kHz run the second processor at full speed, which may cost some battery.

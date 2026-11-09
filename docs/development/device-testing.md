@@ -71,7 +71,7 @@ Four lines, times in milliseconds:
 
 ### Core 1 load
 
-`c` is a share of core 1's current clock. Core 1 runs at 200 MHz for AAC and Opus, for FLAC and ALAC above 96 kHz and while the equaliser is on; otherwise at 100 MHz.
+`c` is a share of core 1's current clock. Core 1 runs at 200 MHz for AAC and Opus, for FLAC and ALAC above 96 kHz, for rates it raises (8–24 kHz) and while the equaliser is on; otherwise at 100 MHz.
 
 ## When a build fails
 
