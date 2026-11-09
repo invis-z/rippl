@@ -54,13 +54,6 @@ void hal_bluetooth_scan(void)
     enter_state(HAL_BLUETOOTH_SCANNING);
 }
 
-void hal_bluetooth_stop_scan(void)
-{
-    if (bluetooth.status.state == HAL_BLUETOOTH_SCANNING) {
-        enter_state(HAL_BLUETOOTH_READY);
-    }
-}
-
 void hal_bluetooth_connect(const HalBluetoothDevice *device)
 {
     HalBluetoothState state = bluetooth.status.state;

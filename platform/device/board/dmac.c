@@ -20,9 +20,7 @@
 #define DMAC_CLEAR_ERR (DMAC_BASE + 0x358u)
 #define DMAC_CONFIG (DMAC_BASE + 0x398u)
 #define DMAC_CHANNEL_ENABLE (DMAC_BASE + 0x3A0u)
-#define DMAC_COMP_TYPE (DMAC_BASE + 0x3F8u)
 
-#define DW_AHB_DMAC_TYPE 0x44571110u
 #define CHANNEL_BIT 0x20u
 #define CHANNEL_WRITE_ENABLE 0x2000u
 #define CFG_LOW_I2S_TX 0x00000840u
@@ -37,11 +35,6 @@ enum {
 
 static bool active;
 static int suspend_depth;
-
-bool dmac_present(void)
-{
-    return register_read(DMAC_COMP_TYPE) == DW_AHB_DMAC_TYPE;
-}
 
 bool dmac_running(void)
 {

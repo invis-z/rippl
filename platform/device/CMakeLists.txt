@@ -12,12 +12,10 @@ add_executable(echo_device
     board/glyphs.c
     board/gpio.c
     board/jack.c
-    board/high_ram.c
     board/i2c.c
     board/language.c
     board/input.c
     board/libc.c
-    board/loop_bench.c
     board/main.c
     board/mmc.c
     board/overlay.c
@@ -41,7 +39,6 @@ add_executable(echo_core1
     core1/main.c
     core1/startup.c
     board/libc.c
-    board/loop_bench.c
 )
 set_target_properties(echo_core1 PROPERTIES
     SUFFIX .elf
@@ -223,7 +220,6 @@ if(CMAKE_CROSSCOMPILING)
         board/dmac.c
         board/emmc.c
         board/glyphs.c
-        board/high_ram.c
         board/i2c.c
         board/input.c
         board/jack.c

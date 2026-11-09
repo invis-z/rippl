@@ -77,7 +77,6 @@ BUILD_TAG_OFFSET = 0x30
 FW1_END_OFFSET = 0x80
 TEXT_FIELD_SIZE = 8
 VERSION_OFFSET = 0x004
-HEADER_MAGIC_OFFSET = 0x00C
 HEADER_MAGIC = 0x76543210
 SECTOR_FIELDS_OFFSET = 0x050
 SECTOR_FIELDS = (4, 0x200, 0, 0x200, 0, 0x200, 0, 0x200)
@@ -88,7 +87,6 @@ ELF_IDENT = b"\x7fELF\x01\x01"
 ELF_HEADER = struct.Struct("<16sHHIIIIIHHHHHH")
 ELF_SECTION = struct.Struct("<10I")
 ELF_SYMBOL = struct.Struct("<IIIBBH")
-SHT_SYMTAB = 2
 STB_GLOBAL = 1
 STB_WEAK = 2
 STT_OBJECT = 1
@@ -324,14 +322,6 @@ def glyph_faces_in(image):
     entries = [struct.unpack_from("<II", image, GLYPH_TABLE_OFFSET + 8 + 8 * index)
                for index in range(count)]
     return [image[offset:offset + size] for offset, size in entries]
-
-
-def split_image(image):
-    rows = tuple(ROW.unpack_from(image, TABLE_OFFSET + index * ROW.size)
-                 for index in range(TABLE_CAPACITY))
-    return ImageParts(header=image[:OUTER_HEADER_SIZE], rows=rows,
-                      payload=image[PAYLOAD_OFFSET:FW_SIZE],
-                      marker=image[MARKER_OFFSET:MARKER_OFFSET + MARKER_SIZE])
 
 
 def thumb_branch_target(address, first, second):

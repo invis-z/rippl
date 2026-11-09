@@ -4,7 +4,6 @@
 #include "device/tick_clock.h"
 #include "hal/system.h"
 #include "irq.h"
-#include "loop_bench.h"
 #include "registers.h"
 
 #define SYSTICK_ENABLE_INTERRUPT_CORE_CLOCK 0x7u
@@ -121,16 +120,6 @@ uint32_t hal_clock_microseconds(void)
     uint32_t microseconds = tick_clock_microseconds(&clock, read_counter());
     irq_restore(primask);
     return microseconds;
-}
-
-uint32_t loop_bench_now(void)
-{
-    return hal_clock_microseconds();
-}
-
-uint32_t loop_bench_since(uint32_t start)
-{
-    return (hal_clock_microseconds() - start) * hal_system_clock_mhz();
 }
 
 void board_delay_ms(uint32_t milliseconds)

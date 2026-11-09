@@ -21,6 +21,13 @@ GROUP_RECORD = struct.Struct("<IIHH")
 FOLDER_RECORD = struct.Struct("<IHHIHH")
 
 
+def excluded_folders(keys):
+    data = (library_index.FOLDERS_HEAD.pack(library_index.FOLDERS_MAGIC,
+                                            library_index.FOLDERS_VERSION, len(keys), 0) +
+            library_index.FOLDERS_KEYS.pack(*keys, *[0] * (library_index.FOLDERS_MAX - len(keys))))
+    return data + library_index.FOLDERS_CHECK.pack(library_index.fnv1a(data))
+
+
 def write_silent_flac(path, seconds):
     sample_rate, channels, bits = 44100, 2, 16
     packed = (sample_rate << 44) | ((channels - 1) << 41) | ((bits - 1) << 36)
@@ -167,21 +174,19 @@ class ExcludedFoldersTest(unittest.TestCase):
 
     def test_the_file_round_trips(self):
         keys = {library_index.folder_key(b"Rock"), 7}
-        data = library_index.encode_excluded_folders(sorted(keys))
+        data = excluded_folders(sorted(keys))
         self.assertEqual(140, len(data))
         self.assertEqual(b"EMMF\x01\x02\x00\x00", data[:8])
         self.assertEqual(keys, library_index.decode_excluded_folders(data))
 
     def test_a_damaged_or_missing_file_leaves_nothing_out(self):
-        data = bytearray(library_index.encode_excluded_folders([5]))
+        data = bytearray(excluded_folders([5]))
         data[9] ^= 1
         self.assertEqual(frozenset(), library_index.decode_excluded_folders(bytes(data)))
         self.assertEqual(frozenset(), library_index.decode_excluded_folders(bytes(140)))
         self.assertEqual(frozenset(), library_index.decode_excluded_folders(b"EMMF"))
         self.assertEqual(frozenset(),
                          library_index.read_excluded_folders(Path("no such") / "folders.bin"))
-        with self.assertRaises(ValueError):
-            library_index.encode_excluded_folders(range(33))
 
     def test_the_fixture_leaves_out_artist_b_and_lists(self):
         excluded = library_index.read_excluded_folders(FIXTURES / "scan_music_folders.bin")

@@ -21,13 +21,11 @@
 #define I2S_TXCR (I2S1_BASE + 0x00u)
 #define I2S_RXCR (I2S1_BASE + 0x04u)
 #define I2S_CKR (I2S1_BASE + 0x08u)
-#define I2S_FIFOLR (I2S1_BASE + 0x0Cu)
 #define I2S_DMACR (I2S1_BASE + 0x10u)
 #define I2S_INTCR (I2S1_BASE + 0x14u)
 #define I2S_INTSR (I2S1_BASE + 0x18u)
 #define I2S_XFER (I2S1_BASE + 0x1Cu)
 #define I2S_CLR (I2S1_BASE + 0x20u)
-#define I2S_TXDR (I2S1_BASE + 0x24u)
 
 #define ACODEC_MUX_CONTROL (ACODEC_BASE + 0x200u)
 #define ACODEC_M4 (ACODEC_BASE + 0x204u)
@@ -44,9 +42,7 @@
 #define CRU_I2S_DIVIDER 0x007F0004u
 #define CRU_I2S_OUTPUT 0x03000000u
 #define CRU_I2S_CLOCK 0x10000000u
-#define I2S_FORMAT_16_BIT_STEREO 0x000Fu
 #define I2S_FORMAT_32_BIT_WORDS 0x401Fu
-#define I2S_INTERRUPTS 0x01F00102u
 #define I2S_INTERRUPTS_FOR_DMA 0x01F00102u
 #define I2S_UNDERRUN 0x00000002u
 #define I2S_CLEAR_UNDERRUN 0x00000004u
@@ -57,19 +53,9 @@ enum {
     RESET_I2C0 = 0x1A,
     RESET_I2S1 = 0x04,
     I2C_TIMEOUT_MS = 10,
-    FIFO_TIMEOUT_MS = 10,
     I2C_BUS_KHZ = 100,
     I2C_AUTO_INCREMENT = 0x01,
     FRAME_CAPACITY = 8,
-    FIFO_LEVEL_MASK = 0x3F,
-    FIFO_FULL_LEVEL = 0x1E,
-    TONE_RATE_HZ = 44100,
-    TONE_MCLK_HZ = 11288960,
-    TONE_PERIOD_SAMPLES = 100,
-    TONE_AMPLITUDE = 9000,
-    DURATION_CHECK_SAMPLES = 64,
-    TONE_SEGMENT_MS = 2000,
-    TONE_GAP_MS = 400,
     I2S_RESET_MS = 1,
     I2S_CLEAR_MS = 2,
     ACODEC_SETTLE_MS = 5,
@@ -122,11 +108,6 @@ bool dac_path_is_up(void)
 bool dac_path_amp_on(void)
 {
     return amp_on;
-}
-
-HalToneDetail hal_audio_tone_detail(void)
-{
-    return (HalToneDetail){.stage = port.stage, .pending = port.pending};
 }
 
 static uint32_t frame_header(uint8_t *frame, uint8_t address, uint32_t map)
@@ -251,48 +232,6 @@ static void start_i2s(uint32_t divider, uint32_t format, uint32_t interrupts, bo
     }
 }
 
-static void set_i2s_divider(uint32_t divider)
-{
-    register_write(I2S_XFER, 0);
-    register_write(I2S_CKR, i2s_clock_register(divider));
-    register_write(I2S_XFER, 1);
-}
-
-static bool fifo_full(void)
-{
-    return (register_read(I2S_FIFOLR) & FIFO_LEVEL_MASK) >= FIFO_FULL_LEVEL;
-}
-
-static bool feed(int16_t left, int16_t right)
-{
-    if (fifo_full()) {
-        uint32_t start = hal_clock_milliseconds();
-        while (fifo_full()) {
-            if (hal_clock_milliseconds() - start >= FIFO_TIMEOUT_MS) {
-                return false;
-            }
-        }
-    }
-    register_write(I2S_TXDR, (uint32_t)(uint16_t)left | (uint32_t)(uint16_t)right << 16);
-    return true;
-}
-
-static bool play_for(const int16_t *samples, int count, uint32_t duration_ms)
-{
-    uint32_t start = hal_clock_milliseconds();
-    int index = 0;
-    for (uint32_t fed = 0;; fed++) {
-        if (fed % DURATION_CHECK_SAMPLES == 0 && hal_clock_milliseconds() - start >= duration_ms) {
-            return true;
-        }
-        int16_t sample = samples != NULL ? samples[index] : 0;
-        if (!feed(sample, sample)) {
-            return false;
-        }
-        index = index + 1 < count ? index + 1 : 0;
-    }
-}
-
 static void stop_i2s(void)
 {
     register_write(I2S_XFER, 0);
@@ -317,21 +256,6 @@ static uint8_t current_balance(void)
 static uint8_t current_volume(void)
 {
     return volume_known ? volume_value : DAC_VOLUME_MUTED;
-}
-
-static bool play_tone_segments(void)
-{
-    static int16_t samples[TONE_PERIOD_SAMPLES];
-    tone_fill(samples, TONE_PERIOD_SAMPLES, TONE_AMPLITUDE);
-    dac_output_on(&BUS, current_volume(), true);
-    applied_volume = current_volume();
-    if (!play_for(samples, TONE_PERIOD_SAMPLES, TONE_SEGMENT_MS) ||
-        !play_for(NULL, 1, TONE_GAP_MS)) {
-        return false;
-    }
-    set_i2s_divider(i2s_divider_rounded(TONE_MCLK_HZ, TONE_RATE_HZ));
-    return play_for(samples, TONE_PERIOD_SAMPLES, TONE_SEGMENT_MS) &&
-           play_for(NULL, 1, TONE_GAP_MS);
 }
 
 static void use_dac_pins_as_gpio(void)
@@ -395,21 +319,6 @@ static void stop_audio_path(void)
     dac_output_off(&BUS);
     applied_volume = DAC_VOLUME_MUTED;
     stop_i2s();
-}
-
-HalToneResult hal_audio_test_tone(void)
-{
-    hal_audio_dma_tone_stop();
-    dac_path_stop_if_up();
-    const AudioRate *rate = rate_of(TONE_RATE_HZ);
-    HalToneResult result = start_audio_path(rate, i2s_divider_truncated(rate->mclk, rate->rate),
-                                            I2S_FORMAT_16_BIT_STEREO, I2S_INTERRUPTS, true);
-    if (result != HAL_TONE_PLAYED) {
-        return result;
-    }
-    bool played = play_tone_segments();
-    stop_audio_path();
-    return played ? HAL_TONE_PLAYED : HAL_TONE_STALLED;
 }
 
 HalToneResult dac_path_start(uint32_t sample_rate)

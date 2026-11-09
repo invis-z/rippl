@@ -715,15 +715,6 @@ def folder_key(name, internal=False):
     return fnv1a(prefix + name)
 
 
-def encode_excluded_folders(keys):
-    keys = list(keys)
-    if len(keys) > FOLDERS_MAX:
-        raise ValueError(f"at most {FOLDERS_MAX} folders can be left out")
-    data = (FOLDERS_HEAD.pack(FOLDERS_MAGIC, FOLDERS_VERSION, len(keys), 0) +
-            FOLDERS_KEYS.pack(*keys, *[0] * (FOLDERS_MAX - len(keys))))
-    return data + FOLDERS_CHECK.pack(fnv1a(data))
-
-
 def decode_excluded_folders(data):
     if len(data) < FOLDERS_BYTES:
         return frozenset()

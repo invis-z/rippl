@@ -12,7 +12,6 @@
 #include "device/flac_accel.h"
 #include "device/tick_clock.h"
 #include "hal/system.h"
-#include "loop_bench.h"
 #include "registers.h"
 
 #define SYSTICK_ENABLE_CORE_CLOCK 0x5u
@@ -44,16 +43,6 @@ static void start_systick(void)
 static uint32_t ticks_since(uint32_t start)
 {
     return (start - register_read(SYSTICK_CURRENT)) & TICK_CLOCK_COUNTER_MASK;
-}
-
-uint32_t loop_bench_now(void)
-{
-    return register_read(SYSTICK_CURRENT);
-}
-
-uint32_t loop_bench_since(uint32_t start)
-{
-    return ticks_since(start);
 }
 
 static uint32_t accel_read(void *context, uint32_t address)
@@ -138,9 +127,6 @@ static Core1DecodeResult decode_flac(void *context, Core1Block *block)
 void core1_main(void)
 {
     start_systick();
-    HalLoopCycles cycles = hal_system_loop_cycles();
-    register_write(CORE1_SHARED_REGISTER_CENTI, cycles.register_centi);
-    register_write(CORE1_SHARED_MEMORY_CENTI, cycles.memory_centi);
     if (register_read(CORE1_SHARED_COMMAND) == CORE1_COMMAND_ACCEL) {
         run_accel_test();
     }

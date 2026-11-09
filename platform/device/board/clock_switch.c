@@ -139,11 +139,6 @@ void board_clock_record_boot(void)
                                   .core_hz = pll_core_hz(mode, clock_select, con0, con1)};
 }
 
-HalBootClocks hal_system_boot_clocks(void)
-{
-    return boot_clocks;
-}
-
 uint32_t board_boot_ticks_per_microsecond(void)
 {
     return pll_ticks_per_microsecond(boot_clocks.core_hz);

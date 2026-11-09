@@ -38,8 +38,6 @@ enum {
     FLAC_RATE_OFFSET = 18,
     WAV_FORMAT_OFFSET = 12,
     WAV_RATE_OFFSET = 24,
-    TONE_PERIOD_SAMPLES = 100,
-    TONE_AMPLITUDE = 9000,
     MILLISECONDS_PER_SECOND = 1000,
     JACK_POLL_MS = 10,
     SNIFF_BYTES = 12,
@@ -102,8 +100,6 @@ static uint32_t last_position;
 static uint32_t ring_words;
 static bool stopped_waiting;
 static uint32_t stopped_since_ms;
-static bool tone_active;
-static char last_path[AUDIO_ENGINE_PATH_CAPACITY];
 static uint8_t volume_level;
 static uint8_t stream_hardware_value;
 static void (*stream_service)(void);
@@ -272,7 +268,6 @@ static Core1Program program_for(SourceKind kind)
     return kind == SOURCE_AAC ? CORE1_PROGRAM_AAC : CORE1_PROGRAM_FLAC;
 }
 
-
 static AudioSource chosen_source(void)
 {
     if (source_kind == SOURCE_WAV) {
@@ -304,15 +299,9 @@ static void remember(char *copy, const char *path)
     copy[index] = '\0';
 }
 
-const char *board_audio_last_path(void)
-{
-    return last_path[0] != '\0' ? last_path : NULL;
-}
-
 static bool open_chosen(void *context, const char *path, uint32_t start_ms, AudioTrackInfo *track)
 {
     (void)context;
-    remember(last_path, path);
     TrackProbe probe = probe_path(path);
     source_kind = probe.kind;
     unknown_format = source_kind == SOURCE_UNKNOWN;
@@ -411,7 +400,7 @@ static void serve_fade(void)
 {
     if (stream_service != NULL) {
         stream_service();
-    } else if (engine_ready && transferring && !tone_active) {
+    } else if (engine_ready && transferring) {
         update_consumed();
         pump(consumed);
     }
@@ -535,14 +524,6 @@ static bool start_output(bool audible)
     return true;
 }
 
-static void stop_tone(void)
-{
-    if (tone_active) {
-        stop_path();
-        tone_active = false;
-    }
-}
-
 static void ensure_audio_clock(void)
 {
     if (hal_system_clock_mhz() < AUDIO_CLOCK_MHZ) {
@@ -614,7 +595,6 @@ bool hal_audio_play(const char *path, uint32_t start_ms, uint32_t token)
     ensure_engine();
     resting = false;
     deferred = false;
-    stop_tone();
     stop_transfer();
     choose_clock(path);
     core1_source_reset_equalizer(&core1_source);
@@ -958,7 +938,7 @@ static void poll_jack(void)
 void hal_audio_service(void)
 {
     poll_jack();
-    if ((transferring || tone_active) && dac_path_take_underrun()) {
+    if (transferring && dac_path_take_underrun()) {
         stats.output_underruns++;
         total_underruns++;
     }
@@ -966,7 +946,7 @@ void hal_audio_service(void)
         stream_service();
         return;
     }
-    if (!engine_ready || !transferring || tone_active) {
+    if (!engine_ready || !transferring) {
         return;
     }
     update_consumed();
@@ -980,7 +960,7 @@ void hal_audio_service(void)
 HalAudioStats hal_audio_stats(void)
 {
     HalAudioStats result = stats;
-    if (!engine_ready || !transferring || tone_active) {
+    if (!engine_ready || !transferring) {
         return result;
     }
     result.underruns = audio_engine_stats(&engine).underruns;
@@ -992,53 +972,6 @@ HalAudioStats hal_audio_stats(void)
                                         MILLISECONDS_PER_SECOND / rate);
     }
     return result;
-}
-
-HalToneResult hal_audio_dma_tone_start(uint32_t sample_rate)
-{
-    ensure_engine();
-    stop_tone();
-    stop_transfer();
-    audio_engine_stop(&engine);
-    if (!dmac_present()) {
-        return HAL_TONE_NO_DMAC;
-    }
-    stop_path();
-    HalToneResult result = dac_path_start(sample_rate);
-    if (result != HAL_TONE_PLAYED) {
-        return result;
-    }
-    path_up = true;
-    path_rate = sample_rate;
-    uint32_t *words = ring();
-    int16_t samples[TONE_PERIOD_SAMPLES];
-    tone_fill(samples, TONE_PERIOD_SAMPLES, TONE_AMPLITUDE);
-    for (uint32_t index = 0; index < RING_WORDS; index++) {
-        uint32_t frame = index / WORDS_PER_FRAME;
-        words[index] = (uint32_t)(uint16_t)samples[frame % TONE_PERIOD_SAMPLES] << 16;
-    }
-    dac_path_output_on();
-    tone_active = true;
-    if (!start_transfer(RING_WORDS, true)) {
-        tone_active = false;
-        stop_path();
-        return HAL_TONE_NO_DMAC;
-    }
-    return HAL_TONE_PLAYED;
-}
-
-void hal_audio_dma_tone_stop(void)
-{
-    stop_tone();
-}
-
-HalDmaToneStatus hal_audio_dma_tone_status(void)
-{
-    if (!tone_active) {
-        return (HalDmaToneStatus){.running = false, .position = 0};
-    }
-    uint32_t position = dma_loop_position(dmac_source(), ring_address(), ring_words);
-    return (HalDmaToneStatus){.running = dmac_running(), .position = position};
 }
 
 const char *board_audio_current_path(void)
@@ -1079,7 +1012,6 @@ void board_audio_shut_down(void)
     if (engine_ready) {
         audio_engine_stop(&engine);
     }
-    stop_tone();
     stop_path();
     board_core1_stop();
     using_core1 = false;

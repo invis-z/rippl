@@ -235,11 +235,6 @@ def locate_art(root, relative_paths):
     return folder_art(root, relative_paths)
 
 
-def find_art(root, relative_paths):
-    art = locate_art(root, relative_paths)
-    return None if art is None else art.data
-
-
 def art_stamp(card_path, first, second, third):
     numbers = STAMP_NUMBERS.pack(first & WORD_MASK, second & WORD_MASK, third & WORD_MASK)
     return fnv1a(numbers, fnv1a(card_path))

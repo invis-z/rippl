@@ -57,7 +57,6 @@ void bt_module_power_on(BtModule *module, uint32_t now_ms);
 void bt_module_power_off(BtModule *module);
 void bt_module_receive(BtModule *module, uint8_t byte, uint32_t now_ms);
 bool bt_module_scan(BtModule *module, uint32_t now_ms, BtModuleFrame *frame);
-bool bt_module_stop_scan(BtModule *module, uint32_t now_ms, BtModuleFrame *frame);
 bool bt_module_connect(BtModule *module, const HalBluetoothDevice *device, uint32_t now_ms,
                        BtModuleFrame *frame);
 bool bt_module_disconnect(BtModule *module, uint32_t now_ms, BtModuleFrame *frame);

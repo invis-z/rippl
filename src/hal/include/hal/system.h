@@ -15,7 +15,7 @@ enum {
     HAL_SAVING_PANEL_SLEEP = 1u << 3,
     HAL_SAVING_AMP_OFF = 1u << 4,
     HAL_SAVINGS_DEFAULT = HAL_SAVING_CORE1_SLEEP | HAL_SAVING_SLOW_CLOCK | HAL_SAVING_PAUSE_OFF |
-        HAL_SAVING_PANEL_SLEEP
+                          HAL_SAVING_PANEL_SLEEP
 };
 
 typedef struct HalPowerInfo {
@@ -42,20 +42,6 @@ typedef struct HalBootClocks {
     uint32_t pll_con1;
     uint32_t core_hz;
 } HalBootClocks;
-
-HalBootClocks hal_system_boot_clocks(void);
-
-typedef struct HalUsbCore {
-    bool captured;
-    uint32_t hwcfg2;
-    uint32_t hwcfg3;
-    uint32_t hwcfg4;
-    uint32_t usbcfg;
-    uint32_t rx_fifo;
-    uint32_t nptx_fifo;
-} HalUsbCore;
-
-HalUsbCore hal_system_usb_core(void);
 
 typedef enum HalUsbEnd {
     HAL_USB_END_NONE,
@@ -93,30 +79,7 @@ void hal_system_set_usb_mode(HalUsbMode mode);
 void hal_system_set_dac_volume(uint8_t level);
 void hal_system_set_usb_prompt(bool ask);
 
-typedef struct HalLoopCycles {
-    uint32_t register_centi;
-    uint32_t memory_centi;
-} HalLoopCycles;
-
-HalLoopCycles hal_system_loop_cycles(void);
-void hal_system_stall_test(void);
-void hal_system_watchdog_test(void);
 void hal_system_keep_alive(void);
-typedef enum HalHighRamStatus {
-    HAL_HIGH_RAM_OK,
-    HAL_HIGH_RAM_UNAVAILABLE,
-    HAL_HIGH_RAM_BAD_MEMORY,
-    HAL_HIGH_RAM_BAD_CALL
-} HalHighRamStatus;
-
-typedef struct HalHighRamTest {
-    HalHighRamStatus status;
-    uint32_t size;
-    uint32_t bad_address;
-    uint32_t call_result;
-} HalHighRamTest;
-
-HalHighRamTest hal_system_high_ram_test(void);
 bool hal_system_restart_pending(void);
 const void *hal_system_load_rescan_code(void);
 const void *hal_system_load_faces(void);
@@ -195,14 +158,6 @@ typedef enum HalCore1Status {
     HAL_CORE1_NO_STOP,
     HAL_CORE1_BUSY
 } HalCore1Status;
-
-typedef struct HalCore1Test {
-    HalCore1Status status;
-    uint32_t mhz;
-    HalLoopCycles cycles;
-} HalCore1Test;
-
-HalCore1Test hal_system_core1_test(void);
 
 typedef struct HalCore1Accel {
     HalCore1Status status;

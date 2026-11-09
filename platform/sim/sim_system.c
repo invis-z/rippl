@@ -42,16 +42,6 @@ uint32_t hal_system_build_day(void)
                                       date % BUILD_MONTH_DIVISOR);
 }
 
-HalBootClocks hal_system_boot_clocks(void)
-{
-    return (HalBootClocks){0};
-}
-
-HalUsbCore hal_system_usb_core(void)
-{
-    return (HalUsbCore){.captured = false};
-}
-
 HalUsbLast hal_system_usb_last(void)
 {
     return (HalUsbLast){.end = HAL_USB_END_NONE};
@@ -93,11 +83,6 @@ const void *hal_system_load_rescan_code(void)
     return &LIBRARY_SCAN_ENTRY;
 }
 
-HalHighRamTest hal_system_high_ram_test(void)
-{
-    return (HalHighRamTest){.status = HAL_HIGH_RAM_UNAVAILABLE};
-}
-
 void *hal_system_borrow_scratch(uint32_t *size)
 {
     static uint8_t scratch[384 * 1024];
@@ -116,22 +101,8 @@ void hal_system_return_scratch(void)
 {
 }
 
-void hal_system_stall_test(void)
-{
-}
-
 void hal_system_keep_alive(void)
 {
-}
-
-HalLoopCycles hal_system_loop_cycles(void)
-{
-    return (HalLoopCycles){0};
-}
-
-HalCore1Test hal_system_core1_test(void)
-{
-    return (HalCore1Test){.status = HAL_CORE1_UNAVAILABLE};
 }
 
 HalCore1Accel hal_system_core1_accel_test(void)
@@ -147,10 +118,6 @@ HalStartInfo hal_system_start_info(void)
 HalStackUsage hal_system_stack_usage(void)
 {
     return (HalStackUsage){.used = 0, .capacity = 0};
-}
-
-void hal_system_watchdog_test(void)
-{
 }
 
 const void *hal_system_load_faces(void)

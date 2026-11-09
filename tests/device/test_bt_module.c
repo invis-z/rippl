@@ -857,7 +857,7 @@ static void module_messages_are_kept_without_status_or_scan_replies(void)
     CHECK_EQUAL('K', link->events[2][1]);
 }
 
-static void scan_and_stop_commands_are_kept_but_status_polls_are_not(void)
+static void scan_commands_are_kept_but_status_polls_are_not(void)
 {
     BtModuleFrame frame;
     power_on_ready();
@@ -865,14 +865,11 @@ static void scan_and_stop_commands_are_kept_but_status_polls_are_not(void)
     CHECK(poll(ready_ms + BT_MODULE_QUERY_PERIOD_MS, &frame));
     CHECK(frame_is(&frame, "CQ00"));
     bt_module_scan(&module, ready_ms + 4000, &frame);
-    bt_module_stop_scan(&module, ready_ms + 5000, &frame);
     const HalBluetoothLink *link = &module.status.link;
-    CHECK_EQUAL(3, link->event_count);
+    CHECK_EQUAL(2, link->event_count);
     CHECK_EQUAL('>', link->events[1][0]);
     CHECK_EQUAL('S', link->events[1][1]);
-    CHECK_EQUAL('>', link->events[2][0]);
-    CHECK_EQUAL('P', link->events[2][1]);
-    CHECK_EQUAL(1, link->gaps[2]);
+    CHECK_EQUAL(4, link->gaps[1]);
 }
 
 static void the_message_log_holds_twelve_entries(void)
@@ -974,17 +971,6 @@ static void a_new_scan_keeps_earlier_devices_and_marks_those_found_again(void)
     receive_device(SPEAKER, "Kitchen", START_MS + 2500);
     settle(START_MS + 2500);
     CHECK_EQUAL(2, module.status.found_now);
-}
-
-static void stopping_a_scan_sends_cp00(void)
-{
-    BtModuleFrame frame;
-    power_on_ready();
-    bt_module_scan(&module, START_MS + 500, &frame);
-    CHECK(bt_module_stop_scan(&module, START_MS + 600, &frame));
-    CHECK(frame_is(&frame, "CP00"));
-    CHECK_EQUAL(HAL_BLUETOOTH_READY, module.status.state);
-    CHECK(!bt_module_stop_scan(&module, START_MS + 700, &frame));
 }
 
 static void a_paired_link_is_checked_every_half_second(void)
@@ -1124,7 +1110,7 @@ int main(void)
         TEST_CASE(a_disconnect_cancels_a_pending_connect),
         TEST_CASE(module_messages_are_kept_without_status_or_scan_replies),
         TEST_CASE(status_changes_and_sent_links_are_kept),
-        TEST_CASE(scan_and_stop_commands_are_kept_but_status_polls_are_not),
+        TEST_CASE(scan_commands_are_kept_but_status_polls_are_not),
         TEST_CASE(the_message_log_holds_twelve_entries),
         TEST_CASE(a_new_link_is_told_the_stream_is_off),
         TEST_CASE(a_play_report_pauses_status_queries_for_fifty_seconds),
@@ -1135,7 +1121,6 @@ int main(void)
         TEST_CASE(a_dropped_link_clears_the_pairing),
         TEST_CASE(buds_controls_are_counted_without_sending_anything),
         TEST_CASE(a_new_scan_keeps_earlier_devices_and_marks_those_found_again),
-        TEST_CASE(stopping_a_scan_sends_cp00),
         TEST_CASE(a_paired_link_is_checked_every_half_second),
         TEST_CASE(messages_record_the_seconds_since_the_last_one),
         TEST_CASE(a_play_report_without_a_stream_is_not_answered),

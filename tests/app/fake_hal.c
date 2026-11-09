@@ -102,8 +102,6 @@ typedef struct FakeHal {
     WrittenFile written[FILE_CAPACITY];
     int write_count;
     uint32_t clock_mhz;
-    int stall_test_count;
-    int watchdog_test_count;
     bool scratch_refused;
     int listing_borrows;
     int keep_alive_count;
@@ -132,17 +130,11 @@ typedef struct FakeHal {
     int scratch_outstanding;
     int presents_at_power_on;
     bool refuse_clock_switch;
-    int test_tone_count;
-    int loop_bench_count;
-    int core1_test_count;
     int core1_accel_count;
-    bool dma_tone_running;
-    uint32_t dma_tone_rate;
     int audio_service_count;
     HalBluetoothStatus bluetooth;
     bool bluetooth_powered;
     int bluetooth_scan_count;
-    int bluetooth_stop_count;
     int bluetooth_service_count;
     int bluetooth_connect_count;
     HalBluetoothDevice bluetooth_connected_to;
@@ -715,17 +707,6 @@ bool fake_hal_slow_clock_allowed(void)
     return slow_clock_allowed;
 }
 
-int fake_hal_test_tone_count(void)
-{
-    return fake.test_tone_count;
-}
-
-HalToneResult hal_audio_test_tone(void)
-{
-    fake.test_tone_count++;
-    return HAL_TONE_PLAYED;
-}
-
 int fake_hal_audio_service_count(void)
 {
     return fake.audio_service_count;
@@ -739,16 +720,6 @@ void hal_audio_service(void)
 HalAudioStats hal_audio_stats(void)
 {
     return (HalAudioStats){0};
-}
-
-HalToneDetail hal_audio_tone_detail(void)
-{
-    return (HalToneDetail){.stage = 0, .pending = 0};
-}
-
-HalBootClocks hal_system_boot_clocks(void)
-{
-    return (HalBootClocks){0};
 }
 
 void hal_system_set_usb_mode(HalUsbMode mode)
@@ -794,33 +765,6 @@ int fake_hal_dac_volume(void)
 HalUsbLast hal_system_usb_last(void)
 {
     return (HalUsbLast){.end = HAL_USB_END_NONE};
-}
-
-HalUsbCore hal_system_usb_core(void)
-{
-    return (HalUsbCore){.captured = false};
-}
-
-uint32_t fake_hal_dma_tone_rate(void)
-{
-    return fake.dma_tone_rate;
-}
-
-HalToneResult hal_audio_dma_tone_start(uint32_t sample_rate)
-{
-    fake.dma_tone_rate = sample_rate;
-    fake.dma_tone_running = true;
-    return HAL_TONE_PLAYED;
-}
-
-void hal_audio_dma_tone_stop(void)
-{
-    fake.dma_tone_running = false;
-}
-
-HalDmaToneStatus hal_audio_dma_tone_status(void)
-{
-    return (HalDmaToneStatus){.running = fake.dma_tone_running, .position = 0};
 }
 
 HalAudioRefusal hal_audio_refusal(void)
@@ -904,31 +848,6 @@ const uint8_t *fake_hal_file_bytes(const char *path, uint32_t *size)
     return NULL;
 }
 
-int fake_hal_loop_bench_count(void)
-{
-    return fake.loop_bench_count;
-}
-
-void hal_system_stall_test(void)
-{
-    fake.stall_test_count++;
-}
-
-int fake_hal_stall_test_count(void)
-{
-    return fake.stall_test_count;
-}
-
-void hal_system_watchdog_test(void)
-{
-    fake.watchdog_test_count++;
-}
-
-int fake_hal_watchdog_test_count(void)
-{
-    return fake.watchdog_test_count;
-}
-
 void hal_system_keep_alive(void)
 {
     fake.keep_alive_count++;
@@ -937,23 +856,6 @@ void hal_system_keep_alive(void)
 int fake_hal_keep_alive_count(void)
 {
     return fake.keep_alive_count;
-}
-
-HalLoopCycles hal_system_loop_cycles(void)
-{
-    fake.loop_bench_count++;
-    return (HalLoopCycles){.register_centi = 300, .memory_centi = 700};
-}
-
-int fake_hal_core1_test_count(void)
-{
-    return fake.core1_test_count;
-}
-
-HalCore1Test hal_system_core1_test(void)
-{
-    fake.core1_test_count++;
-    return (HalCore1Test){.status = HAL_CORE1_RAN, .mhz = 100};
 }
 
 int fake_hal_core1_accel_count(void)
@@ -1035,19 +937,6 @@ void hal_bluetooth_set_power(bool on)
                                           .device_count = kept.device_count,
                                           .link = kept.link};
     memcpy(fake.bluetooth.devices, kept.devices, sizeof kept.devices);
-}
-
-void hal_bluetooth_stop_scan(void)
-{
-    fake.bluetooth_stop_count++;
-    if (fake.bluetooth.state == HAL_BLUETOOTH_SCANNING) {
-        fake.bluetooth.state = HAL_BLUETOOTH_READY;
-    }
-}
-
-int fake_hal_bluetooth_stop_count(void)
-{
-    return fake.bluetooth_stop_count;
 }
 
 void hal_bluetooth_scan(void)
@@ -1322,11 +1211,6 @@ bool hal_file_write_at(const char *path, uint32_t offset, const void *bytes, uin
     fake.library_writes += strcmp(path, "/.echo/library.db") == 0;
     fake.covers_writes += strcmp(path, "/.echo/covers.bin") == 0;
     return true;
-}
-
-HalHighRamTest hal_system_high_ram_test(void)
-{
-    return (HalHighRamTest){.status = HAL_HIGH_RAM_UNAVAILABLE};
 }
 
 void fake_hal_set_reserve_result(HalReserveResult result)

@@ -671,7 +671,6 @@ static void a_search_that_finds_remembered_headphones_connects_them(void)
     fake_hal_bluetooth()->device_count = 1;
     fake_hal_bluetooth()->found_now = 1;
     step(START_MS + 1000);
-    CHECK_EQUAL(0, fake_hal_bluetooth_stop_count());
     CHECK_EQUAL(2, fake_hal_bluetooth_connect_count());
     CHECK(strcmp("Buds", fake_hal_bluetooth_connect_target()->name) == 0);
     fake_hal_bluetooth()->pairing = HAL_BLUETOOTH_PAIRING_FAILED;

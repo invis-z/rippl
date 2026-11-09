@@ -355,8 +355,6 @@ void hal_audio_allow_slow_clock(bool allowed)
     (void)allowed;
 }
 
-static bool dma_tone_running;
-
 void hal_audio_service(void)
 {
 }
@@ -364,28 +362,6 @@ void hal_audio_service(void)
 HalAudioStats hal_audio_stats(void)
 {
     return (HalAudioStats){0};
-}
-
-HalToneDetail hal_audio_tone_detail(void)
-{
-    return (HalToneDetail){.stage = 0, .pending = 0};
-}
-
-HalToneResult hal_audio_dma_tone_start(uint32_t sample_rate)
-{
-    (void)sample_rate;
-    dma_tone_running = true;
-    return HAL_TONE_PLAYED;
-}
-
-void hal_audio_dma_tone_stop(void)
-{
-    dma_tone_running = false;
-}
-
-HalDmaToneStatus hal_audio_dma_tone_status(void)
-{
-    return (HalDmaToneStatus){.running = dma_tone_running, .position = 0};
 }
 
 HalAudioRefusal hal_audio_refusal(void)
@@ -401,11 +377,6 @@ HalAudioJack hal_audio_jack(void)
 HalJackPins hal_audio_jack_pins(void)
 {
     return (HalJackPins){.single_ended = {.high = false}, .balanced = {.high = true}};
-}
-
-HalToneResult hal_audio_test_tone(void)
-{
-    return HAL_TONE_PLAYED;
 }
 
 HalAudioStatus hal_audio_status(void)

@@ -126,10 +126,3 @@ void board_panic_poll_power(uint32_t now_ms)
         board_power_cut();
     }
 }
-
-void hal_system_stall_test(void)
-{
-    for (;;) {
-        __asm__ volatile("nop");
-    }
-}

@@ -264,33 +264,6 @@ uint8_t board_core1_load_percent(void)
     return streaming ? (uint8_t)core1_region().control->load_percent : 0;
 }
 
-HalCore1Test hal_system_core1_test(void)
-{
-    if (streaming) {
-        return (HalCore1Test){.status = HAL_CORE1_BUSY};
-    }
-    uint32_t pll_mhz = hal_system_clock_mhz();
-    if (pll_mhz < LOWEST_PLL_MHZ) {
-        return (HalCore1Test){.status = HAL_CORE1_NEEDS_PLL};
-    }
-    uint32_t divider = core1_divider_for(pll_mhz);
-    HalCore1Test test = {.status = HAL_CORE1_RAN, .mhz = pll_mhz / divider};
-    Core1Result result = core1_power_up(&BUS, pll_mhz, divider);
-    if (result == CORE1_OK) {
-        result = place_program(CORE1_PROGRAM_FLAC);
-    }
-    if (result == CORE1_OK) {
-        result = core1_run(&BUS, REPLY_TIMEOUT_MS);
-    }
-    if (result == CORE1_OK) {
-        test.cycles = (HalLoopCycles){.register_centi = register_read(CORE1_SHARED_REGISTER_CENTI),
-                                      .memory_centi = register_read(CORE1_SHARED_MEMORY_CENTI)};
-    }
-    Core1Result stopped = core1_stop(&BUS);
-    test.status = status_of(result != CORE1_OK ? result : stopped);
-    return test;
-}
-
 static bool streaming_music(void)
 {
     const char *current = board_audio_current_path();

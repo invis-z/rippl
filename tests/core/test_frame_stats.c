@@ -14,17 +14,9 @@ static FrameStats stats_with(const uint32_t *durations_us, uint32_t count)
 static void empty_stats_report_zero(void)
 {
     FrameStats stats = stats_with(NULL, 0);
-    CHECK_EQUAL(0, frame_stats_latest_us(&stats));
     CHECK_EQUAL(0, frame_stats_average_us(&stats));
     CHECK_EQUAL(0, frame_stats_worst_us(&stats));
     CHECK_EQUAL(0, frame_stats_achievable_fps(&stats));
-}
-
-static void latest_is_the_most_recent_duration(void)
-{
-    const uint32_t durations[] = {1000, 3000, 2000};
-    FrameStats stats = stats_with(durations, 3);
-    CHECK_EQUAL(2000, frame_stats_latest_us(&stats));
 }
 
 static void average_is_the_mean_of_recorded_durations(void)
@@ -67,14 +59,12 @@ static void reset_forgets_everything(void)
     FrameStats stats = stats_with(durations, 1);
     frame_stats_reset(&stats);
     CHECK_EQUAL(0, frame_stats_average_us(&stats));
-    CHECK_EQUAL(0, frame_stats_latest_us(&stats));
 }
 
 int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(empty_stats_report_zero),
-        TEST_CASE(latest_is_the_most_recent_duration),
         TEST_CASE(average_is_the_mean_of_recorded_durations),
         TEST_CASE(worst_is_the_longest_recorded_duration),
         TEST_CASE(window_forgets_durations_older_than_its_size),

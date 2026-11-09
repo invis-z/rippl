@@ -18,7 +18,7 @@ import echo_history
 import echo_sync
 import library_index
 from test_cover_export import image_bytes
-from test_library_index import write_silent_flac
+from test_library_index import excluded_folders, write_silent_flac
 
 SCAN_RECORD = struct.Struct("<4sIII16s")
 MEBIBYTE = 1024 * 1024
@@ -448,14 +448,6 @@ class ClockRecordTest(unittest.TestCase):
         self.assertEqual(b"ECLK\x01\x00\x00\x00", record[:8])
         self.assertEqual(struct.pack("<Ih", 1_793_880_000, -300), record[8:14])
         self.assertEqual(cover_export.fnv1a(record[:16]), struct.unpack("<I", record[16:])[0])
-        self.assertEqual((1_793_880_000, -300), echo_sync.stored_clock(record))
-
-    def test_a_damaged_or_foreign_record_reads_as_none(self):
-        record = bytearray(echo_sync.clock_record(1_793_880_000, 60))
-        record[9] ^= 1
-        self.assertIsNone(echo_sync.stored_clock(bytes(record)))
-        self.assertIsNone(echo_sync.stored_clock(b"MESC" + bytes(16)))
-        self.assertIsNone(echo_sync.stored_clock(b""))
 
     def test_the_record_is_described_in_local_time(self):
         self.assertEqual("2026-11-05 07:00 UTC-05:00", echo_sync.clock_text(1_793_880_000, -300))
@@ -475,8 +467,8 @@ class ClockRecordTest(unittest.TestCase):
                 self.assertFalse((echo / "clock.bin").exists())
                 self.assertTrue(echo_sync.write_clock(echo, echo_sync.SyncOptions(),
                                                       now=1_793_880_000, offset_minutes=60))
-            self.assertEqual((1_793_880_000, 60),
-                             echo_sync.stored_clock((echo / "clock.bin").read_bytes()))
+            self.assertEqual(echo_sync.clock_record(1_793_880_000, 60),
+                             (echo / "clock.bin").read_bytes()[:20])
         self.assertIn("would write clock.bin: 2026-11-05 13:00 UTC+01:00", output.getvalue())
         self.assertIn("clock.bin   2026-11-05 13:00 UTC+01:00", output.getvalue())
 
@@ -540,7 +532,7 @@ class SyncTest(unittest.TestCase):
         self.assertIn(f"and the internal storage {self.internal}", output)
         self.assertIn("Eject the card safely", output.replace("eject", "Eject"))
         self.assertIn("sets its clock", output)
-        self.assertIsNotNone(echo_sync.stored_clock((self.echo / "clock.bin").read_bytes()))
+        self.assertEqual(b"ECLK", (self.echo / "clock.bin").read_bytes()[:4])
         self.assertEqual(0, self.run_sync("--check")[0])
 
     def test_no_clock_leaves_the_clock_record_out(self):
@@ -681,7 +673,7 @@ class SyncTest(unittest.TestCase):
         spoken = self.card / "Talks" / "Episode"
         spoken.mkdir(parents=True)
         write_silent_flac(spoken / "01 - Talk.flac", 1)
-        (self.echo / "folders.bin").write_bytes(library_index.encode_excluded_folders(
+        (self.echo / "folders.bin").write_bytes(excluded_folders(
             [library_index.folder_key(b"Talks")]) + bytes(4096 - 140))
         status, output = self.run_sync()
         self.assertEqual(0, status, output)

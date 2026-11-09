@@ -10,7 +10,6 @@
 #define GOTGCTL 0x000u
 #define GOTGINT 0x004u
 #define GAHBCFG 0x008u
-#define GUSBCFG 0x00Cu
 #define GRSTCTL 0x010u
 #define GINTSTS 0x014u
 #define GINTMSK 0x018u
@@ -19,7 +18,6 @@
 #define GNPTXFSIZ 0x028u
 #define GNPTXSTS 0x02Cu
 #define GSNPSID 0x040u
-#define GHWCFG2 0x048u
 #define GHWCFG3 0x04Cu
 #define GHWCFG4 0x050u
 #define DIEPTXF1 0x104u

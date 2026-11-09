@@ -99,8 +99,8 @@ class ArtSearchTest(unittest.TestCase):
         self.directory.cleanup()
 
     def found_color(self):
-        data = cover_export.find_art(self.root, ["Artist/Album/01 - Song.flac"])
-        return None if data is None else Image.open(io.BytesIO(data)).convert("RGB").getpixel((0, 0))
+        art = cover_export.locate_art(self.root, ["Artist/Album/01 - Song.flac"])
+        return None if art is None else Image.open(io.BytesIO(art.data)).convert("RGB").getpixel((0, 0))
 
     def test_an_embedded_front_cover_wins(self):
         add_picture(self.track, image_bytes((0, 255, 0)), 0)
@@ -136,9 +136,9 @@ class ArtSearchTest(unittest.TestCase):
             paths.append(f"Artist/Album/0{number}.flac")
             write_silent_flac(self.root / paths[-1], 1)
         add_picture(self.root / paths[4], image_bytes((255, 0, 0)), 3)
-        self.assertIsNone(cover_export.find_art(self.root, paths))
+        self.assertIsNone(cover_export.locate_art(self.root, paths))
         add_picture(self.root / paths[3], image_bytes((0, 255, 0)), 3)
-        self.assertIsNotNone(cover_export.find_art(self.root, paths))
+        self.assertIsNotNone(cover_export.locate_art(self.root, paths))
 
     def test_albums_sharing_a_folder_each_find_their_own_art(self):
         (self.album / "cover.png").write_bytes(image_bytes((0, 0, 255)))
@@ -169,8 +169,7 @@ class ArtSearchTest(unittest.TestCase):
 
     def test_a_missing_track_counts_as_no_art(self):
         (self.album / "Folder.JPG").write_bytes(image_bytes((0, 0, 255), image_format="JPEG"))
-        data = cover_export.find_art(self.root, ["Artist/Album/missing.flac"])
-        self.assertIsNotNone(data)
+        self.assertIsNotNone(cover_export.locate_art(self.root, ["Artist/Album/missing.flac"]))
 
 
 class FormatPictureTest(unittest.TestCase):
@@ -198,7 +197,7 @@ class FormatPictureTest(unittest.TestCase):
                                          base64.b64encode(b"short").decode("ascii"),
                                          picture_block(front, 3)])
             self.assertEqual([(4, back), (3, front)], cover_export.embedded_pictures(path))
-            self.assertEqual(front, cover_export.find_art(Path(directory), ["song.opus"]))
+            self.assertEqual(front, cover_export.locate_art(Path(directory), ["song.opus"]).data)
 
     def test_an_ape_back_cover_is_not_a_front_cover(self):
         self.assertEqual((cover_export.OTHER_PICTURE, b"jpeg"),

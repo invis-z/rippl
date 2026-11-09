@@ -7,25 +7,6 @@ enum {
     ARGUMENT_CAPACITY = 12
 };
 
-const char *diagnostics_tone_result_text(HalToneResult result)
-{
-    switch (result) {
-    case HAL_TONE_PLAYED:
-        return i18n_text(STR_DIAG_TONE_PLAYED);
-    case HAL_TONE_NO_DAC:
-        return i18n_text(STR_DIAG_TONE_NO_DAC);
-    case HAL_TONE_SETUP_FAILED:
-        return i18n_text(STR_DIAG_TONE_SETUP_FAILED);
-    case HAL_TONE_NOT_READY:
-        return i18n_text(STR_DIAG_TONE_NOT_READY);
-    case HAL_TONE_STALLED:
-        return i18n_text(STR_DIAG_TONE_STALLED);
-    case HAL_TONE_NO_DMAC:
-        return i18n_text(STR_DIAG_TONE_NO_DMAC);
-    }
-    return "";
-}
-
 static void append_hex(StringBuilder *builder, uint32_t value, int digits)
 {
     static const char DIGITS[] = "0123456789ABCDEF";
@@ -84,41 +65,6 @@ static void hex_text(char *text, size_t capacity, uint32_t value, int digits)
 {
     StringBuilder builder = string_builder_make(text, capacity);
     append_hex(&builder, value, digits);
-}
-
-void diagnostics_tone_text(HalToneResult result, HalToneDetail detail, char *text, size_t capacity)
-{
-    StringBuilder builder = string_builder_make(text, capacity);
-    string_builder_append(&builder, diagnostics_tone_result_text(result));
-    if (result == HAL_TONE_NO_DAC && detail.stage != 0) {
-        string_builder_append(&builder, " s");
-        string_builder_append_unsigned(&builder, detail.stage);
-        string_builder_append_char(&builder, ' ');
-        append_hex(&builder, detail.pending, 2);
-    }
-}
-
-void diagnostics_boot_clocks_text(HalBootClocks clocks, char *text, size_t capacity)
-{
-    StringBuilder builder = string_builder_make(text, capacity);
-    append_hex(&builder, clocks.mode, 4);
-    string_builder_append_char(&builder, ' ');
-    append_hex(&builder, clocks.clock_select, 4);
-    string_builder_append_char(&builder, ' ');
-    append_hex(&builder, clocks.pclk_select, 4);
-}
-
-void diagnostics_usb_registers_text(bool captured, uint32_t first, uint32_t second, char *text,
-                                    size_t capacity)
-{
-    StringBuilder builder = string_builder_make(text, capacity);
-    if (!captured) {
-        string_builder_append(&builder, i18n_text(STR_DIAG_PLUG_IN_USB));
-        return;
-    }
-    append_hex(&builder, first, 8);
-    string_builder_append_char(&builder, ' ');
-    append_hex(&builder, second, 8);
 }
 
 static uint32_t drives_in(uint8_t mask)
@@ -202,38 +148,6 @@ void diagnostics_usb_errors_text(HalUsbLast last, char *text, size_t capacity)
     }
 }
 
-void diagnostics_dma_tone_text(DmaToneView view, char *text, size_t capacity)
-{
-    StringBuilder builder = string_builder_make(text, capacity);
-    if (!view.tried) {
-        return;
-    }
-    if (view.result != HAL_TONE_PLAYED) {
-        diagnostics_tone_text(view.result, view.detail, text, capacity);
-        return;
-    }
-    if (view.status.running) {
-        char position[ARGUMENT_CAPACITY];
-        number_text(position, sizeof position, view.status.position);
-        const char *arguments[] = {position};
-        i18n_format(&builder, STR_DIAG_TONE_PLAYING, arguments, 1);
-        return;
-    }
-    string_builder_append(&builder,
-                          i18n_text(view.stopped ? STR_DIAG_TONE_STOPPED : STR_DIAG_TONE_ENDED));
-}
-
-void diagnostics_boot_pll_text(HalBootClocks clocks, char *text, size_t capacity)
-{
-    StringBuilder builder = string_builder_make(text, capacity);
-    append_hex(&builder, clocks.pll_con0, 4);
-    string_builder_append_char(&builder, ' ');
-    append_hex(&builder, clocks.pll_con1, 4);
-    string_builder_append_char(&builder, ' ');
-    string_builder_append_unsigned(&builder, clocks.core_hz / 1000000u);
-    string_builder_append(&builder, " MHz");
-}
-
 static const uint32_t CLOCK_STEPS_MHZ[] = {24, 96, 200};
 
 uint32_t diagnostics_next_clock_mhz(uint32_t current_mhz)
@@ -255,25 +169,6 @@ void diagnostics_clock_text(uint32_t mhz, bool failed, char *text, size_t capaci
     }
     string_builder_append_unsigned(&builder, mhz);
     string_builder_append(&builder, " MHz");
-}
-
-static void append_centi(StringBuilder *builder, const char *prefix, uint32_t centi)
-{
-    string_builder_append(builder, prefix);
-    string_builder_append_unsigned(builder, centi / 100);
-    string_builder_append_char(builder, '.');
-    string_builder_append_char(builder, (char)('0' + centi / 10 % 10));
-    string_builder_append_char(builder, (char)('0' + centi % 10));
-}
-
-void diagnostics_loop_text(bool run, HalLoopCycles cycles, char *text, size_t capacity)
-{
-    StringBuilder builder = string_builder_make(text, capacity);
-    if (!run) {
-        return;
-    }
-    append_centi(&builder, "r", cycles.register_centi);
-    append_centi(&builder, " m", cycles.memory_centi);
 }
 
 static const char *core1_failure_text(HalCore1Status status)
@@ -347,21 +242,6 @@ void diagnostics_last_battery_text(HalStartInfo info, char *text, size_t capacit
     }
     string_builder_append_unsigned(&builder, info.last_millivolts);
     string_builder_append(&builder, " mV");
-}
-
-void diagnostics_core1_text(bool run, HalCore1Test test, char *text, size_t capacity)
-{
-    StringBuilder builder = string_builder_make(text, capacity);
-    if (!run) {
-        return;
-    }
-    if (test.status != HAL_CORE1_RAN) {
-        string_builder_append(&builder, core1_failure_text(test.status));
-        return;
-    }
-    string_builder_append_unsigned(&builder, test.mhz);
-    append_centi(&builder, " r", test.cycles.register_centi);
-    append_centi(&builder, " m", test.cycles.memory_centi);
 }
 
 static void append_tenths(StringBuilder *builder, uint32_t microseconds)
@@ -471,33 +351,6 @@ void diagnostics_start_text(HalStartInfo info, char *text, size_t capacity)
                 info.previous_power_off ? STR_DIAG_START_AFTER_POWER_OFF
                                         : STR_DIAG_START_RESET_AFTER,
                 arguments, 2);
-}
-
-void diagnostics_high_ram_text(bool run, HalHighRamTest test, char *text, size_t capacity)
-{
-    StringBuilder builder = string_builder_make(text, capacity);
-    if (!run) {
-        return;
-    }
-    char argument[ARGUMENT_CAPACITY];
-    const char *arguments[] = {argument};
-    switch (test.status) {
-    case HAL_HIGH_RAM_OK:
-        number_text(argument, sizeof argument, test.size / 1024u);
-        i18n_format(&builder, STR_DIAG_RAM_OK, arguments, 1);
-        return;
-    case HAL_HIGH_RAM_UNAVAILABLE:
-        string_builder_append(&builder, i18n_text(STR_DIAG_RAM_UNAVAILABLE));
-        return;
-    case HAL_HIGH_RAM_BAD_MEMORY:
-        hex_text(argument, sizeof argument, test.bad_address, 8);
-        i18n_format(&builder, STR_DIAG_RAM_BAD_AT, arguments, 1);
-        return;
-    case HAL_HIGH_RAM_BAD_CALL:
-        hex_text(argument, sizeof argument, test.call_result, 8);
-        i18n_format(&builder, STR_DIAG_RAM_CALL_GAVE, arguments, 1);
-        return;
-    }
 }
 
 static void append_percent(StringBuilder *builder, const char *prefix, uint32_t percent)

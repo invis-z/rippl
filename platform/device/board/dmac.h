@@ -5,7 +5,6 @@
 
 #include "device/dma_loop.h"
 
-bool dmac_present(void);
 bool dmac_start_loop(const DmaItem *item);
 void dmac_stop(void);
 bool dmac_running(void);

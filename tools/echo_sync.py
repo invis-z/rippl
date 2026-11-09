@@ -266,18 +266,6 @@ def clock_record(utc_seconds, offset_minutes):
     return body + struct.pack("<I", cover_export.fnv1a(body, cover_export.FNV_OFFSET))
 
 
-def stored_clock(data):
-    if len(data) < CLOCK_RECORD.size:
-        return None
-    magic, version, _, _, utc_seconds, offset_minutes, _, check = CLOCK_RECORD.unpack_from(data)
-    body = bytes(data[:CLOCK_CHECKED_BYTES])
-    if (magic, version) != (CLOCK_MAGIC, CLOCK_VERSION):
-        return None
-    if check != cover_export.fnv1a(body, cover_export.FNV_OFFSET):
-        return None
-    return utc_seconds, offset_minutes
-
-
 def clock_text(utc_seconds, offset_minutes):
     local = UNIX_EPOCH + timedelta(seconds=utc_seconds + offset_minutes * 60)
     sign = "-" if offset_minutes < 0 else "+"

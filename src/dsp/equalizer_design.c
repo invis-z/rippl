@@ -453,8 +453,3 @@ bool equalizer_active(const Equalizer *equalizer)
 {
     return chain_active(&equalizer->current) || equalizer->has_pending;
 }
-
-bool equalizer_valid(const Equalizer *equalizer)
-{
-    return equalizer->current.valid != 0;
-}

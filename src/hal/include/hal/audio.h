@@ -97,20 +97,8 @@ typedef enum HalToneResult {
     HAL_TONE_PLAYED,
     HAL_TONE_NO_DAC,
     HAL_TONE_SETUP_FAILED,
-    HAL_TONE_NOT_READY,
-    HAL_TONE_STALLED,
-    HAL_TONE_NO_DMAC
+    HAL_TONE_NOT_READY
 } HalToneResult;
-
-typedef struct HalToneDetail {
-    uint8_t stage;
-    uint8_t pending;
-} HalToneDetail;
-
-typedef struct HalDmaToneStatus {
-    bool running;
-    uint32_t position;
-} HalDmaToneStatus;
 
 typedef struct HalJackPin {
     bool high;
@@ -140,11 +128,6 @@ void hal_audio_allow_slow_clock(bool allowed);
 HalAudioStatus hal_audio_status(void);
 HalAudioStats hal_audio_stats(void);
 void hal_audio_service(void);
-HalToneResult hal_audio_test_tone(void);
-HalToneDetail hal_audio_tone_detail(void);
-HalToneResult hal_audio_dma_tone_start(uint32_t sample_rate);
-void hal_audio_dma_tone_stop(void);
-HalDmaToneStatus hal_audio_dma_tone_status(void);
 HalJackPins hal_audio_jack_pins(void);
 HalAudioJack hal_audio_jack(void);
 HalAudioRefusal hal_audio_refusal(void);

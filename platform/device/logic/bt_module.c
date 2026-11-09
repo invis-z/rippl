@@ -504,15 +504,6 @@ bool bt_module_scan(BtModule *module, uint32_t now_ms, BtModuleFrame *frame)
     return command(module, 'S', now_ms, frame);
 }
 
-bool bt_module_stop_scan(BtModule *module, uint32_t now_ms, BtModuleFrame *frame)
-{
-    if (module->status.state != HAL_BLUETOOTH_SCANNING) {
-        return false;
-    }
-    set_state(module, HAL_BLUETOOTH_READY, now_ms);
-    return command(module, 'P', now_ms, frame);
-}
-
 bool bt_module_connect(BtModule *module, const HalBluetoothDevice *device, uint32_t now_ms,
                        BtModuleFrame *frame)
 {

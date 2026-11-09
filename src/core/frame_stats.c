@@ -21,15 +21,6 @@ void frame_stats_record(FrameStats *stats, uint32_t duration_us)
     stats->recorded++;
 }
 
-uint32_t frame_stats_latest_us(const FrameStats *stats)
-{
-    if (stats->recorded == 0) {
-        return 0;
-    }
-    uint32_t latest_slot = (stats->next_slot + FRAME_STATS_WINDOW - 1) % FRAME_STATS_WINDOW;
-    return stats->durations_us[latest_slot];
-}
-
 uint32_t frame_stats_average_us(const FrameStats *stats)
 {
     uint32_t length = window_length(stats);
