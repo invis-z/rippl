@@ -7,7 +7,7 @@ enum {
     MAX_CODEPOINT = 0xFFFF
 };
 
-static const uint8_t MAGIC[4] = {'E', 'G', 'L', 'F'};
+static const uint8_t MAGIC[4] = {'R', 'G', 'L', 'F'};
 
 typedef struct PackFace {
     uint8_t state;

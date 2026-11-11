@@ -20,10 +20,10 @@ OVERLAY_OFFSET = 0x200000
 OVERLAY_BASE = 0x0307A000
 OVERLAY_CAPACITY = 0x15000
 OVERLAY_HEADER_SIZE = 16
-OVERLAY_MAGIC = b"EOVL"
+OVERLAY_MAGIC = b"ROVL"
 USB_OVERLAY_OFFSET = 0x43C000
 USB_OVERLAY_CAPACITY = 0x10000
-USB_OVERLAY_MAGIC = b"EUSB"
+USB_OVERLAY_MAGIC = b"RUSB"
 CORE1_MP3_OFFSET = 0x240000
 CORE1_FLAC_OFFSET = 0x280000
 CORE1_AAC_OFFSET = 0x2A0200
@@ -32,21 +32,21 @@ RESIDENT_OFFSET = 0x238200
 RESIDENT_BASE = 0x0309A800
 RESIDENT_CAPACITY = 0x4800
 RESIDENT_HEADER_SIZE = 16
-RESIDENT_MAGIC = b"ERES"
+RESIDENT_MAGIC = b"RRES"
 NP_FACES_OFFSET = RESIDENT_OFFSET + RESIDENT_CAPACITY
 NP_FACES_BASE = 0x0308BA00
 NP_FACES_CAPACITY = 0x3600
 NP_FACES_END = NP_FACES_BASE + NP_FACES_CAPACITY
 NP_FACES_HEADER_SIZE = 16
-NP_FACES_MAGIC = b"ENPF"
+NP_FACES_MAGIC = b"RNPF"
 NP_FACES_SOURCES = "/src/np_faces/"
 NP_FACES_SANCTIONED_SOURCE = "/platform/device/board/overlay.c"
 NP_FACES_SANCTIONED_TABLE = "NP_FACES_OVERLAY"
 CORE1_MODULE_CAPACITY = 0x20000
 CORE1_MODULE_HEADER_SIZE = 512
-CORE1_MODULE_MAGIC = b"EC1M"
+CORE1_MODULE_MAGIC = b"RC1M"
 GLYPH_TABLE_OFFSET = 0x2C0000
-GLYPH_TABLE_MAGIC = b"EGPT"
+GLYPH_TABLE_MAGIC = b"RGPT"
 CORE1_AAC_CAPACITY = GLYPH_TABLE_OFFSET - CORE1_AAC_OFFSET - CORE1_MODULE_HEADER_SIZE
 GLYPH_TABLE_SIZE = 512
 GLYPH_FACE_LIMIT = (GLYPH_TABLE_SIZE - 8) // 8
@@ -637,7 +637,7 @@ def check_overlay_copies(main_elf, overlay_elf, label):
     copies = overlay_copies(main_elf, overlay_elf)
     if copies:
         raise ImageError(f"the {label} has its own copy of what the main program has: "
-                         + ", ".join(copies) + " (add them to ECHO_OVERLAY_IMPORTS)")
+                         + ", ".join(copies) + " (add them to RIPPL_OVERLAY_IMPORTS)")
 
 
 NM_LINE = re.compile(r"^([0-9a-f]+) (?:([0-9a-f]+) )?(\S) (\S+)(?:\t(.+):\d+)?$")
@@ -675,7 +675,7 @@ def check_np_faces_symbols(rows):
                          + ", ".join(sorted(set(inside))))
     if outside:
         raise ImageError("src/np_faces code outside the faces region "
-                         "(a function without ECHO_NP_FACES_CODE): "
+                         "(a function without RIPPL_NP_FACES_CODE): "
                          + ", ".join(sorted(set(outside))))
 
 
@@ -729,7 +729,7 @@ def parse_arguments(argv):
                         help="device ELF with .code at 0x03050000 and .data at 0x03004000")
     parser.add_argument("--nm", default="arm-none-eabi-nm",
                         help="the nm that attributes the faces region's symbols to sources")
-    parser.add_argument("--brand", default="EchoPod")
+    parser.add_argument("--brand", default="Rippl")
     parser.add_argument("--build-tag", help="defaults to the short git commit, + when dirty")
     parser.add_argument("--date", type=parse_date, help="YYYY-MM-DD; defaults to today")
     parser.add_argument("--overlay", type=Path, help="rescan overlay ELF linked at 0x0307A000")

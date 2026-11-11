@@ -91,7 +91,7 @@ class PackTest(unittest.TestCase):
         blob = glyph_pack.pack_glyphs([glyph(0x4E00 + index) for index in range(50)])
         magic, version, entry, per_sector = struct.unpack_from("<4sBBH", blob)
         count, directory, index = struct.unpack_from("<III", blob, 8)
-        self.assertEqual((b"EGLF", 1, 12, 42), (magic, version, entry, per_sector))
+        self.assertEqual((b"RGLF", 1, 12, 42), (magic, version, entry, per_sector))
         self.assertEqual((50, 512, 1024), (count, directory, index))
         self.assertEqual(0x4E00 + 42, struct.unpack_from("<H", blob, directory + 2)[0])
         self.assertEqual(0x4E00 + 42, struct.unpack_from("<H", blob, index + 512)[0])

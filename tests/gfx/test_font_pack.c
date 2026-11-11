@@ -49,7 +49,7 @@ static void build_pack(void)
 {
     memset(&pack, 0, sizeof pack);
     uint8_t *header = pack.bytes;
-    memcpy(header, "EGLF", 4);
+    memcpy(header, "RGLF", 4);
     header[4] = FONT_PACK_VERSION;
     header[5] = FONT_PACK_ENTRY_BYTES;
     put16(header + 6, FONT_PACK_ENTRIES_PER_SECTOR);

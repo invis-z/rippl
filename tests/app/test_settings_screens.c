@@ -14,12 +14,12 @@ enum {
 static SettingsScreens screens;
 
 static const char *const TOP[SETTINGS_TOP_COUNT] = {
-    "Shuffle", "Repeat",  "Bluetooth", "Equalizer", "Sleep timer",
+    "Shuffle", "Repeat",  "Bluetooth", "Equaliser", "Sleep timer",
     "Sound",   "Display", "Library",   "Buttons",   "System"};
 
 static const char *const SOUND[] = {"Gain", "Output", "Filter", "Balance", "Bluetooth level"};
 static const char *const DISPLAY[] = {"Theme",
-                                      "Accent color",
+                                      "Accent colour",
                                       "Highlight",
                                       "Now Playing",
                                       "Lyrics",
@@ -27,7 +27,7 @@ static const char *const DISPLAY[] = {"Theme",
                                       "Screen timeout",
                                       "Orientation",
                                       "Animations",
-                                      "Battery percent",
+                                      "Battery percentage",
                                       "Portrait status bar",
                                       "Clock",
                                       "Shuffle and repeat icons"};
