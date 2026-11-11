@@ -1,4 +1,4 @@
-# EchoPod release notes
+# Rippl release notes
 
 ## 0.12.0
 
@@ -49,8 +49,8 @@ This release answers most of the requests from GitHub and Reddit: listen history
 
 ### New
 
-- **Listen history for Last.fm and ListenBrainz** (issue 38). Each time you connect to a computer, the player adds what you played to `/.scrobbler.log` on the card, the file Rockbox-style uploaders read (for example rb-scrobbler). `tools/echo_history.py` can also write it. A play counts when the track is over 30 s and you heard half of it or 4 minutes. Audiobooks and podcasts aren't logged. Settings → Listen history turns it off.
-- **A clock** (issue 23). EchoPod reads the player's clock chip at start, sets it from your computer at the end of every echo-sync, and Settings → Date & time sets it by hand. Settings → Clock shows the time in the status bar. Listen history uses it for real play times; without a set clock, times are estimated by counting back from when you connect. A clock dated before this firmware was built counts as not set, and the first start after installing asks once to set it. Diagnostics → Clock shows what the chip holds.
+- **Listen history for Last.fm and ListenBrainz** (issue 38). Each time you connect to a computer, the player adds what you played to `/.scrobbler.log` on the card, the file Rockbox-style uploaders read (for example rb-scrobbler). `tools/rippl_history.py` can also write it. A play counts when the track is over 30 s and you heard half of it or 4 minutes. Audiobooks and podcasts aren't logged. Settings → Listen history turns it off.
+- **A clock** (issue 23). Rippl reads the player's clock chip at start, sets it from your computer at the end of every echo-sync, and Settings → Date & time sets it by hand. Settings → Clock shows the time in the status bar. Listen history uses it for real play times; without a set clock, times are estimated by counting back from when you connect. A clock dated before this firmware was built counts as not set, and the first start after installing asks once to set it. Diagnostics → Clock shows what the chip holds.
 - **USB DAC mode:** play/pause, next and previous reach the computer; volume keys no longer crackle; the DAC screen shows the battery; Swap volume buttons and portrait apply.
 - **Ask when connected:** plugging into a computer asks Storage, DAC or Charge only (issue 5). Settings → Ask when connected turns it off.
 - **Music on internal storage** (issue 36). Music on the player's own storage is in the library too, as an "Internal storage" folder; Settings → Music folders leaves its folders out. echo-sync finds the player's internal storage drive by itself. The library files stay on the microSD card.
@@ -157,11 +157,11 @@ Most of this comes from a comparison with FiiO's 4.0.0 firmware that velppa's Cl
 
 - **The quietest volume steps are quieter.** Step 1 starts at FiiO's quietest level and the first three steps rise smoothly from it. Before, step 1 was about −60 dB, which was loud with sensitive in-ear monitors.
 - **Bluetooth has its own volume curve**, 6.5 dB quieter than wired, as in FiiO's firmware.
-- **The screen type is read from the panel** (READ ID) instead of assumed, so a unit with the other panel gets its own start-up sequence. Tested only on a panel that uses the one EchoPod already used.
+- **The screen type is read from the panel** (READ ID) instead of assumed, so a unit with the other panel gets its own start-up sequence. Tested only on a panel that uses the one Rippl already used.
 - **The headphone-jack detect pins get their pull settings at start-up**, as in FiiO's firmware, not only when audio goes to Bluetooth.
 - **Turning off while music plays powers the DAC down first**, which should avoid a pop.
 - **The updater also installs `ECHOMINI.IMG`**, checked before `HIFIEC00.IMG` to `HIFIEC97.IMG`.
-- **The second firmware slot is found by its header** when it isn't where EchoPod assumed it, so internal-storage writes are fenced to the real slots. On the tested unit nothing changes.
+- **The second firmware slot is found by its header** when it isn't where Rippl assumed it, so internal-storage writes are fenced to the real slots. On the tested unit nothing changes.
 
 ### When you update
 
@@ -260,7 +260,7 @@ Most of this comes from a comparison with FiiO's 4.0.0 firmware that velppa's Cl
 
 - **Switching off on a cable.** Holding Power with a charger or computer plugged in left the screen black and the player unresponsive until the reset button: the cable kept it powered. It now shows the charge screen.
 - **Battery percent** ([#4](https://github.com/BasilSkyWalk/echopod/issues/4)). The level dropped a few points whenever playback or the screen briefly loaded the battery, and could show 98 % on the charger when the battery held less, which then looked like drain while off. It now averages about a minute of readings, never shows more than 99 % while charging, and settles to the true level within a minute of unplugging.
-- **Start-up.** The screen stays dark until EchoPod's first frame, so the panel's noise no longer flashes in the corner.
+- **Start-up.** The screen stays dark until Rippl's first frame, so the panel's noise no longer flashes in the corner.
 - **Dark screen during USB.** A message shown with the screen off (such as "Computer found") could stay almost black for the whole USB session; it now lights fully.
 
 ### Known limits
@@ -281,7 +281,7 @@ Most of this comes from a comparison with FiiO's 4.0.0 firmware that velppa's Cl
 
 ### Fixed
 
-- **Going back to FiiO's firmware 4.0.0.** EchoPod refused FiiO's newest 8 GB firmware (`HIFIEC40.IMG`) as "isn't a valid image for this player": it told the 8 GB and 512 MB models apart by a size field that FiiO changed in 4.0.0. It now looks for the update file name each FiiO image is built to look for (`HIFIECnn.IMG` on the 8 GB model, `MINIVnnn.IMG` on the 512 MB one), checked against FiiO's 3.7.0 to 4.0.0 images, and still refuses the 512 MB model's firmware. Tested on the player: 0.3.0 installed FiiO 4.0.0, and FiiO 4.0.0 installed 0.3.0 again. On 0.2.0, install FiiO 3.9.0 first and update to 4.0.0 from there.
+- **Going back to FiiO's firmware 4.0.0.** Rippl refused FiiO's newest 8 GB firmware (`HIFIEC40.IMG`) as "isn't a valid image for this player": it told the 8 GB and 512 MB models apart by a size field that FiiO changed in 4.0.0. It now looks for the update file name each FiiO image is built to look for (`HIFIECnn.IMG` on the 8 GB model, `MINIVnnn.IMG` on the 512 MB one), checked against FiiO's 3.7.0 to 4.0.0 images, and still refuses the 512 MB model's firmware. Tested on the player: 0.3.0 installed FiiO 4.0.0, and FiiO 4.0.0 installed 0.3.0 again. On 0.2.0, install FiiO 3.9.0 first and update to 4.0.0 from there.
 - **USB DAC plays on more computers and phones.** Android always picked 96 kHz, and some computers pick 88.2 or 96 kHz too, but this chip can't take packets that large, so those hosts showed the format and played nothing. DAC mode now offers 44.1 and 48 kHz (16 or 24-bit), and no longer depends on the order in which the computer sets the format and the rate. All four formats played on the player from Windows 11, and it played from an Android phone; Linux hasn't been tried yet. If you set your computer to 88.2 or 96 kHz before, pick 48 kHz.
 - **Gapless MP3.** MP3s made with LAME or ffmpeg now play without a gap between tracks: the player reads the encoder delay and padding from the file's LAME tag and drops the silence the encoder added at each end.
 
@@ -317,7 +317,7 @@ Most of this comes from a comparison with FiiO's 4.0.0 firmware that velppa's Cl
 ### Good to know when updating
 
 - **The library format changed (version 3).** After updating, the player rebuilds its library once, even if the music didn't change. echo-sync files from before 0.2.0 write the old format: download echo-sync again.
-- **Rescan timings.** Each rebuild saves where its time went to `/.echo/rescan_times.bin` on the card. If a rebuild seems slow, send that file with your report.
+- **Rescan timings.** Each rebuild saves where its time went to `/.rippl/rescan_times.bin` on the card. If a rebuild seems slow, send that file with your report.
 - Everything else that's missing or unproven is in `docs/known-issues.md`.
 
 ## 0.1.0

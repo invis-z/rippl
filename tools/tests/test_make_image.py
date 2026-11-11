@@ -111,9 +111,9 @@ class CrcTest(unittest.TestCase):
 
 
 class BrandTest(unittest.TestCase):
-    def test_the_default_brand_is_echopod(self):
+    def test_the_default_brand_is_rippl(self):
         arguments = make_image.parse_arguments(["--elf", "a.elf", "--output", "b.img"])
-        self.assertEqual("EchoPod", arguments.brand)
+        self.assertEqual("Rippl", arguments.brand)
 
 
 class FwEndTest(unittest.TestCase):
@@ -436,7 +436,7 @@ class OverlayTest(unittest.TestCase):
         overlay = self.overlay()
         image = build(overlay=overlay)
         offset = make_image.OVERLAY_OFFSET
-        self.assertEqual(b"EOVL", image[offset:offset + 4])
+        self.assertEqual(b"ROVL", image[offset:offset + 4])
         self.assertEqual(len(overlay), word(image, offset + 4))
         self.assertEqual(make_image.crc32(overlay[16:]), word(image, offset + 8))
         self.assertEqual(overlay[16:], image[offset + 16:offset + len(overlay)])
@@ -475,12 +475,12 @@ class OverlayTest(unittest.TestCase):
         overlay = self.overlay(b"w" * 300)
         image = build(parts, overlay=self.overlay(), usb_overlay=overlay)
         offset = make_image.USB_OVERLAY_OFFSET
-        self.assertEqual(b"EUSB", image[offset:offset + 4])
+        self.assertEqual(b"RUSB", image[offset:offset + 4])
         self.assertEqual(len(overlay), word(image, offset + 4))
         self.assertEqual(make_image.crc32(overlay[16:]), word(image, offset + 8))
         self.assertEqual(make_image.crc32(parts.code), word(image, offset + 12))
         self.assertEqual(overlay[16:], image[offset + 16:offset + len(overlay)])
-        self.assertEqual(b"EOVL", image[make_image.OVERLAY_OFFSET:make_image.OVERLAY_OFFSET + 4])
+        self.assertEqual(b"ROVL", image[make_image.OVERLAY_OFFSET:make_image.OVERLAY_OFFSET + 4])
         self.assertEqual([], make_image.validate_image(image))
 
     def test_the_usb_overlay_sits_after_the_glyph_space_inside_the_header_copy(self):
@@ -556,7 +556,7 @@ class ResidentTablesTest(unittest.TestCase):
         resident = self.resident()
         image = build(firmware(resident=resident))
         offset = make_image.RESIDENT_OFFSET
-        self.assertEqual(b"ERES", image[offset:offset + 4])
+        self.assertEqual(b"RRES", image[offset:offset + 4])
         self.assertEqual(len(resident), word(image, offset + 4))
         self.assertEqual(make_image.crc32(resident[16:]), word(image, offset + 8))
         self.assertEqual(resident[16:], image[offset + 16:offset + len(resident)])
@@ -634,7 +634,7 @@ class NpFacesTest(unittest.TestCase):
         image = build(parts)
         offset = make_image.NP_FACES_OFFSET
         self.assertEqual(0x23CA00, offset)
-        self.assertEqual(b"ENPF", image[offset:offset + 4])
+        self.assertEqual(b"RNPF", image[offset:offset + 4])
         self.assertEqual(len(faces), word(image, offset + 4))
         self.assertEqual(make_image.crc32(faces[16:]), word(image, offset + 8))
         self.assertEqual(make_image.crc32(parts.code), word(image, offset + 12))
@@ -812,7 +812,7 @@ class WindowReferenceTest(unittest.TestCase):
         section = (".np_faces", SHT_PROGBITS, SHF_ALLOC, 0x0308BA00, parts.np_faces,
                    len(parts.np_faces))
         with tempfile.TemporaryDirectory() as directory:
-            elf = Path(directory) / "echo.elf"
+            elf = Path(directory) / "rippl.elf"
             elf.write_bytes(firmware_elf(parts, [section]))
             arguments = ["--elf", str(elf), "--output", str(Path(directory) / "out.img"),
                          "--build-tag", "t", "--date", "2026-10-22"]
@@ -827,7 +827,7 @@ class Core1ModuleTest(unittest.TestCase):
         program = bytes(range(256)) * 3
         image = build(core1_mp3=program)
         offset = make_image.CORE1_MP3_OFFSET
-        self.assertEqual(b"EC1M", image[offset:offset + 4])
+        self.assertEqual(b"RC1M", image[offset:offset + 4])
         self.assertEqual(len(program), word(image, offset + 4))
         self.assertEqual(make_image.crc32(program), word(image, offset + 8))
         start = offset + make_image.CORE1_MODULE_HEADER_SIZE
@@ -850,7 +850,7 @@ class Core1ModuleTest(unittest.TestCase):
         self.assertGreaterEqual(offset, make_image.CORE1_MP3_OFFSET +
                                 make_image.CORE1_MODULE_HEADER_SIZE +
                                 make_image.CORE1_MODULE_CAPACITY)
-        self.assertEqual(b"EC1M", image[offset:offset + 4])
+        self.assertEqual(b"RC1M", image[offset:offset + 4])
         self.assertEqual(len(program), word(image, offset + 4))
         start = offset + make_image.CORE1_MODULE_HEADER_SIZE
         self.assertEqual(program, image[start:start + len(program)])
@@ -866,7 +866,7 @@ class Core1ModuleTest(unittest.TestCase):
         self.assertEqual(0, offset % 512)
         self.assertEqual(make_image.GLYPH_TABLE_OFFSET,
                          offset + make_image.CORE1_MODULE_HEADER_SIZE + make_image.CORE1_AAC_CAPACITY)
-        self.assertEqual(b"EC1M", image[offset:offset + 4])
+        self.assertEqual(b"RC1M", image[offset:offset + 4])
         self.assertEqual(len(program), word(image, offset + 4))
         self.assertEqual(make_image.crc32(program), word(image, offset + 8))
         start = offset + make_image.CORE1_MODULE_HEADER_SIZE
@@ -885,7 +885,7 @@ class Core1ModuleTest(unittest.TestCase):
         self.assertLessEqual(offset + make_image.CORE1_MODULE_HEADER_SIZE +
                              make_image.CORE1_MODULE_CAPACITY, make_image.CORE1_MP3_OFFSET)
         self.assertEqual(0, offset % 512)
-        self.assertEqual(b"EC1M", image[offset:offset + 4])
+        self.assertEqual(b"RC1M", image[offset:offset + 4])
         self.assertEqual(len(program), word(image, offset + 4))
         start = offset + make_image.CORE1_MODULE_HEADER_SIZE
         self.assertEqual(program, image[start:start + len(program)])
@@ -901,7 +901,7 @@ class GlyphFaceTest(unittest.TestCase):
         faces = [b"\x01" * 700, b"", b"\x02" * 513, b"\x03" * 10]
         image = build(glyph_faces=faces)
         offset = make_image.GLYPH_TABLE_OFFSET
-        self.assertEqual(b"EGPT", image[offset:offset + 4])
+        self.assertEqual(b"RGPT", image[offset:offset + 4])
         self.assertEqual(4, word(image, offset + 4))
         self.assertEqual(faces, make_image.glyph_faces_in(image))
         self.assertEqual([], make_image.validate_image(image))

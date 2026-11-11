@@ -5,7 +5,7 @@
 #include "overlay.h"
 
 #define RESIDENT_IMAGE_OFFSET 0x238200u
-#define RESIDENT_MAGIC 0x53455245u
+#define RESIDENT_MAGIC 0x53455252u
 #define RESIDENT_END 0x0309F000u
 
 extern uint8_t device_resident_start[];

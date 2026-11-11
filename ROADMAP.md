@@ -1,4 +1,4 @@
-# EchoPod roadmap
+# Rippl roadmap
 
 Status: `device` (works on the player) · `sim` (works in the simulator only) · `in progress` · `todo`
 
@@ -22,7 +22,6 @@ Version 0.12.0 adds seven colour themes, four retro Now Playing faces, `.m4b` au
 | M3U and M3U8 playlists | device | Including MusicBee's Windows paths |
 | Album favorites | device | Hold Play on an album |
 | Audiobooks and podcasts | device | `Audiobooks` and `Podcasts` folders on Home, kept out of Music; a bookmark per book and episode, in-order play, hold vol± jumps 30 s / 15 s (shelves checked on the player, bookmarks and jumps in the simulator) |
-| Library and covers built on a computer | device | echo-sync, one file for Windows, macOS and Linux, writes `library.db`, `covers.bin` and the scan fingerprint so the player doesn't rescan; 1,563 tracks in 2 min on Windows (macOS and Linux untested on a card) |
 | Screen-off controls | device | Pause, volume and track skip with the screen off |
 | Portrait mode | device | Settings → Orientation: Portrait or Portrait, flipped, with portrait layouts for Home, Now Playing, Cover Flow, the Custom EQ and lists; the volume rocker turns with the screen |
 | Languages | installed once; not checked screen by screen | Settings → Language, 16 languages in packs loaded at start; no native speaker has reviewed the translations yet (the Chinese starts from a contributor's text); Cyrillic, Greek and extended Latin letters in track names draw |
@@ -31,7 +30,7 @@ Version 0.12.0 adds seven colour themes, four retro Now Playing faces, `.m4b` au
 | Bluetooth headphones | device | Pair, remember up to six, auto-reconnect, switch and disconnect; headphone controls; tested with OnePlus Buds 3 |
 | USB mass storage | device | Internal storage and the SD card, read/write, at high speed; SD card reads at about 3.9 MB/s |
 | USB DAC mode | device | Settings → USB mode → DAC: a USB Audio Class 1.0 sound card, 16 or 24-bit at 44.1 or 48 kHz, with its own remembered volume; played on the player from Windows 11 (all four formats) and an Android phone |
-| Updates and the way back to FiiO | device | EchoPod installs its own updates and FiiO's 8 GB firmware from a file copy |
+| Updates and the way back to FiiO | device | Rippl installs its own updates and FiiO's 8 GB firmware from a file copy |
 | Themes | device | Settings → Display → Theme: Dark, Light, Fjord, Dusk, Neon, Phosphor, Paper, Olive and High contrast |
 | Now Playing faces | device | Settings → Display → Now Playing: Standard, Cassette, VU meters, Turntable (a picture disc of the cover) and LCD deck, in landscape and portrait |
 | `.m4b` audiobooks with chapters | device | "Chapter N of M" on Now Playing, a chapter list on ≡, the chapter kept in a one-file book's bookmark; no chapter titles yet |
@@ -48,7 +47,6 @@ Version 0.12.0 adds seven colour themes, four retro Now Playing faces, `.m4b` au
 | Check the post-0.1.0 fixes and audiobook bookmarks on hardware | in progress |
 | Faster cover decoding on the player (about 0.5 s per album) | todo |
 | Browse while covers are built | todo |
-| echo-sync on a Mac and on Linux with a real card | todo |
 | Firmware images in GitHub releases | todo |
 | Playback speed for audiobooks and podcasts | todo |
 | Installing from a Mac through FiiO's updater | todo |

@@ -33,7 +33,7 @@ static bool read_file(const char *path, uint8_t **data, long *size)
 
 static bool expand(SparseCard *card, const uint8_t *data, long size)
 {
-    if (size < HEADER_SIZE || memcmp(data, "EMSP", 4) != 0) {
+    if (size < HEADER_SIZE || memcmp(data, "RMSP", 4) != 0) {
         return false;
     }
     card->sector_count = read_le32(data + 4);
@@ -55,7 +55,7 @@ static bool expand(SparseCard *card, const uint8_t *data, long size)
 bool sparse_card_load(SparseCard *card, const char *name)
 {
     char path[1024];
-    snprintf(path, sizeof path, "%s/cards/%s.sparse", ECHO_FIXTURE_DIR, name);
+    snprintf(path, sizeof path, "%s/cards/%s.sparse", RIPPL_FIXTURE_DIR, name);
     *card = (SparseCard){.bytes = NULL};
     uint8_t *data = NULL;
     long size = 0;

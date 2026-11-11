@@ -2,7 +2,7 @@
 
 A pack face is one blob:
   0x000  header (32 bytes, little-endian):
-         "EGLF", version, entry size (12), entries per index sector (42),
+         "RGLF", version, entry size (12), entries per index sector (42),
          glyph count, directory offset, index offset, data offset, blob size,
          CRC of everything after the header (the image CRC, tools/make_image.py)
   0x200  directory: the first codepoint (u16) of every index sector
@@ -23,7 +23,7 @@ from PIL import ImageFont
 import font_build
 import make_image
 
-MAGIC = b"EGLF"
+MAGIC = b"RGLF"
 VERSION = 1
 SECTOR_BYTES = 512
 ENTRY = struct.Struct("<HBBbbBBI")

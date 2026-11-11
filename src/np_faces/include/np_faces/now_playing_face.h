@@ -12,7 +12,7 @@
 
 enum {
     NP_FACE_TICK_MS = 100,
-    NP_FACES_MAGIC = 0x46504E45u
+    NP_FACES_MAGIC = 0x46504E52u
 };
 
 typedef enum NowPlayingFeedback {
