@@ -1405,7 +1405,13 @@ static void a_refused_track_says_why_it_was_skipped(void)
     fake_hal_audio_refuse_plays(1);
     play_first_album_track();
     CHECK(playing_path_is(SHOOT_TO_THRILL_PATH));
-    CHECK(toast_is("192 kHz isn't supported yet"));
+    CHECK(toast_is("192 kHz isn't supported"));
+    uint32_t size = 0;
+    const uint8_t *log = fake_hal_file_bytes(RIPPL_LOG_PATH, &size);
+    CHECK(log != NULL && size > RIPPL_LOG_BANNER_BYTES);
+    CHECK(log != NULL &&
+          strstr((const char *)log + RIPPL_LOG_BANNER_BYTES, "can't play this sample rate: /") !=
+              NULL);
 }
 
 static void music_folders_leaves_an_unticked_folder_out_of_the_rescan(void)
