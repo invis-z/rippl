@@ -13,6 +13,7 @@ The first Rippl release.
 ### Added
 
 - 32-bit WAV goes to the DAC with all 32 bits.
+- **DRE** setting for the DACs' dynamic range enhancement.
 
 ### Changed
 
