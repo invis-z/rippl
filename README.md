@@ -1,4 +1,4 @@
-<h1 align="center">Rippl</h1>
+<h1 align="center"><img src="assets/rippl-title.svg" width="48" alt="" align="absmiddle"> Rippl</h1>
 
 <p align="center">Replacement firmware for the Snowsky (FiiO) Echo Mini 8 GB music player.</p>
 
@@ -45,7 +45,7 @@ The first line builds the simulator and runs the tests; the second builds the fi
 | `platform/sim/` | The SDL2 simulator |
 | `tests/` | Host tests, run with `ctest` |
 | `tools/` | Image, font and language pack builders, the PC indexer |
-| `assets/` | Fonts, translations |
+| `assets/` | Fonts, translations, artwork |
 | `docs/` | [Documentation](docs/README.md) |
 
 ## Status
