@@ -107,6 +107,7 @@ STR_SETTINGS_OUTPUT_USING_44 = Lautstärke für 4,4 mm
 STR_SETTINGS_MAIN_MENU = Hauptmenü
 STR_SETTINGS_STORAGE = Speicher
 STR_SETTINGS_DAC = DAC
+STR_SETTINGS_HIRES_DAC = Hi-Res DAC
 STR_SETTINGS_USB_STORAGE = Als USB-Speichergerät verwenden
 STR_SETTINGS_USB_AUDIO = Als USB-Audiogerät verwenden
 STR_SETTINGS_SAVE_FAILED = Einstellungen nicht gespeichert

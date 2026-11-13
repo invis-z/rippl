@@ -107,6 +107,7 @@ STR_SETTINGS_OUTPUT_USING_44 = Рівні гучності для 4,4 мм
 STR_SETTINGS_MAIN_MENU = Головне меню
 STR_SETTINGS_STORAGE = Накопичувач
 STR_SETTINGS_DAC = DAC
+STR_SETTINGS_HIRES_DAC = Hi-Res DAC
 STR_SETTINGS_USB_STORAGE = Використовувати як USB-накопичувач
 STR_SETTINGS_USB_AUDIO = Використовувати як USB-аудіопристрій
 STR_SETTINGS_SAVE_FAILED = Не вдалося зберегти налаштування
