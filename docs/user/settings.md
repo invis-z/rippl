@@ -63,7 +63,7 @@ Right after a volume tap, holding the rocker keeps changing the volume in every 
 | Daylight saving | Off, Europe, US & Canada, Australia, New Zealand |
 | Start screen | Home, Now Playing, or a Music list |
 | Auto off | Off, 1, 5 or 10 minutes without a key press (never while music plays or on cable power) |
-| USB mode | Storage, DAC ([USB](usb.md)) |
+| USB mode | Storage, DAC, Hi-Res DAC ([USB](usb.md)) |
 | Ask when connected | Ask each time a computer is plugged in |
 
 ### Languages

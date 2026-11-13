@@ -71,3 +71,10 @@ static inline uint32_t bytes_get_be(const uint8_t *bytes, uint32_t count)
     }
     return value;
 }
+
+static inline void bytes_put_le(uint8_t *bytes, uint32_t value, uint32_t count)
+{
+    for (uint32_t index = 0; index < count; index++) {
+        bytes[index] = (uint8_t)(value >> (8 * index));
+    }
+}

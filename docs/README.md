@@ -12,7 +12,7 @@
 | [Library](user/library.md) | Where music goes, scanning, music folders, browsing |
 | [Playback](user/playback.md) | Formats, Now Playing and faces, the queue, lyrics, the equaliser |
 | [Settings](user/settings.md) | Every setting, languages and the clock |
-| [USB](user/usb.md) | Copying music and DAC |
+| [USB](user/usb.md) | Copying music, DAC and Hi-Res DAC |
 | [Bluetooth](user/bluetooth.md) | Pairing and using headphones |
 | [Audiobooks and podcasts](user/audiobooks-podcasts.md) | Shelves, bookmarks and chapters |
 | [Troubleshooting](user/troubleshooting.md) | Errors, failed installs, reporting problems |

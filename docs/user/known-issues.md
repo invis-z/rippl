@@ -17,6 +17,7 @@ Rippl is early firmware made by one person and tested on one player. Read this b
 
 ## USB
 
+- **Hi-Res DAC** is tested with Windows 11, up to 384 kHz 32-bit, but has had little testing overall.
 - **DAC** has had little testing.
 - The media keys and the plug-in prompt haven't been tested with Rippl.
 
@@ -45,4 +46,4 @@ Rippl is early firmware made by one person and tested on one player. Read this b
 
 - ReplayGain, playback speed, HE-AAC, APE and DSD.
 - Bluetooth pairing with a PIN or code; LDAC.
-- The equaliser for tracks at 176.4 kHz and above, for 32-bit tracks and in DAC mode.
+- The equaliser for tracks at 176.4 kHz and above, for 32-bit tracks and in the DAC modes.
