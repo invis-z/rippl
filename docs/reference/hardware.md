@@ -54,7 +54,7 @@ The player has a PCF8563-style clock chip (I2C address `0xA2`) on I2C1 at `0x400
 
 - **Storage:** both drives as one mass-storage device, high speed.
 - **DAC:** USB Audio Class 1.0, full speed, 16 or 24-bit at 44.1 or 48 kHz, with a HID consumer-control interface for media keys.
-- The FIFO RAM is small: at reset, RX 147 words and TX FIFO 0 128 words.
+- Audio packets are taken in the controller's interrupt (IRQ 5), straight into the output ring. The FIFO RAM is small: at reset, RX 147 words and TX FIFO 0 128 words.
 - With the buttons held and USB connected at power-up, FiiO's loader starts its recovery mode, `2207:262d` with `bcdUSB` 2.01 ([recovery](../development/recovery.md)). The boot ROM's own maskrom (`bcdUSB` 2.00) only starts when no storage holds a bootable boot block.
 
 ## Bluetooth

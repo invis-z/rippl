@@ -45,4 +45,4 @@ The volume is applied in software while in DAC mode. Music on the player stops a
 
 To keep in step with the computer's clock, DAC mode occasionally drops or repeats a sample, up to a few hundred a minute in short bursts, which is normal.
 
-The screen also shows the stream counters, updated when the music stops and when you press a volume button. *missed* (packets that never arrived) and *restarts* should stay at 0 while music plays; if *missed* rises, please report them.
+Hold ≡ to show the stream counters; hold again to hide them. *missed* (packets that never arrived) and *restarts* should stay at 0 while music plays; if *missed* rises, please report the panel.

@@ -21,6 +21,7 @@ The first Rippl release.
 ### Changed
 
 - **Library:** stored in segment files that grow with the music, with 32-bit counts. Rescans read only new or changed files; resume, Up Next and covers survive them. Paths up to 1,024 bytes play.
+- **USB DAC:** packets are taken in an interrupt, so a busy screen can't drop audio; the stream fades out when the computer stops; a new screen shows the format and volume, and holding ≡ shows stream counters.
 - **Equaliser:** presets come from `.txt` files in `/EQ` (Equalizer APO, AutoEQ). All formats are equalised on the second processor, which now decodes WAV and FLAC too.
 - **Upsampling:** 32 kHz plays natively; 8–24 kHz is raised with a 64-tap filter instead of straight lines.
 - **Volume:** 85 steps of exactly 1 dB; Bluetooth gets the 3.5 mm jack's level. Filter names the DAC's five filters.
