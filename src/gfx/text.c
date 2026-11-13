@@ -1,5 +1,6 @@
 #include "gfx/text.h"
 
+#include <stdbool.h>
 #include <stddef.h>
 
 #include "core/utf8.h"
@@ -23,22 +24,22 @@ static void draw_glyph(Canvas *canvas, TextStyle style, const Glyph *glyph, Poin
         return;
     }
     const uint8_t *bitmap = font_glyph_bitmap(style.font, glyph);
+    bool two_bit = style.font->level_bits == FONT_TWO_BIT_LEVELS;
     int stride = canvas->bounds.width;
     Color *row =
         &canvas->pixels[(visible.y - canvas->bounds.y) * stride + (visible.x - canvas->bounds.x)];
-    unsigned first = (unsigned)(visible.y - area.y) * glyph->width + (unsigned)(visible.x - area.x);
-    for (int line = 0; line < visible.height; line++) {
-        unsigned index = first;
-        for (int column = 0; column < visible.width; column++, index++) {
-            unsigned shift = index % LEVELS_PER_BYTE == 0 ? HIGH_LEVEL_SHIFT : 0;
-            unsigned level = bitmap[index / LEVELS_PER_BYTE] >> shift & LEVEL_MASK;
+    for (int y = visible.y; y < visible.y + visible.height; y++) {
+        Color *pixel = row;
+        for (int x = visible.x; x < visible.x + visible.width; x++) {
+            uint8_t level = two_bit ? font_glyph_level(style.font, glyph, x - area.x, y - area.y)
+                                    : font_bitmap_level(bitmap, glyph, x - area.x, y - area.y);
             if (level == COLOR_ALPHA_OPAQUE) {
-                row[column] = style.color;
+                *pixel = style.color;
             } else if (level > 0) {
-                row[column] = color_blend(row[column], style.color, (uint8_t)level);
+                *pixel = color_blend(*pixel, style.color, level);
             }
+            pixel++;
         }
-        first += glyph->width;
         row += stride;
     }
 }

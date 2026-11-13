@@ -112,7 +112,9 @@ void icon_draw_bluetooth(Canvas *canvas, Rect area, Color color)
 
 enum {
     MODE_ROWS = 11,
-    MODE_COLUMNS = 13
+    MODE_COLUMNS = 13,
+    TRIDENT_ROWS = 10,
+    TRIDENT_COLUMNS = 9
 };
 
 static const uint16_t SHUFFLE_MARK[MODE_ROWS] = {0x400, 0xC00, 0x1E0F, 0xD10, 0x4A0, 0x040,
@@ -121,6 +123,8 @@ static const uint16_t REPEAT_MARK[MODE_ROWS] = {0x400,  0xFFE,  0x1401, 0x1001, 
                                                 0x1001, 0x1001, 0x1005, 0xFFE,  0x004};
 static const uint16_t REPEAT_ONE_MARK[MODE_ROWS] = {0x400,  0xFFE,  0x1401, 0x1041, 0x1061, 0x1041,
                                                     0x1041, 0x10E1, 0x1005, 0xFFE,  0x004};
+static const uint16_t TRIDENT[TRIDENT_ROWS] = {0x010, 0x038, 0x010, 0x191, 0x191,
+                                               0x092, 0x054, 0x038, 0x010, 0x038};
 
 static void draw_mode_mark(Canvas *canvas, Rect area, Color color, const uint16_t *rows)
 {
@@ -143,4 +147,17 @@ void icon_draw_shuffle(Canvas *canvas, Rect area, Color color)
 void icon_draw_repeat(Canvas *canvas, Rect area, Color color, bool one)
 {
     draw_mode_mark(canvas, area, color, one ? REPEAT_ONE_MARK : REPEAT_MARK);
+}
+
+void icon_draw_usb(Canvas *canvas, Rect area, Color color)
+{
+    int left = area.x + (area.width - TRIDENT_COLUMNS) / 2;
+    int top = area.y + (area.height - TRIDENT_ROWS) / 2;
+    for (int row = 0; row < TRIDENT_ROWS; row++) {
+        for (int column = 0; column < TRIDENT_COLUMNS; column++) {
+            if ((TRIDENT[row] >> column & 1) != 0) {
+                canvas_fill_rect(canvas, (Rect){left + column, top + row, 1, 1}, color);
+            }
+        }
+    }
 }
