@@ -197,6 +197,14 @@ static void menu_is_a_background_key_only_when_it_skips(void)
     CHECK(!policy.display_on);
 }
 
+static void an_earlier_timestamp_does_not_trigger_timeouts_early(void)
+{
+    PowerPolicy policy = fresh_policy();
+    power_policy_set_auto_off(&policy, AUTO_OFF_MS, START_MS);
+    CHECK(!power_policy_update(&policy, START_MS - 1));
+    CHECK(policy.display_on);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -219,6 +227,7 @@ int main(void)
         TEST_CASE(auto_off_shuts_down_after_its_time_without_activity),
         TEST_CASE(staying_awake_and_keys_restart_the_auto_off_count),
         TEST_CASE(auto_off_set_to_zero_never_shuts_down),
+        TEST_CASE(an_earlier_timestamp_does_not_trigger_timeouts_early),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

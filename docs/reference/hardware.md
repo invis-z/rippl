@@ -1,6 +1,6 @@
 # Hardware
 
-A map of the Echo Mini hardware Rippl drives, for reading `platform/device`. Most of it was first worked out by the [ReChord](https://github.com/brnomt/ReChord) and EchoPod projects.
+A map of the Echo Mini hardware Rippl drives, for reading `platform/device`. Most of it was first worked out by the [ReChord](https://github.com/brnomt/ReChord) and EchoPod projects; the display controller and its DMA path were worked out from FiiO's firmware and Rockchip's RKNanoD reference manual (TRM).
 
 ## Overview
 
@@ -29,7 +29,24 @@ A map of the Echo Mini hardware Rippl drives, for reading `platform/device`. Mos
 
 **Bus.** D0–D7 on GPIO0.16–23, WR on GPIO0.24, D/C on GPIO0.25, chip select on GPIO0.15, read strobe on GPIO0.12, reset on GPIO2.15. Two panel variants exist, told apart by the ID the panel returns to command `0x04`, each with its own init sequence; the visible area starts at panel row 35. The backlight is a 10 kHz PWM on GPIO2.4.
 
-**GPIO path.** Rippl bit-bangs the bus: three port writes per byte (data with WR low twice, then WR high), six per pixel. One write, about 40 ns at 200 MHz, already exceeds the panel's write-low time.
+**GPIO path.** Rippl bit-bangs the bus only at start-up, for the panel ID read and init sequence: three port writes per byte (data with WR low twice, then WR high), six per pixel. One write, about 40 ns at 200 MHz, already exceeds the panel's write-low time.
+
+**LCD controller (VOP).** The same pins are the chip's LCD interface (function 1 on GPIO0_C0–C7, D0, D1 and B7), driven by VOP at `0x60070000` (TRM chapter 15, LCDC in the memory map). FiiO's firmware drives the panel this way, and Rippl switches to it after the ID read and init sequence:
+
+- **Bring-up:** release CRU reset 13, open clock gate 127, set `TIMING` from the CPU clock as FiiO does. With `x` = clock / 8 MHz: setup `x >> 3`, pulse `((2x)/3) >> 2` (1–63), hold `x >> 3` (1–31); `0x3083` at 200 MHz.
+- **Commands:** `CON` = `0x800`, then the command through `CMD` (+0x28) and parameters through `DATA` (+0x2C).
+- **Pixels from the CPU:** `CON` = `0x002`, one 16-bit colour per `DATA` store. Rippl uses this only for a window DMA can't take (an odd pixel count or a buffer that isn't word-aligned). Don't write `LCD_SIZE` in this mode: VOP then counts the writes as frame pixels and sends nothing.
+- **Between bursts:** before writing `CON` or a command after pixels, wait for the FIFO to empty (raw interrupt status bit 4) and about 5 µs more, or the next window is lost.
+
+**DMA.** Pixels go to VOP on DMA channel 0, request 14 (audio uses channel 5): two pixels per 32-bit word with `CON` = `0x016` (half-word swap, four-phase split), bursts of 4, both FIFO watermarks at 8, and `LCD_SIZE` and `START` set for each window. Without `LCD_SIZE` and `START`, VOP stops requesting data partway into the window.
+
+| Path | Full 320 × 170 frame |
+|---|---|
+| GPIO | 8.7 ms |
+| VOP, CPU-fed | 7.6 ms |
+| VOP, DMA | 7.4 ms, with the CPU free |
+
+Timings faster than 2/3/2 cycles (setup/pulse/hold) at 200 MHz corrupt pixels whether the CPU or DMA feeds them. Rippl keeps FiiO's timing.
 
 ## Keys
 

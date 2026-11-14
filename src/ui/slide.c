@@ -1,7 +1,12 @@
 #include "ui/slide.h"
 
+#include "core/deadline.h"
+
 static uint32_t elapsed_of(const Slide *slide, uint32_t now_ms)
 {
+    if (!deadline_reached(now_ms, slide->start_ms)) {
+        return 0;
+    }
     uint32_t elapsed = now_ms - slide->start_ms;
     return elapsed > slide->duration_ms ? slide->duration_ms : elapsed;
 }

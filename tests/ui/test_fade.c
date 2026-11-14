@@ -61,6 +61,16 @@ static void a_fade_survives_the_clock_wrapping(void)
     CHECK(!fade_finished(&fade, 10));
 }
 
+static void a_fade_before_its_start_has_not_finished(void)
+{
+    Fade up = rising();
+    Fade down = falling();
+    CHECK(!fade_finished(&up, START_MS - 20));
+    CHECK(!fade_finished(&down, START_MS - 20));
+    CHECK_EQUAL(0, fade_alpha(&up, START_MS - 20));
+    CHECK_EQUAL(FADE_OPAQUE, fade_alpha(&down, START_MS - 20));
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -69,6 +79,7 @@ int main(void)
         TEST_CASE(a_falling_fade_holds_first_then_clears),
         TEST_CASE(a_fade_that_was_never_started_is_finished),
         TEST_CASE(a_fade_survives_the_clock_wrapping),
+        TEST_CASE(a_fade_before_its_start_has_not_finished),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

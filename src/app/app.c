@@ -53,7 +53,6 @@
 enum {
     STRIP_HEIGHT = 34,
     NOTICE_STRIP_HEIGHT = 6,
-    SEND_ROWS = 4,
     RESCAN_PROGRESS_MS = 250,
     BATTERY_CHECK_MS = 250,
     CHARGE_LIT_MS = 5000,
@@ -180,7 +179,7 @@ static const uint32_t SCREEN_ON_CLOCK_MHZ = 200;
 static const uint32_t IDLE_CLOCK_MHZ = 96;
 static const FadeTiming GOODBYE_TIMING = {.fade_ms = 600, .hold_ms = 400, .rising = false};
 static const char GOODBYE_TEXT[] = "Goodbye";
-static Color strip_pixels[HAL_DISPLAY_WIDTH * STRIP_HEIGHT];
+static Color strip_pixels[HAL_DISPLAY_WIDTH * STRIP_HEIGHT] __attribute__((aligned(4)));
 static uint32_t row_hashes[HAL_DISPLAY_LONG_SIDE];
 
 static Screen *top_screen(void)
@@ -372,6 +371,7 @@ static void shut_down(const char *text, bool shown)
 {
     app.goodbye_text = text;
     save_session();
+    app.now_ms = hal_clock_milliseconds();
     if (shown && !app.display_on) {
         power_policy_wake(&app.power, app.now_ms);
         set_display(true);
@@ -462,7 +462,8 @@ static void dispatch_to_screen(KeyEvent event, uint32_t now_ms)
                               : screen->handle_key(screen->context, event, now_ms);
     if (screen_stack_apply(&app.stack, action, now_ms)) {
         use_screen_key_behaviors();
-        start_slide(screen, depth_before, hal_clock_milliseconds());
+        app.now_ms = hal_clock_milliseconds();
+        start_slide(screen, depth_before, app.now_ms);
     }
 }
 
@@ -694,7 +695,7 @@ static void draw_frame(void *context, Canvas *canvas)
     }
 }
 
-static void write_to_display(void *context, Rect area, const Color *pixels)
+static bool write_to_display(void *context, Rect area, const Color *pixels)
 {
     (void)context;
     Rect changed;
@@ -707,17 +708,14 @@ static void write_to_display(void *context, Rect area, const Color *pixels)
     app.frame_changed |= any_changed;
     draw_profile_add(DRAW_PART_HASH, hal_clock_microseconds() - hash_started_us);
     if (!any_changed) {
-        return;
+        return false;
     }
     const Color *first_row = pixels + (size_t)(changed.y - area.y) * (size_t)area.width;
-    for (int sent = 0; sent < changed.height; sent += SEND_ROWS) {
-        int rows = changed.height - sent < SEND_ROWS ? changed.height - sent : SEND_ROWS;
-        uint32_t started_us = hal_clock_microseconds();
-        hal_display_write(changed.x, changed.y + sent, changed.width, rows,
-                          first_row + (size_t)sent * (size_t)area.width);
-        app.send_us += hal_clock_microseconds() - started_us;
-        hal_audio_service();
-    }
+    uint32_t started_us = hal_clock_microseconds();
+    hal_display_write(changed.x, changed.y, changed.width, changed.height, first_row);
+    app.send_us += hal_clock_microseconds() - started_us;
+    hal_audio_service();
+    return true;
 }
 
 static StatusPlayback playback_of(PlayerState state)
@@ -780,8 +778,11 @@ static StatusBarState current_status_bar(void)
 
 static void render(FrameDrawer drawer, bool drawer_paints_everything, int strip_height)
 {
+    hal_display_wait();
+    strip_height = (strip_height + 1) / 2;
     StripRenderer renderer = {
         .strip_pixels = strip_pixels,
+        .other_pixels = strip_pixels + HAL_DISPLAY_WIDTH * STRIP_HEIGHT / 2,
         .screen_width = current_theme()->metrics.screen_width,
         .screen_height = current_theme()->metrics.screen_height,
         .strip_height = strip_height,
@@ -950,6 +951,8 @@ void app_start(void)
     low_battery_init(&app.low_battery);
     app.battery_check_ms = now_ms;
     app.splash = (Fade){.active = false};
+    app.slide = (Slide){.active = false};
+    app.leaving = NULL;
     app.now_ms = now_ms;
     rippl_log_forget();
     CardFilesReport files = card_files_prepare(show_card_setup);
@@ -1346,6 +1349,7 @@ void app_step(void)
     } else {
         dispatch_key_events(now_ms);
     }
+    now_ms = app.now_ms;
     follow_clock_prompt(now_ms);
     follow_orientation();
     if (app.saying_goodbye && fade_finished(&app.goodbye, now_ms)) {
@@ -1359,6 +1363,7 @@ void app_step(void)
         spoken_store_follow(&app.spoken, status, now_ms);
         explain_refusals(now_ms);
         update_power(now_ms);
+        now_ms = app.now_ms;
     }
     if (app.powered_off) {
         return;

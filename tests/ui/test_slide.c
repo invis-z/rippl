@@ -69,6 +69,13 @@ static void a_longer_slide_takes_its_own_time(void)
     CHECK_EQUAL(WIDTH, slide_progress(&slide, START_MS + duration, WIDTH));
 }
 
+static void a_slide_before_its_start_has_not_moved(void)
+{
+    Slide slide = started(SLIDE_FORWARD);
+    CHECK(!slide_finished(&slide, START_MS - 20));
+    CHECK_EQUAL(0, slide_progress(&slide, START_MS - 20, WIDTH));
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -78,6 +85,7 @@ int main(void)
         TEST_CASE(forward_moves_the_old_screen_left_and_back_moves_it_right),
         TEST_CASE(the_title_switches_halfway),
         TEST_CASE(a_longer_slide_takes_its_own_time),
+        TEST_CASE(a_slide_before_its_start_has_not_moved),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

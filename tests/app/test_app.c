@@ -1043,7 +1043,8 @@ static void the_screen_starts_in_the_saved_orientation(void)
     restart_app();
     step();
     CHECK_EQUAL(HAL_DISPLAY_PORTRAIT, fake_hal_display_rotation());
-    CHECK(drew_the_bottom_of_a_portrait_screen());
+    CHECK_EQUAL(FIXTURE_RED,
+                fake_hal_pixel(HAL_DISPLAY_SHORT_SIDE / 2, HAL_DISPLAY_SHORT_SIDE + 60));
 }
 
 static uint8_t language_pack[I18N_HEADER_BYTES + STRING_COUNT * 2 + 24];
@@ -1393,6 +1394,61 @@ static void keys_are_ignored_while_saying_goodbye(void)
     CHECK(title_is(title));
     wait_ms(GOODBYE_MS);
     CHECK_EQUAL(1, fake_hal_power_off_count());
+}
+
+static void hold_power_with_slow_save(void)
+{
+    fake_hal_set_milliseconds_per_write(20);
+    fake_hal_queue_transition(KEY_POWER, true, now_ms);
+    now_ms += 2000;
+    step();
+    now_ms = fake_hal_milliseconds();
+    fake_hal_queue_transition(KEY_POWER, false, now_ms);
+    now_ms += 10;
+    step();
+}
+
+static bool center_has_color(Color color)
+{
+    for (int y = HAL_DISPLAY_HEIGHT / 3; y < 2 * HAL_DISPLAY_HEIGHT / 3; y++) {
+        for (int x = HAL_DISPLAY_WIDTH / 4; x < 3 * HAL_DISPLAY_WIDTH / 4; x++) {
+            if (fake_hal_pixel(x, y) == color) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+static void goodbye_still_shows_when_saving_takes_time(void)
+{
+    start_app_with_library();
+    play_first_album_track();
+    hold_power_with_slow_save();
+    CHECK_EQUAL(0, fake_hal_power_off_count());
+    CHECK(fake_hal_display_on());
+    CHECK_EQUAL(DEFAULT_THEME.colors.background, fake_hal_pixel(4, 4));
+    CHECK(center_has_color(DEFAULT_THEME.colors.text));
+    wait_ms(GOODBYE_MS - 11);
+    CHECK_EQUAL(0, fake_hal_power_off_count());
+    wait_ms(1);
+    CHECK_EQUAL(1, fake_hal_power_off_count());
+    CHECK(!fake_hal_display_on());
+
+    start_app_with_library();
+    play_first_album_track();
+    tap(KEY_POWER);
+    CHECK(!fake_hal_display_on());
+    hold_power_with_slow_save();
+    CHECK_EQUAL(0, fake_hal_power_off_count());
+    CHECK(fake_hal_display_on());
+    CHECK_EQUAL(DEFAULT_THEME.colors.background, fake_hal_pixel(4, 4));
+    CHECK(center_has_color(DEFAULT_THEME.colors.text));
+    wait_ms(GOODBYE_MS - 11);
+    CHECK_EQUAL(0, fake_hal_power_off_count());
+    wait_ms(1);
+    CHECK_EQUAL(1, fake_hal_power_off_count());
+    CHECK(!fake_hal_display_on());
 }
 
 static void the_splash_ignores_keys_until_it_ends(void)
@@ -3638,6 +3694,7 @@ int main(void)
         TEST_CASE(a_slightly_long_press_wakes_the_screen_without_switching_off),
         TEST_CASE(a_volume_hold_under_a_second_changes_the_volume),
         TEST_CASE(keys_are_ignored_while_saying_goodbye),
+        TEST_CASE(goodbye_still_shows_when_saving_takes_time),
         TEST_CASE(the_splash_ignores_keys_until_it_ends),
         TEST_CASE(the_splash_draws_over_the_home_screen),
         TEST_CASE(the_sleep_timer_turns_the_player_off),
