@@ -10,12 +10,13 @@ typedef struct FrameDrawer {
 } FrameDrawer;
 
 typedef struct FrameSink {
-    void (*write)(void *context, Rect area, const Color *pixels);
+    bool (*write)(void *context, Rect area, const Color *pixels);
     void *context;
 } FrameSink;
 
 typedef struct StripRenderer {
     Color *strip_pixels;
+    Color *other_pixels;
     int screen_width;
     int screen_height;
     int strip_height;

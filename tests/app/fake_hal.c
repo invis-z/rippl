@@ -91,6 +91,7 @@ typedef struct FakeHal {
     HalBattery battery;
     int power_off_count;
     uint32_t now_ms;
+    uint32_t milliseconds_per_write;
     uint32_t now_us;
     uint32_t microseconds_per_read;
     HalKeyTransition transitions[TRANSITION_CAPACITY];
@@ -294,6 +295,16 @@ void fake_hal_set_milliseconds(uint32_t now_ms)
     fake.now_ms = now_ms;
 }
 
+uint32_t fake_hal_milliseconds(void)
+{
+    return fake.now_ms;
+}
+
+void fake_hal_set_milliseconds_per_write(uint32_t step_ms)
+{
+    fake.milliseconds_per_write = step_ms;
+}
+
 void fake_hal_set_microseconds_per_read(uint32_t step_us)
 {
     fake.microseconds_per_read = step_us;
@@ -326,6 +337,10 @@ int fake_hal_present_count(void)
 uint32_t hal_display_panel_id(void)
 {
     return 0;
+}
+
+void hal_display_wait(void)
+{
 }
 
 void hal_display_set_rotation(HalDisplayRotation rotation)
@@ -913,6 +928,7 @@ bool hal_file_write(const char *path, const void *bytes, uint32_t length)
     }
     register_written(path, length);
     fake.write_count++;
+    fake.now_ms += fake.milliseconds_per_write;
     return true;
 }
 
@@ -1357,6 +1373,7 @@ bool hal_file_write_at(const char *path, uint32_t offset, const void *bytes, uin
     if (!is_library_store_path(path)) {
         fake.write_count++;
     }
+    fake.now_ms += fake.milliseconds_per_write;
     return true;
 }
 
