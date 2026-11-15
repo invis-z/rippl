@@ -73,6 +73,16 @@ Four lines, times in milliseconds:
 
 `c` is a share of core 1's current clock. Core 1 runs at 200 MHz for AAC and Opus, for FLAC and ALAC above 96 kHz or above 24 bits, for rates it raises (8–24 kHz) and while the equaliser is on; otherwise at 100 MHz.
 
+Measured on 60 s of stereo white noise encoded with 32nd-order prediction, the heaviest FLAC decoding:
+
+| Track | Equaliser | `c` | Core 1 clock |
+|---|---|---|---|
+| 96 kHz 24-bit | Off | 16 % | 100 MHz |
+| 96 kHz 24-bit | 10 filters | 82 % | 200 MHz |
+| 192 kHz 24-bit | Off | 33 % | 200 MHz |
+
+The equaliser is off above 96 kHz: at 192 kHz a 10-filter preset didn't keep up.
+
 ## When a build fails
 
 | Symptom | Next step |
