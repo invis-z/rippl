@@ -3,6 +3,7 @@
 #include "core/format.h"
 #include "core/i18n.h"
 #include "core/string_builder.h"
+#include "core/text.h"
 #include "ui/label.h"
 
 enum {
@@ -141,13 +142,7 @@ void face_times_draw(Canvas *canvas, const NowPlayingFrame *frame, const FaceLin
 
 int face_progress_width(uint32_t position_ms, uint32_t duration_ms, int width)
 {
-    if (duration_ms == 0) {
-        return 0;
-    }
-    if (position_ms >= duration_ms) {
-        return width;
-    }
-    return (int)((uint64_t)position_ms * (uint64_t)width / duration_ms);
+    return (int)text_progress_width(position_ms, duration_ms, width);
 }
 
 int face_volume_width(uint8_t volume, int width)

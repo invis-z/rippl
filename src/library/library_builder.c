@@ -22,15 +22,6 @@ enum {
     FOLDER_SHARE = 512
 };
 
-static uint32_t text_length(const char *text)
-{
-    uint32_t length = 0;
-    while (text[length] != '\0') {
-        length++;
-    }
-    return length;
-}
-
 static BuilderResult outcome(const BuilderState *state)
 {
     if (state->store.io_failed) {

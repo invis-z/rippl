@@ -4,6 +4,7 @@
 
 #include "core/i18n.h"
 #include "core/string_builder.h"
+#include "core/text.h"
 #include "hal/clock.h"
 #include "hal/storage.h"
 #include "library/music_fingerprint.h"
@@ -16,17 +17,6 @@ enum {
 };
 
 static const char CARD_ROOT[] = "/";
-
-static int compare_texts(const char *left, const char *right)
-{
-    const unsigned char *a = (const unsigned char *)left;
-    const unsigned char *b = (const unsigned char *)right;
-    while (*a != '\0' && *a == *b) {
-        a++;
-        b++;
-    }
-    return (int)*a - (int)*b;
-}
 
 static const char *label_of(const FoldersScreen *folders, int index)
 {
@@ -75,7 +65,7 @@ static void add_row(FoldersScreen *folders, const FolderRoles *stored, const cha
     string_builder_append(&label, name);
     folders->used += (uint32_t)label.length + 1;
     int at = folders->count++;
-    while (at > 0 && compare_texts(label_of(folders, at - 1), folders->names + row.label) > 0) {
+    while (at > 0 && text_compare(label_of(folders, at - 1), folders->names + row.label) > 0) {
         folders->rows[at] = folders->rows[at - 1];
         at--;
     }
