@@ -4,6 +4,7 @@
 #include <stdint.h>
 
 #include "core/bytes.h"
+#include "core/text.h"
 #include "library/library_builder.h"
 
 #define BUILDER_UNSET 0xFFFFFFFFu
