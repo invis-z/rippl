@@ -197,6 +197,7 @@ set(RIPPL_OVERLAY_IMPORTS
     bookmark_record_decode
     EQUALIZER_MAP_PATH
     FONT_INTER_SEMIBOLD_48
+    FONT_MONO_12
     bookmark_shard_path
     bookmark_write_slot
     canvas_fill_rect
@@ -460,6 +461,9 @@ set(RIPPL_FIRMWARE_VERSION "0.12.0" CACHE STRING "major.minor.patch written to t
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 set(RIPPL_DEVICE_IMAGE ${CMAKE_BINARY_DIR}/RIPPL.IMG)
 set(RIPPL_GLYPH_FACE_ARGUMENTS "")
+list(LENGTH RIPPL_GLYPH_FACE_FILES RIPPL_GLYPH_FACE_COUNT)
+set_property(SOURCE board/glyphs.c APPEND PROPERTY COMPILE_DEFINITIONS
+    RIPPL_GLYPH_FACE_COUNT=${RIPPL_GLYPH_FACE_COUNT})
 foreach(face_file ${RIPPL_GLYPH_FACE_FILES} ${RIPPL_BUILTIN_LANGUAGE_PACK_FILES})
     list(APPEND RIPPL_GLYPH_FACE_ARGUMENTS --glyph-face ${face_file})
 endforeach()
