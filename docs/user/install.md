@@ -15,7 +15,7 @@ Settings → About on the player shows its FiiO version.
 
 ## Firmware files
 
-A build produces `RIPPL.IMG`, the 5 MiB firmware image. Rippl's own updater installs it.
+A build produces `RIPPL.IMG`, the 8 MiB firmware image. Rippl's own updater installs it.
 
 Releases don't carry the firmware yet; until they do, build it ([building](../development/building.md)). Check a downloaded file against its `SHA256SUMS.txt` line before installing:
 
@@ -32,6 +32,8 @@ Get-FileHash RIPPL.IMG           # Windows PowerShell
 
 ## Install from FiiO's firmware
 
+> **Untested.** FiiO's updater hasn't been tried with Rippl's 8 MiB image.
+
 1. Connect the player. Its internal storage appears as a drive (named ECHO MINI unless you renamed it).
 2. Rename `RIPPL.IMG` to `HIFIEC90.IMG` and copy it to the top level of that drive, not into a folder.
 3. Eject the drive, unplug, and take the microSD card out.
@@ -42,7 +44,7 @@ If "Updating" flashes for under a second and FiiO's firmware comes back, the ins
 
 ## From EchoPod
 
-EchoPod (up to 0.12.0) accepts 5 MiB images like Rippl's, but looks only for `HIFIECnn.IMG`: rename `RIPPL.IMG` to `HIFIEC90.IMG` and install it as from FiiO's firmware.
+Rippl can't be installed from EchoPod: EchoPod (up to 0.12.0) accepts only 5 MiB images, and Rippl's is 8 MiB.
 
 ## Update Rippl
 

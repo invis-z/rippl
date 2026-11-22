@@ -40,7 +40,7 @@ cmake --preset dev && cmake --build --preset dev && ctest --preset dev
 cmake --preset release && cmake --build --preset release
 ```
 
-A firmware build writes `RIPPL.IMG` (5 MiB) and prints how full each memory region is. [Device testing](device-testing.md) covers installing it.
+A firmware build writes `RIPPL.IMG` (8 MiB) and prints how full each memory region is. [Device testing](device-testing.md) covers installing it.
 
 ## Tests
 

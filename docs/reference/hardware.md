@@ -55,7 +55,7 @@ Timings faster than 2/3/2 cycles (setup/pulse/hold) at 200 MHz corrupt pixels wh
 ## Storage
 
 - The eMMC holds, from the start: an ID block, firmware slot 1, firmware slot 2, a SAVE block, then the FAT32 user volume (ECHO MINI). Rippl never writes the ID block, the SAVE block or the gap between them.
-- Each slot is half the firmware area (34 MiB on the unit tested); Rippl's images use 5 MiB of it. Slot 1 starts at rockusb sector 0, slot 2 at sector 69632.
+- Each slot is half the firmware area (34 MiB on the unit tested); Rippl's images use 5 or 8 MiB of it. Slot 1 starts at rockusb sector 0, slot 2 at sector 69632.
 - The microSD slot has card detect. Rippl reads and writes FAT16, FAT32 and exFAT.
 
 ## Audio
@@ -88,5 +88,20 @@ Read through the ADC. Rippl shuts down below 3450 mV, as FiiO's firmware does.
 
 ## Firmware image
 
-- An image is a 5 MiB `RKnanoFW` container: an outer header, a table of load rows, code and data, a copy of the first 512 bytes at the firmware size (`0x44C000`), and a CRC-32 trailer at `0x500000`. `tools/make_image.py` builds it.
+- An image is an 8 MiB `RKnanoFW` container: an outer header, a table of load rows, code and data, a copy of the first 512 bytes at the firmware size (`0x74C000`), and a CRC-32 trailer at `0x800000`. `tools/make_image.py` builds it. The installer still accepts older 5 MiB images.
+- After the code and data, each part the player loads on demand has a slot with room to grow, then the glyph data fills the rest:
+
+| Offset | Slot | Holds |
+|---|---|---|
+| `0x000000` | 192 KB | Header, load rows, code and data |
+| `0x030000` | 16 KB | Free, for start-up code |
+| `0x034000` | 16 KB | Now Playing faces (`RNPF`) |
+| `0x038000` | 36 KB | Resident tables (`RRES`, up to 24 KB) |
+| `0x041000` | 96 KB | Rescan overlay (`ROVL`) |
+| `0x059000` | 72 KB | USB overlay (`RUSB`) |
+| `0x075000` | 4 × 132 KB | Core 1 programs: MP3, FLAC, AAC, Opus (`RC1M`) |
+| `0x11A000` | 512 B | Glyph table (`RGPT`) |
+| `0x11A200`–`0x74C000` | | Glyph faces and language packs |
+
+- Every loaded part starts with a 16-byte header: its magic, size, a CRC-32 of its body and the CRC-32 of the running code, so it only loads with the firmware it was built with.
 - FiiO's firmware installs the highest-numbered `HIFIECnn.IMG` at the top of internal storage. FiiO's own images are 32 MiB.

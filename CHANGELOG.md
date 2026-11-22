@@ -9,6 +9,7 @@ The first Rippl release.
 ### Before you update
 
 - **Files move from `/.echo` to `/.rippl`.** The first start sets the card up again: settings, the equaliser, resume, Up Next, favourites, bookmarks, Bluetooth devices, music folder choices and the library start fresh. Old `/.echo` files can be deleted.
+- **The firmware is an 8 MiB `RIPPL.IMG`.** It can't be installed from EchoPod, which accepts only 5 MiB images ([install](docs/user/install.md#from-echopod)).
 - **Only English and Simplified Chinese are built in.** Copy your language's pack to `Languages` on the internal drive first ([languages](docs/user/settings.md)), or the player starts in English.
 
 ### Added
@@ -32,6 +33,7 @@ The first Rippl release.
 - **Buttons:** in portrait, the rocker's top end is louder either way up, while holds skip and seek as in landscape. Portrait and Portrait, flipped have changed places, so Portrait suits the right hand. Swap volume buttons reverses only the volume.
 - **Languages:** extra languages load as packs from the internal drive; the remaining English strings are translated.
 - **Memory:** resident tables move to the 24 KB of RAM free after start, making room for a 16 KB language pack and a 48 KB glyph cache.
+- **Firmware image:** rearranged so each loaded part has a slot with room to grow and all glyph data is in one region.
 - Updates: the install percentage has its own line, and the player restarts by itself after an update.
 - **Folders:** Music → Folders is read live from the card, folders first, sorted by name.
 
