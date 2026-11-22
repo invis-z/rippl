@@ -80,6 +80,11 @@ void hal_system_set_dac_volume(uint8_t level);
 void hal_system_set_usb_prompt(bool ask);
 
 void hal_system_keep_alive(void);
+enum {
+    HAL_COVER_SCRATCH_BYTES = 26 * 1024
+};
+
+void *hal_system_cover_scratch(uint32_t *size);
 bool hal_system_restart_pending(void);
 const void *hal_system_load_rescan_code(void);
 const void *hal_system_load_faces(void);

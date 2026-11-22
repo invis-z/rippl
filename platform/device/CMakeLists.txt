@@ -12,6 +12,7 @@ add_executable(echo_device
     board/glyphs.c
     board/gpio.c
     board/jack.c
+    board/high_ram.c
     board/i2c.c
     board/language.c
     board/input.c
@@ -220,6 +221,7 @@ if(CMAKE_CROSSCOMPILING)
         board/dmac.c
         board/emmc.c
         board/glyphs.c
+        board/high_ram.c
         board/i2c.c
         board/input.c
         board/jack.c
