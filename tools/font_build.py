@@ -169,7 +169,7 @@ def font_source(font):
         *fields,
         f"    .ascent = {font.ascent},",
         f"    .descent = {font.descent},",
-        *([f"    .pack_faces = {{{font.pack_faces[0]}, {font.pack_faces[1]}}},"]
+        *([f"    .pack_faces = {{{', '.join(str(face) for face in font.pack_faces)}}},"]
           if any(font.pack_faces) else []),
         *([f"    .level_bits = {font.level_bits},"]
           if font.level_bits != DEFAULT_LEVEL_BITS else []),
