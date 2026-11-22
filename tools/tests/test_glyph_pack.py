@@ -72,7 +72,8 @@ class CharacterSetTest(unittest.TestCase):
         config = json.loads((ASSETS_DIRECTORY / "glyph_pack.json").read_text())
         packs = TOOLS_DIRECTORY.parent / "src" / "fonts" / "packs"
         sizes = [(packs / f"{face['name']}.bin").stat().st_size for face in config["faces"]]
-        self.assertEqual(len(sizes), len(make_image.glyph_face_offsets(sizes)))
+        regions = make_image.glyph_regions(make_image.SHAPES[8].fw_size)
+        self.assertEqual(len(sizes), len(make_image.glyph_face_offsets(sizes, regions)))
 
     def test_faces_are_numbered_from_one_in_config_order(self):
         config = {"faces": [{"name": "a"}, {"name": "b"}]}

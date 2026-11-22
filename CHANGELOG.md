@@ -31,7 +31,7 @@ The first Rippl release.
 - **Faces:** Turntable shows the cover as its label.
 - **Settings:** Start screen moves to System, Lyrics to Display.
 - **Buttons:** in portrait, the rocker's top end is louder either way up, while holds skip and seek as in landscape. Portrait and Portrait, flipped have changed places, so Portrait suits the right hand. Swap volume buttons reverses only the volume.
-- **Languages:** extra languages load as packs from the internal drive; the remaining English strings are translated.
+- **Languages:** extra languages load as packs from the internal drive; the remaining English strings are translated; GBK and JIS X 0213 names draw.
 - **Memory:** resident tables move to the 24 KB of RAM free after start, making room for a 16 KB language pack and a 48 KB glyph cache.
 - **Firmware image:** rearranged so each loaded part has a slot with room to grow and all glyph data is in one region.
 - Updates: the install percentage has its own line, and the player restarts by itself after an update.
