@@ -237,6 +237,7 @@ void app_render_frame(void)
     bool screen_paints =
         app_top_screen()->paints_every_pixel && !app_fade_running() && !app_slide_running();
     marquee_frame_start();
+    list_view_frame_start();
     app_render((FrameDrawer){.draw = draw_frame, .context = &app}, screen_paints, STRIP_HEIGHT);
     uint32_t render_us = hal_clock_microseconds() - started_us;
     frame_stats_record(&app.send_stats, app.send_us);
@@ -244,7 +245,8 @@ void app_render_frame(void)
     draw_profile_finish_frame();
     uint32_t marquee_wait_ms = marquee_frame_wait_ms();
     bool scrolling = marquee_wait_ms > 0 && marquee_wait_ms <= MARQUEE_STEP_LIMIT_MS;
-    app.frame_stable = !app.frame_changed || marquee_frame_paced() || scrolling;
+    app.frame_stable =
+        (!app.frame_changed || marquee_frame_paced() || scrolling) && !list_view_frame_sliding();
     app.idle_render_ms = hal_clock_milliseconds() + IDLE_RENDER_MS;
     if (marquee_wait_ms > 0 &&
         !deadline_reached(app.now_ms + marquee_wait_ms, app.idle_render_ms)) {

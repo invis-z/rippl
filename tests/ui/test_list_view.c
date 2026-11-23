@@ -384,6 +384,33 @@ static void a_long_detail_stops_at_its_maximum_width(void)
     CHECK(ui_test_area_has_color(&canvas, right_of_row_one, TEST_THEME.colors->text_secondary));
 }
 
+static void a_sliding_selection_reports_active_until_settled(void)
+{
+    Theme sliding = TEST_THEME;
+    sliding.metrics.selection_slide_ms = 120;
+    ListView view = list_of(3);
+    view.theme = &sliding;
+    Canvas canvas = ui_test_canvas();
+    Rect area = theme_content_area(&sliding);
+
+    list_view_frame_start();
+    list_view_draw(&view, &canvas, area, 100);
+    CHECK(!list_view_frame_sliding());
+
+    list_view_start_scroll(&view, 1, 100);
+    list_view_frame_start();
+    list_view_draw(&view, &canvas, area, 100);
+    CHECK(list_view_frame_sliding());
+
+    list_view_frame_start();
+    list_view_draw(&view, &canvas, area, 160);
+    CHECK(list_view_frame_sliding());
+
+    list_view_frame_start();
+    list_view_draw(&view, &canvas, area, 220);
+    CHECK(!list_view_frame_sliding());
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -412,6 +439,7 @@ int main(void)
         TEST_CASE(a_theme_chevron_is_drawn_from_its_mask_and_takes_its_width),
         TEST_CASE(a_detail_is_drawn_in_the_secondary_color_at_the_right),
         TEST_CASE(a_long_detail_stops_at_its_maximum_width),
+        TEST_CASE(a_sliding_selection_reports_active_until_settled),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }
