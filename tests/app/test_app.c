@@ -2466,9 +2466,23 @@ static void moving_the_selection_sends_only_part_of_the_screen(void)
     step();
     long pixels = fake_hal_pixels_written();
     tap(KEY_VOLUME_UP);
+    wait_ms(SLIDE_DURATION_MS);
     long sent = fake_hal_pixels_written() - pixels;
     CHECK(sent > 0);
     CHECK(sent < FULL_FRAME_PIXELS / 2);
+}
+
+static void a_selection_slide_keeps_drawing_before_the_idle_timer(void)
+{
+    start_app();
+    step();
+    step();
+    fake_hal_queue_transition(KEY_VOLUME_UP, true, now_ms);
+    step();
+    int presents = fake_hal_present_count();
+    now_ms += 20;
+    step();
+    CHECK(fake_hal_present_count() > presents);
 }
 
 static void restarting_the_app_sends_a_whole_frame_again(void)
@@ -3836,6 +3850,7 @@ int main(void)
         TEST_CASE(bluetooth_gets_a_turn_after_every_strip),
         TEST_CASE(an_unchanged_frame_sends_no_pixels),
         TEST_CASE(moving_the_selection_sends_only_part_of_the_screen),
+        TEST_CASE(a_selection_slide_keeps_drawing_before_the_idle_timer),
         TEST_CASE(restarting_the_app_sends_a_whole_frame_again),
         TEST_CASE(the_home_menu_is_the_root),
         TEST_CASE(selecting_music_opens_the_music_menu),
