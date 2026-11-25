@@ -69,3 +69,4 @@ void usb_poll(UsbPort *port);
 UsbProbe usb_probe(void);
 bool usb_reply_pending(const UsbPort *port);
 bool usb_send_report(UsbPort *port, uint8_t report);
+bool usb_port_suspended(void);
