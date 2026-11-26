@@ -64,6 +64,6 @@ Version 0.12.0 adds seven colour themes, four retro Now Playing faces, `.m4b` au
 | Lyrics (`.lrc`) | done |
 | ALAC playback | done |
 | AAC playback | done |
-| HE-AAC playback | todo |
+| HE-AAC playback | in progress (plays the AAC-LC core without the SBR high band; HE-AAC v2 plays in mono) |
 | Opus playback | done |
 | APE playback | todo |
