@@ -44,6 +44,12 @@ def include_flags(compiler, source_root):
     flags = ["-isystem", compiler_include_directory(compiler)]
     for directory in sorted(source_root.glob("*/include")):
         flags += ["-I", str(directory)]
+    miniz = source_root.parent / "third_party" / "miniz"
+    if miniz.is_dir():
+        flags += ["-I", str(miniz)]
+    libc = source_root.parent / "third_party" / "libmad_libc"
+    if libc.is_dir():
+        flags += ["-I", str(libc)]
     return flags
 
 
