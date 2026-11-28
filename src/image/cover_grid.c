@@ -12,7 +12,11 @@ enum {
     CB_TO_G = 22554,
     CR_TO_G = 46802,
     CB_TO_B = 116130,
-    COEFFICIENT_SHIFT = 16
+    COEFFICIENT_SHIFT = 16,
+    BLOCK_MAX_SIDE = 8,
+    RECIPROCAL_AXIS_SHIFT = 30,
+    RECIPROCAL_PRODUCT_SHIFT = 28,
+    RECIPROCAL_MEAN_SHIFT = 24
 };
 
 typedef struct CoverSpan {
@@ -29,6 +33,11 @@ bool cover_grid_init(CoverGrid *grid, uint32_t width, uint32_t height)
     grid->span = width < height ? width : height;
     grid->start_x = (width - grid->span) / 2;
     grid->start_y = (height - grid->span) / 2;
+    grid->full_weight = (CELLS * COVER_GRID_WEIGHT_ONE) / grid->span;
+    grid->inv_span = (uint32_t)(((UINT64_C(1) << 32) + grid->span - 1u) / grid->span);
+    grid->row_x = 0;
+    grid->row_cell = 0;
+    grid->row_rem = 0;
     for (uint32_t channel = 0; channel < COVER_GRID_CHANNELS; channel++) {
         grid->sample_width[channel] = 1;
         grid->sample_height[channel] = 1;
@@ -102,6 +111,35 @@ void cover_grid_add(CoverGrid *grid, uint32_t channel, CoverRect rect, int32_t v
     add_spans(grid, channel, &x, &y, value);
 }
 
+void cover_grid_add_block(CoverGrid *grid, uint32_t channel, CoverRect block, uint32_t side,
+                          const int32_t *samples)
+{
+    CoverSpan xs[BLOCK_MAX_SIDE];
+    uint32_t width = block.width / side;
+    uint32_t height = block.height / side;
+    bool any_x = false;
+    for (uint32_t x = 0; x < side; x++) {
+        axis_span(grid->start_x, grid->span, block.x + x * width, width, &xs[x]);
+        any_x = any_x || xs[x].count > 0;
+    }
+    if (!any_x) {
+        return;
+    }
+    CoverSpan y_span;
+    for (uint32_t y = 0; y < side; y++) {
+        axis_span(grid->start_y, grid->span, block.y + y * height, height, &y_span);
+        if (y_span.count == 0) {
+            continue;
+        }
+        const int32_t *row_samples = samples + y * side;
+        for (uint32_t x = 0; x < side; x++) {
+            if (xs[x].count > 0) {
+                add_spans(grid, channel, &xs[x], &y_span, row_samples[x]);
+            }
+        }
+    }
+}
+
 void cover_grid_add_color(CoverGrid *grid, CoverRect rect, const int32_t *values, uint32_t channels)
 {
     CoverSpan x;
@@ -118,6 +156,9 @@ void cover_grid_add_color(CoverGrid *grid, CoverRect rect, const int32_t *values
 
 void cover_grid_row_start(CoverGrid *grid)
 {
+    grid->row_x = grid->start_x;
+    grid->row_cell = 0;
+    grid->row_rem = 0;
     for (uint32_t channel = 0; channel < COVER_GRID_CHANNELS; channel++) {
         for (uint32_t cell = 0; cell < CELLS; cell++) {
             grid->row[channel][cell] = 0;
@@ -141,6 +182,11 @@ static void row_add_span(CoverGrid *grid, const CoverSpan *span, const int32_t *
     }
 }
 
+static uint32_t divide_by_span(const CoverGrid *grid, uint32_t numerator)
+{
+    return (uint32_t)(((uint64_t)numerator * grid->inv_span) >> 32);
+}
+
 void cover_grid_row_pixel(CoverGrid *grid, uint32_t x, const int32_t *values, uint32_t channels)
 {
     uint32_t span = grid->span;
@@ -150,16 +196,33 @@ void cover_grid_row_pixel(CoverGrid *grid, uint32_t x, const int32_t *values, ui
         row_add_span(grid, &cells, values, channels);
         return;
     }
-    uint32_t low = (x - grid->start_x) * CELLS;
-    uint32_t cell = low / span;
-    uint32_t boundary = (cell + 1) * span;
-    uint32_t high = low + CELLS;
-    if (high <= boundary) {
-        row_add(grid, cell, CELLS * COVER_GRID_WEIGHT_ONE / span, values, channels);
-        return;
+    uint32_t cell = grid->row_cell;
+    uint32_t rem = grid->row_rem;
+    if (x != grid->row_x) {
+        uint32_t low = (x - grid->start_x) * CELLS;
+        cell = low / span;
+        rem = low - cell * span;
     }
-    row_add(grid, cell, (boundary - low) * COVER_GRID_WEIGHT_ONE / span, values, channels);
-    row_add(grid, cell + 1, (high - boundary) * COVER_GRID_WEIGHT_ONE / span, values, channels);
+    uint32_t next_rem = rem + CELLS;
+    if (next_rem <= span) {
+        row_add(grid, cell, grid->full_weight, values, channels);
+        if (next_rem == span) {
+            cell++;
+            next_rem = 0;
+        }
+    } else {
+        uint32_t first_part = span - rem;
+        uint32_t second_part = next_rem - span;
+        row_add(grid, cell, divide_by_span(grid, first_part * COVER_GRID_WEIGHT_ONE), values,
+                channels);
+        row_add(grid, cell + 1, divide_by_span(grid, second_part * COVER_GRID_WEIGHT_ONE), values,
+                channels);
+        cell++;
+        next_rem = second_part;
+    }
+    grid->row_x = x + 1;
+    grid->row_cell = cell;
+    grid->row_rem = next_rem;
 }
 
 void cover_grid_row_finish(CoverGrid *grid, uint32_t y, uint32_t channels)
@@ -192,15 +255,26 @@ static void axis_totals(uint32_t start, uint32_t span, uint32_t sample, uint32_t
     }
 }
 
-static int32_t mean_q8(int64_t sum, uint64_t weight)
+static uint32_t axis_reciprocal(uint32_t weight)
 {
     if (weight == 0) {
         return 0;
     }
-    int64_t scaled = sum * Q8_ONE;
-    int64_t half = (int64_t)(weight / 2);
-    return (int32_t)(scaled >= 0 ? (scaled + half) / (int64_t)weight
-                                 : -((-scaled + half) / (int64_t)weight));
+    return (uint32_t)(((UINT64_C(1) << RECIPROCAL_AXIS_SHIFT) + weight / 2u) / weight);
+}
+
+static int32_t mean_q8_from_reciprocals(int64_t sum, uint32_t inv_x, uint32_t inv_y)
+{
+    if (inv_x == 0 || inv_y == 0) {
+        return 0;
+    }
+    uint32_t inv_w =
+        (uint32_t)(((uint64_t)inv_x * inv_y + (UINT64_C(1) << (RECIPROCAL_PRODUCT_SHIFT - 1))) >>
+                   RECIPROCAL_PRODUCT_SHIFT);
+    int64_t product = sum * (int64_t)inv_w;
+    int64_t half = INT64_C(1) << (RECIPROCAL_MEAN_SHIFT - 1);
+    return (int32_t)(product >= 0 ? (product + half) >> RECIPROCAL_MEAN_SHIFT
+                                  : -((-product + half) >> RECIPROCAL_MEAN_SHIFT));
 }
 
 static uint8_t to_byte(int32_t q8)
@@ -247,14 +321,26 @@ static uint32_t used_channels(CoverColor color)
 
 static void render_full(const CoverGrid *grid, CoverColor color, uint16_t *full)
 {
-    int32_t q8[COVER_GRID_CHANNELS] = {0, 0, 0};
-    for (uint32_t cell = 0; cell < COVER_GRID_CELLS; cell++) {
-        for (uint32_t channel = 0; channel < used_channels(color); channel++) {
-            uint64_t weight = (uint64_t)grid->totals_x[channel][cell % CELLS] *
-                              grid->totals_y[channel][cell / CELLS];
-            q8[channel] = mean_q8(grid->sums[channel][cell], weight);
+    uint32_t channels = used_channels(color);
+    uint32_t inv_x[COVER_GRID_CHANNELS][CELLS];
+    uint32_t inv_y[COVER_GRID_CHANNELS][CELLS];
+    for (uint32_t channel = 0; channel < channels; channel++) {
+        for (uint32_t index = 0; index < CELLS; index++) {
+            inv_x[channel][index] = axis_reciprocal(grid->totals_x[channel][index]);
+            inv_y[channel][index] = axis_reciprocal(grid->totals_y[channel][index]);
         }
-        full[cell] = pixel(color, q8);
+    }
+    int32_t q8[COVER_GRID_CHANNELS] = {0, 0, 0};
+    for (uint32_t y = 0; y < CELLS; y++) {
+        uint32_t row_base = y * CELLS;
+        for (uint32_t x = 0; x < CELLS; x++) {
+            uint32_t cell = row_base + x;
+            for (uint32_t channel = 0; channel < channels; channel++) {
+                q8[channel] = mean_q8_from_reciprocals(grid->sums[channel][cell], inv_x[channel][x],
+                                                       inv_y[channel][y]);
+            }
+            full[cell] = pixel(color, q8);
+        }
     }
 }
 
@@ -264,21 +350,25 @@ static int64_t half_sum(const int32_t *sums, uint32_t x, uint32_t y)
     return (int64_t)sums[cell] + sums[cell + 1] + sums[cell + CELLS] + sums[cell + CELLS + 1];
 }
 
-static uint64_t half_weight(const CoverGrid *grid, uint32_t channel, uint32_t x, uint32_t y)
-{
-    const uint32_t *across = grid->totals_x[channel];
-    const uint32_t *down = grid->totals_y[channel];
-    return (uint64_t)(across[2 * x] + across[2 * x + 1]) * (down[2 * y] + down[2 * y + 1]);
-}
-
 static void render_half(const CoverGrid *grid, CoverColor color, uint16_t *half)
 {
+    uint32_t channels = used_channels(color);
+    uint32_t inv_x[COVER_GRID_CHANNELS][HALF];
+    uint32_t inv_y[COVER_GRID_CHANNELS][HALF];
+    for (uint32_t channel = 0; channel < channels; channel++) {
+        const uint32_t *across = grid->totals_x[channel];
+        const uint32_t *down = grid->totals_y[channel];
+        for (uint32_t index = 0; index < HALF; index++) {
+            inv_x[channel][index] = axis_reciprocal(across[2 * index] + across[2 * index + 1]);
+            inv_y[channel][index] = axis_reciprocal(down[2 * index] + down[2 * index + 1]);
+        }
+    }
     int32_t q8[COVER_GRID_CHANNELS] = {0, 0, 0};
     for (uint32_t y = 0; y < HALF; y++) {
         for (uint32_t x = 0; x < HALF; x++) {
-            for (uint32_t channel = 0; channel < used_channels(color); channel++) {
-                q8[channel] =
-                    mean_q8(half_sum(grid->sums[channel], x, y), half_weight(grid, channel, x, y));
+            for (uint32_t channel = 0; channel < channels; channel++) {
+                q8[channel] = mean_q8_from_reciprocals(half_sum(grid->sums[channel], x, y),
+                                                       inv_x[channel][x], inv_y[channel][y]);
             }
             half[y * HALF + x] = pixel(color, q8);
         }
