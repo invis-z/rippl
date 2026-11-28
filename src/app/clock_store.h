@@ -3,6 +3,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "core/daylight.h"
 #include "core/wall_clock.h"
 #include "settings/settings.h"
 
@@ -12,6 +13,7 @@ enum {
 
 typedef struct ClockStore {
     WallClock clock;
+    uint8_t daylight;
     bool started;
     bool chip_answered;
     bool chip_valid;
@@ -23,4 +25,6 @@ void clock_store_step(ClockStore *store, uint32_t now_ms);
 void clock_store_wake(ClockStore *store, uint32_t now_ms);
 bool clock_store_set(ClockStore *store, Settings *settings, const WallCivil *civil, uint8_t zone,
                      uint32_t now_ms);
+bool clock_store_set_daylight(ClockStore *store, Settings *settings, uint8_t choice,
+                              uint32_t now_ms);
 bool clock_store_now(const ClockStore *store, uint32_t now_ms, WallCivil *civil);

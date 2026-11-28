@@ -60,6 +60,7 @@ Right after a volume tap, holding the rocker keeps changing the volume in every 
 |---|---|
 | Language | English and 简体中文 built in; other languages as packs (below) |
 | Date & time | Set the clock ([clock](#clock)) |
+| Daylight saving | Off, Europe, US & Canada, Australia, New Zealand |
 | Start screen | Home, Now Playing, or a Music list |
 | Auto off | Off, 1, 5 or 10 minutes without a key press (never while music plays or on cable power) |
 | USB mode | Storage, DAC ([USB](usb.md)) |
@@ -71,4 +72,6 @@ Japanese, Korean, German, French, Spanish, Italian, Portuguese, Dutch, Swedish, 
 
 ### Clock
 
-The player's clock chip keeps time while it's off. Set it in Settings → System → **Date & time**: vol± choose a row, ▶ edits it, ↩ saves.
+The player's clock chip keeps time while it's off. Set it in Settings → System → **Date & time**: vol± choose a row, ▶ edits it, ↩ saves. Set the standard (winter) time zone: UTC+01:00 for Berlin even in summer.
+
+**Daylight saving** moves the clock by itself at the right moment. The chip keeps standard time, so Diagnostics → Clock is an hour behind the status bar in summer.

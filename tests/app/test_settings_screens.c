@@ -35,7 +35,7 @@ static const char *const LIBRARY[] = {"Folders", "Rescan library", "Cover Flow",
                                       "Artist albums"};
 static const char *const BUTTONS[] = {"Volume buttons", "Swap volume buttons", "Menu button",
                                       "Power on"};
-static const char *const SYSTEM[] = {"Language", "Date & time", "Start screen",
+static const char *const SYSTEM[] = {"Language", "Date & time", "Daylight saving",   "Start screen",
                                      "Auto off", "USB mode",    "Ask when connected"};
 
 typedef struct GroupRows {
