@@ -35,7 +35,7 @@ Every binary file, A/B slot and shard header sector starts with the same 8-byte 
 | `/.rippl/equaliser/Enn.BIN` | `RPEF` | 4,096 B (on demand) | Player | Fitted EQ filter stages per sample rate (`E00.BIN`–`E99.BIN`) |
 | `/:internal/Languages/*.bin` | `RPLN` | ≤ 16 KiB (read-only) | `lang_pack.py`, Built-in | Language translation packs |
 
-`/` is strictly the microSD card (media, `/EQ/`, and `/.rippl/`). Internal storage (`/:internal/`) is read-only on the player and holds only system files (`/:internal/Languages/`, and firmware images); it is never scanned or browsed for media.
+`/` is strictly the microSD card (media, `/EQ/`, and `/.rippl/`). Internal storage (`/:internal/`) is read-only on the player and holds only system files (`/:internal/Languages/`, `/:internal/debug`, and firmware images); it is never scanned or browsed for media.
 
 ## Segment store (`manifest.bin`, `RPMN`)
 
@@ -181,7 +181,7 @@ Packed stream of variable-length records (max 4,096 B each) written in walk orde
 | 0 | 8 | header | `RPST`, `version = 1`, `flags = 0`, `extra = 0` |
 | 8 | 4 | `u32` | `sequence` (monotonic, wrap-safe) |
 | 12 | 16 | `u8[16]` | Core settings: `brightness`, `screen_timeout`, `gain`, `output`, `start_screen`, `shuffle`, `repeat`, `volume`, `auto_off`, `usb_mode`, `dac_volume`, `orientation`, `language`, `filter`, `balance`, `pad` |
-| 28 | 24 | `u8[24]` | `options[]` (`OPTION_*` scalar bytes including `OPTION_THEME` and `OPTION_DEBUG_LOG`; trailing bytes `0`) |
+| 28 | 24 | `u8[24]` | `options[]` (`OPTION_*` scalar bytes including `OPTION_THEME`, `OPTION_DEBUG_LOG` and `OPTION_DIAGNOSTICS`; trailing bytes `0`) |
 | 52 | 24 | `char[24]` | `theme_name` (unused, `0`) |
 | 76 | 1 | `u8` | `eq_preset` (`0` = Off, `1` = file) |
 | 77 | 3 | `u8[3]` | Padding (`0`) |

@@ -19,6 +19,7 @@ The first Rippl release.
 - Daylight saving for the clock: Europe, US & Canada, Australia and New Zealand.
 - **DRE** setting for the DACs' dynamic range enhancement.
 - `/.rippl/rippl.log`, listing files the player couldn't open or use, with the reason.
+- **Diagnostics** is hidden until Settings → System → Diagnostics is on, or a file named `debug` is on the internal drive, and its rows are grouped by subsystem. There's one firmware image.
 
 ### Changed
 
