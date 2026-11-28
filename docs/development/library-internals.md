@@ -82,6 +82,7 @@ A rescan keeps covers whose art hasn't changed: each album's art source is hashe
 |---|---|
 | `test_library_builder` | Random libraries of 1 to 20,000 tracks against the in-RAM reference builder, field by field |
 | `test_library_scan` | The fixtures scanned, and with folders left out |
+| `test_segment_store` | Power cut at every write, with torn writes |
 | `test_cover_build`, `test_covers` | Cover reuse, replacement and removal |
 | `cover_build_matches_reference` | Covers for real art against Pillow, and exported covers kept by the player |
 | `tags_library_up_to_date` | `tests/fixtures/tags_library.db` matches a fresh PC index |
