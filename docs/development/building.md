@@ -44,11 +44,10 @@ A firmware build writes `RIPPL.IMG` (5 MiB) and prints how full each memory regi
 
 ## Tests
 
-`ctest --preset dev` runs the host tests: unit and app tests against a fake HAL, the formatting check, the firmware build and its memory audit, and checks that checked-in generated files (glyph packs, language packs) are up to date. To regenerate them:
+`ctest --preset dev` runs the host tests: unit and app tests against a fake HAL, the formatting check, the firmware build and its memory audit, and checks that checked-in generated files (glyph packs) are up to date. Language packs are built automatically by CMake. To regenerate glyph packs:
 
 ```sh
 python3 tools/glyph_pack.py --config assets/fonts/glyph_pack.json --output src/fonts/packs
-python3 tools/lang_pack.py --catalogue src/core/include/core --languages assets/lang --output src/lang/packs
 ```
 
 ## Simulator

@@ -17,14 +17,13 @@ Follow [building](building.md) to build the simulator and firmware and run the t
 
 `ctest --preset dev` must pass before a change is committed. Add host tests for new behaviour; app-level tests drive the whole UI through a fake HAL (`tests/app`).
 
-Checked-in generated files (glyph packs, language packs, fonts, tables) are verified by `*_up_to_date` tests. When a `*_up_to_date` test fails, run the tool it names and commit the result with the change that needed it.
+Checked-in generated files (glyph packs, fonts, tables) are verified by `*_up_to_date` tests; language packs are generated automatically at build time. When a `*_up_to_date` test fails, run the tool it names and commit the result with the change that needed it.
 
 ## Translations
 
-UI strings live in `src/core/include/core/strings_*.def` (English) and `assets/lang/<code>.txt` (one `STR_NAME = text` line per string). After changing them, rebuild the language packs, and the glyph packs if you added characters they don't hold:
+UI strings live in `src/core/include/core/strings_*.def` (English) and `assets/lang/<code>.txt` (one `STR_NAME = text` line per string). Language packs are rebuilt automatically by CMake; after adding characters that aren't in the checked-in glyph packs, rebuild them:
 
 ```sh
-python3 tools/lang_pack.py --catalogue src/core/include/core --languages assets/lang --output src/lang/packs
 python3 tools/glyph_pack.py --config assets/fonts/glyph_pack.json --output src/fonts/packs
 ```
 

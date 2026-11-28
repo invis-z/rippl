@@ -58,7 +58,7 @@ Right after a volume tap, holding the rocker keeps changing the volume in every 
 
 | Setting | Values |
 |---|---|
-| Language | English, 简体中文 and 16 more (below) |
+| Language | English and 简体中文 built in; other languages as packs (below) |
 | Date & time | Set the clock ([clock](#clock)) |
 | Start screen | Home, Now Playing, or a Music list |
 | Auto off | Off, 1, 5 or 10 minutes without a key press (never while music plays or on cable power) |
@@ -67,7 +67,7 @@ Right after a volume tap, holding the rocker keeps changing the volume in every 
 
 ### Languages
 
-Japanese, Korean, German, French, Spanish, Italian, Portuguese, Dutch, Swedish, Danish, Norwegian, Finnish, Russian, Ukrainian, Polish and Indonesian are built in too, and Settings → Language lists them all. A change applies after a restart. Song, artist and album names are never translated.
+Japanese, Korean, German, French, Spanish, Italian, Portuguese, Dutch, Swedish, Danish, Norwegian, Finnish, Russian, Ukrainian, Polish and Indonesian are packs on the internal drive: copy `<code>.bin`, for example `de.bin` for German, into a `Languages` folder there. The build packs them into `build/host/lang/packs`. Settings → Language lists what it finds. A change applies after a restart. Song, artist and album names are never translated.
 
 ### Clock
 

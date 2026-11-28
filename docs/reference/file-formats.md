@@ -1,6 +1,6 @@
 # File formats
 
-The files Rippl keeps in `/.rippl/` on the microSD card. Everything is little-endian. Strings are UTF-8 (NFC), NUL-terminated or NUL-padded as noted.
+The files Rippl keeps in `/.rippl/` on the microSD card, plus read-only packs in `/:internal/`. Everything is little-endian. Strings are UTF-8 (NFC), NUL-terminated or NUL-padded as noted.
 
 - **Integrity checks:** standard **IEEE CRC-32** (`zlib.crc32`, polynomial `0xEDB88320`, init `0xFFFFFFFF`, final XOR `0xFFFFFFFF`) over the bytes before the checksum unless noted.
 - **Hashes and IDs:** **FNV-1a** (32-bit or 64-bit) is used for lookup keys and IDs (path IDs, album keys, folder keys, cover stamps), not for integrity checks.
@@ -32,8 +32,9 @@ Every binary file except `rescan_times.bin` and `update.bin`, A/B slot and shard
 | `/.rippl/library/Lnnnn.BIN` | `RPLB` *(stream 0)* | 1 MiB (on demand) | Player | Pool 0 segments: library index, album table, bookmark table, scan cache A/B, scratch |
 | `/.rippl/covers/Cnnnn.BIN` | `RPCV` | 4 MiB (on demand) | Player | Pool 1 segments: 512 B header + 132 sector-aligned covers (`31,744 B` each) |
 | `/.rippl/bookmarks/Bnnnn.BIN` | `RPBK` | 16,896 B (on demand) | Player | 512 B header + 512 × 32 B audiobook and podcast bookmark records |
+| `/:internal/Languages/*.bin` | `RPLN` | ≤ 16 KiB (read-only) | `lang_pack.py`, Built-in | Language translation packs |
 
-`/` is strictly the microSD card (media, `/EQ/`, and `/.rippl/`). Internal storage (`/:internal/`) is read-only on the player and holds only system files (`/:internal/debug` and firmware images); it is never scanned or browsed for media.
+`/` is strictly the microSD card (media, `/EQ/`, and `/.rippl/`). Internal storage (`/:internal/`) is read-only on the player and holds only system files (`/:internal/Languages/`, and firmware images); it is never scanned or browsed for media.
 
 ## Segment store (`manifest.bin`, `RPMN`)
 
@@ -243,3 +244,15 @@ Keeps what the firmware installer last did, so Diagnostics → Last update can s
 | 12 | `u32` | checksum: the bitwise complement of a 31-multiplier sum over the first 12 bytes |
 
 `rescan_times.bin` holds the last rescan's time spent (microseconds) and call counts for each pass and step (`u32` each).
+
+## Language packs (`/:internal/Languages/*.bin`, `RPLN`)
+
+Live on internal storage (`/:internal/Languages/`, read-only on the player) and built into the firmware image at build time (`tools/lang_pack.py`; max 16,384 bytes):
+
+| Offset | Size | Type | Field |
+|---|---|---|---|
+| 0 | 8 | header | `RPLN`, `version = 1`, `flags = 0`, `extra = string_count` |
+| 8 | 4 | `u32` | `total_size` (total bytes including trailing CRC-32) |
+| 12 | `2 × count` | `u16[]` | Offset of each string relative to the end of the offset table |
+| `12 + 2 × count` | … | `char[]` | NUL-terminated UTF-8 strings (empty string falls back to English) |
+| `total_size - 4` | 4 | `u32` | IEEE CRC-32 over bytes `0 .. total_size - 5` |

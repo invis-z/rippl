@@ -4,23 +4,28 @@ The catalogue is the STRING(STR_NAME, "English") lines of src/core/include/core/
 order strings_all.def includes them. Each language is a text file assets/lang/<code>.txt of
 `STR_NAME = translation` lines; blank lines and lines starting with `;` are ignored, a missing or
 empty translation is filled with the English text, so every pack is complete. A pack is:
-  0x00  header (12 bytes, little-endian): "ELNG", version (u16), string count (u16), size (u32)
+  0x00  header (12 bytes, little-endian): "RPLN", version (u8), flags (u8), string count (u16),
+        total size (u32)
   0x0C  one u16 offset per string, from the end of the offset table
   ...   NUL-terminated UTF-8 strings
+  end   4-byte IEEE CRC-32 over all preceding bytes
 """
 import argparse
-import json
 import functools
+import json
 import re
 import struct
 import sys
+import zlib
 from pathlib import Path
 
 import glyph_pack
 
-MAGIC = b"ELNG"
+MAGIC = b"RPLN"
 VERSION = 1
-HEADER = struct.Struct("<4sHHI")
+FLAGS = 0
+HEADER = struct.Struct("<4sBBHI")
+CRC_BYTES = 4
 PACK_LIMIT = 0x4000
 GLYPH_CONFIG = Path(__file__).resolve().parents[1] / "assets" / "fonts" / "glyph_pack.json"
 ASCII_PRINTABLE = set(range(0x20, 0x7F))
@@ -131,10 +136,11 @@ def build_pack(catalogue, translations):
     if len(body) > 0xFFFF:
         raise PackError("the strings are too long for 16-bit offsets")
     table = b"".join(struct.pack("<H", offset) for offset in offsets)
-    size = HEADER.size + len(table) + len(body)
+    size = HEADER.size + len(table) + len(body) + CRC_BYTES
     if size > PACK_LIMIT:
         raise PackError(f"the pack is {size:,} bytes, over the {PACK_LIMIT:,} byte limit")
-    return HEADER.pack(MAGIC, VERSION, len(catalogue), size) + table + bytes(body)
+    payload = HEADER.pack(MAGIC, VERSION, FLAGS, len(catalogue), size) + table + bytes(body)
+    return payload + struct.pack("<I", zlib.crc32(payload) & 0xFFFFFFFF)
 
 
 def read_languages(path):
@@ -163,7 +169,7 @@ def parse_arguments():
     parser.add_argument("--languages", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--check", action="store_true",
-                        help="fail if the committed packs differ from a fresh build")
+                        help="fail if the output packs differ from a fresh build")
     return parser.parse_args()
 
 
