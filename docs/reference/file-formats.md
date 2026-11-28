@@ -10,7 +10,7 @@ How the library is built is in [library internals](../development/library-intern
 
 ## Common 8-byte header
 
-Every binary file except `equaliser.bin`, `rescan_times.bin` and `update.bin`, A/B slot and shard header sector starts with the same 8-byte header so payloads begin on an 8-byte boundary:
+Every binary file except `rescan_times.bin` and `update.bin`, A/B slot and shard header sector starts with the same 8-byte header so payloads begin on an 8-byte boundary:
 
 | Offset | Type | Field | Meaning |
 |---|---|---|---|
@@ -24,10 +24,9 @@ Every binary file except `equaliser.bin`, `rescan_times.bin` and `update.bin`, A
 | Path | Magic | Pre-allocated | Written by | Holds |
 |---|---|---|---|---|
 | `/.rippl/manifest.bin` | `RPMN` | 8,192 B (A/B 2 × 4 KiB) | Player | Segment store root, stream/region map and music fingerprint |
-| `/.rippl/settings.bin` | `RPST` | 2,048 B (A/B 2 × 1 KiB) | Player | Settings, folder roles, Bluetooth pairings |
+| `/.rippl/settings.bin` | `RPST` | 2,048 B (A/B 2 × 1 KiB) | Player | Settings, folder roles, active EQ, Bluetooth pairings |
 | `/.rippl/queue.bin` | `RPQU` | 1,024 B | Player | Up Next queue (up to 100 path IDs) |
 | `/.rippl/resume.bin` | `RPRS` | 512 B | Player | Active playback queue and position (event-only saves) |
-| `/.rippl/equaliser.bin` | `EMEQ` | 4,096 B | Player | Equaliser choice |
 | `/.rippl/rescan_times.bin` | *(none)* | 4,096 B | Player | Last rescan's timings |
 | `/.rippl/update.bin` | `EUPD` | 4,096 B | Player | Last firmware update result |
 | `/.rippl/library/Lnnnn.BIN` | `RPLB` *(stream 0)* | 1 MiB (on demand) | Player | Pool 0 segments: library index, album table, bookmark table, scan cache A/B, scratch |
@@ -182,9 +181,9 @@ Packed stream of variable-length records (max 4,096 B each) written in walk orde
 | 12 | 16 | `u8[16]` | Core settings: `brightness`, `screen_timeout`, `gain`, `output`, `start_screen`, `shuffle`, `repeat`, `volume`, `auto_off`, `usb_mode`, `dac_volume`, `orientation`, `language`, `filter`, `balance`, `pad` |
 | 28 | 24 | `u8[24]` | `options[]` (`OPTION_*` scalar bytes including `OPTION_THEME`; trailing bytes `0`) |
 | 52 | 24 | `char[24]` | `theme_name` (unused, `0`) |
-| 76 | 1 | `u8` | `eq_preset` (unused, `0`) |
+| 76 | 1 | `u8` | `eq_preset` (`0` = Off, `1` = file) |
 | 77 | 3 | `u8[3]` | Padding (`0`) |
-| 80 | 64 | `char[64]` | `eq_name` (unused, `0`) |
+| 80 | 64 | `char[64]` | `eq_name` — active `/EQ` preset filename (NUL-padded) |
 | 144 | 1 | `u8` | `bt_enabled` (`0` or `1`) |
 | 145 | 1 | `u8` | `bt_count` (`0..6`) |
 | 146 | 2 | `u8[2]` | Padding (`0`) |
@@ -195,10 +194,6 @@ Packed stream of variable-length records (max 4,096 B each) written in walk orde
 | 384 | 384 | `32 × 12 B` | `folder_roles[32]` — each: `u64 fnv1a_folder_hash`, `u8 role` (`0` Off, `1` Music, `2` Audiobooks, `3` Podcasts), `u8 pad[3]` |
 | 768 | 252 | `u8[252]` | Reserved zero padding |
 | 1,020 | 4 | `u32` | IEEE CRC-32 over bytes `0..1,019` |
-
-## Equaliser (`equaliser.bin`, `EMEQ`)
-
-84 bytes: `EMEQ`, `u8 version` (`1`), `u8` 0, `u8 preset` (`0` Off, `1`–`6` built-in presets, `7` Custom, `8` file), 7 × `u8` Custom band gains (dB + 12), `u8 name_length`, `u8` 0, `char preset_name[64]` (the `/EQ` preset file for `8`), and an FNV-1a checksum of bytes `0..79` at offset 80.
 
 ## Playback (`resume.bin` and `queue.bin`)
 

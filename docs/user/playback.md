@@ -54,8 +54,8 @@ Put a `.lrc` file next to a song with the same name (`01 Come Together.flac` and
 
 ## Equaliser
 
-The equaliser has FiiO's presets (Retro, Bass, Heavy, Pop, Jazz and Unique), a 7-band **Custom** equaliser and presets from files. Put up to eight `.txt` presets in an `EQ` folder on the card, in Equalizer APO's parametric format; AutoEQ's `ParametricEQ.txt` works as it is (a `Preamp:` line and up to ten `PK`, `LSC` or `HSC` filters, gain ±12 dB, Q 0.1–10).
+The equaliser plays presets from files. Put up to eight `.txt` presets in an `EQ` folder on the card, in Equalizer APO's parametric format; AutoEQ's `ParametricEQ.txt` works as it is (a `Preamp:` line and up to ten `PK`, `LSC` or `HSC` filters, gain ±12 dB, Q 0.1–10).
 
-Open it from Settings → Equaliser or by holding ≡ on Now Playing. Moving through the list plays each preset; ▶ or ↩ keeps the one you're on. A file the player can't use stays in the list and says why. ▶ on **Custom** opens its bands, 63 Hz to 16 kHz: vol± choose a band, ▶ adjusts it by up to ±12 dB, holding ▶ sets it back to 0 dB.
+Open it from Settings → Equaliser or by holding ≡ on Now Playing. Moving through the list plays each preset; ▶ or ↩ keeps the one you're on. A file the player can't use stays in the list and says why. With no presets on the card, Settings has no Equaliser row.
 
-The player remembers the preset, and a file preset by its file name. It applies to Bluetooth too. It's off for 176.4 kHz and above, for 32-bit tracks and in USB DAC mode. Turning it on mid-track restarts the second processor, so the music pauses for a moment.
+The player remembers the preset by file name. It applies to Bluetooth too. It's off for 176.4 kHz and above, for 32-bit tracks and in USB DAC mode. Turning it on mid-track restarts the second processor, so the music pauses for a moment.

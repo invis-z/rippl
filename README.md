@@ -13,7 +13,7 @@ Rippl gives the Echo Mini an iPod-style Cover Flow browser, a music library buil
 - **Library:** Cover Flow, Artists, Album Artists, Albums, Genres, Folders, All Songs, M3U playlists and Favourites, built on the player and kept current by incremental rescans.
 - **Now Playing:** the cover with lyrics from `.lrc` files, or one of four animated faces: Cassette, VU meters, Turntable and LCD deck.
 - **Queue:** shuffle by song or album, repeat, Up Next, and resume after power-off.
-- **Equaliser:** FiiO's presets, a 7-band Custom EQ and parametric presets from Equalizer APO and AutoEQ files.
+- **Equaliser:** parametric presets from Equalizer APO and AutoEQ files.
 - **Audiobooks and podcasts:** their own shelves, with a bookmark for every book and episode, and `.m4b` chapters.
 - **Bluetooth headphones:** pairing, six remembered devices, automatic reconnection.
 - **USB:** both drives as mass storage, or a USB DAC.

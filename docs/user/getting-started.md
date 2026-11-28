@@ -16,7 +16,7 @@ After installing a new firmware, the player checks the music once ("Checking for
 |---|---|---|
 | Volume up / down | Next / previous item; hold to scroll faster | Volume; hold Vol+ for the next track, Vol− for the previous one (in audiobooks and podcasts: 30 s forward, 15 s back) |
 | ▶‖ Play | Select; a song plays the list from that song. Hold on an album for Favourites, on a song for Play Next / Add to Up Next | Play / pause; hold to seek |
-| ≡ Menu | Hold for Settings | Up Next; hold for the Equaliser |
+| ≡ Menu | Hold for Settings | Up Next; hold for the Equaliser (when `/EQ` has presets) |
 | ↩ Back | Back; hold to go home | Back; hold to go home |
 | Power | Screen off or on; hold 2 s to turn off | Same |
 

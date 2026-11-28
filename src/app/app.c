@@ -944,11 +944,12 @@ void app_start(void)
     clock_store_start(&app.clock, &app.settings.settings, now_ms);
     apply_language(app.settings.settings.language);
     apply_orientation();
-    equalizer_store_load(&app.equalizer);
+    equalizer_store_load(&app.equalizer, &app.settings);
     start_playback();
     start_hardware(now_ms);
     bluetooth_link_start(&app.bluetooth, &app.settings, &app.toast, now_ms);
     start_screens(now_ms);
+    equalizer_screen_refresh(&app.screens.equalizer);
     report_card_files(files, now_ms);
     if (hal_power_take_usb_start()) {
         start_charging(now_ms);
@@ -1185,6 +1186,7 @@ void app_request_rescan(void)
 
 void app_request_rescan_if_music_changed(void)
 {
+    equalizer_screen_refresh(&app.screens.equalizer);
     app.music_check_requested = true;
 }
 

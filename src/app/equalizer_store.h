@@ -3,19 +3,18 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#include "sound/equalizer_file.h"
+#include "settings_store.h"
+#include "sound/equalizer_presets.h"
 #include "sound/equalizer_text.h"
 
-extern const char EQUALIZER_STORE_PATH[];
 extern const char EQUALIZER_FOLDER_PATH[];
 
 typedef struct EqualizerStore {
     EqualizerChoice choice;
-    uint8_t saved[EQUALIZER_FILE_SIZE];
-    bool has_saved;
+    SettingsStore *settings;
 } EqualizerStore;
 
-void equalizer_store_load(EqualizerStore *store);
+void equalizer_store_load(EqualizerStore *store, SettingsStore *settings);
 bool equalizer_store_save(EqualizerStore *store);
 bool equalizer_store_apply(EqualizerStore *store);
 bool equalizer_store_select_file(EqualizerStore *store, const char *name,

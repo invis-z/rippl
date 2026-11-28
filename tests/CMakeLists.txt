@@ -68,7 +68,6 @@ rippl_add_unit_test(NAME test_equalizer
     SOURCES dsp/test_equalizer.c
     LIBRARIES rippl_dsp $<$<PLATFORM_ID:Linux>:m>
 )
-rippl_add_unit_test(NAME test_equalizer_file SOURCES sound/test_equalizer_file.c LIBRARIES rippl_sound)
 rippl_add_unit_test(NAME test_equalizer_text SOURCES sound/test_equalizer_text.c LIBRARIES rippl_sound)
 
 foreach(library_test block_cache library library_browse sort_key track_fields playlist_reader music_fingerprint music_folders mp4_chapters)

@@ -18,7 +18,7 @@ The first Rippl release.
 ### Changed
 
 - **Library:** stored in segment files that grow with the music, with 32-bit counts. Rescans read only new or changed files; resume, Up Next and covers survive them. Paths up to 1,024 bytes play.
-- **Equaliser:** all formats are equalised on the second processor, which now decodes WAV and FLAC too.
+- **Equaliser:** presets come from `.txt` files in `/EQ` (Equalizer APO, AutoEQ). All formats are equalised on the second processor, which now decodes WAV and FLAC too.
 - **Volume:** 85 steps of exactly 1 dB; Bluetooth gets the 3.5 mm jack's level. Filter names the DAC's five filters.
 - **Faces:** Turntable shows the cover as its label.
 - **Settings:** Start screen moves to System, Lyrics to Display.
@@ -29,6 +29,7 @@ The first Rippl release.
 ### Removed
 
 - The listen history and `.scrobbler.log`.
+- The built-in and 7-band Custom equaliser presets.
 - Settings → Sound → Bluetooth level.
 - Music on the player's internal storage is no longer read.
 - The Folders & playlists setting.
