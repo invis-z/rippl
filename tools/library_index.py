@@ -4,15 +4,16 @@ import re
 import struct
 import sys
 import unicodedata
+import zlib
 from collections import Counter
 from dataclasses import dataclass, field, replace
 from pathlib import Path, PurePosixPath
 
-MAGIC = b"EMDB"
-VERSION = 3
-HEADER_SIZE = 128
+MAGIC = b"RPLB"
+VERSION = 1
+HEADER_SIZE = 512
 SECTION_ALIGNMENT = 4
-NONE = 0xFFFF
+NONE = 0xFFFFFFFF
 MAX_U8 = 0xFF
 MAX_U16 = 0xFFFF
 MAX_U32 = 0xFFFFFFFF
@@ -24,33 +25,111 @@ AUDIO_SUFFIXES = {".flac", ".ogg", ".opus", ".mp3", ".m4a", ".m4b", ".wav", ".wm
                   ".dff", ".qoa"}
 PLAYLIST_SUFFIXES = {".m3u", ".m3u8"}
 URL_MARKER = "://"
-SPOKEN_FOLDERS = {b"audiobooks", b"audiobook", b"podcasts", b"podcast"}
-INTERNAL_FOLDER = ":internal"
-FOLDERS_NAME = "folders.bin"
-FOLDERS_MAGIC = b"EMMF"
-FOLDERS_VERSION = 1
-FOLDERS_MAX = 32
-FNV_OFFSET = 2166136261
-FNV_PRIME = 16777619
+AUDIOBOOK_DEFAULTS = frozenset({b"audiobooks", b"audiobook"})
+PODCAST_DEFAULTS = frozenset({b"podcasts", b"podcast"})
+SYSTEM_FOLDER = b"system volume information"
 
-HEADER_PREFIX = struct.Struct("<4sHH")
-SECTION_ENTRY = struct.Struct("<IIHH")
-TRACK_RECORD = struct.Struct("<IIHHHHIBBH")
-ALBUM_RECORD = struct.Struct("<IHHHHHH")
-GROUP_RECORD = struct.Struct("<IIHH")
-FOLDER_RECORD = struct.Struct("<IHHIHH")
-INDEX_RECORD = struct.Struct("<H")
-FOLDERS_HEAD = struct.Struct("<4sBBH")
-FOLDERS_KEYS = struct.Struct(f"<{FOLDERS_MAX}I")
-FOLDERS_CHECK = struct.Struct("<I")
-FOLDERS_CHECKED_BYTES = FOLDERS_HEAD.size + FOLDERS_KEYS.size
-FOLDERS_BYTES = FOLDERS_CHECKED_BYTES + FOLDERS_CHECK.size
+MEDIA_MUSIC = 0
+MEDIA_AUDIOBOOK = 1
+MEDIA_PODCAST = 2
+MEDIA_TYPE_COUNT = 3
+
+FOLDER_ROLE_OFF = 0
+FOLDER_ROLE_MUSIC = 1
+FOLDER_ROLE_AUDIOBOOKS = 2
+FOLDER_ROLE_PODCASTS = 3
+FOLDER_ROLE_COUNT = 4
+FOLDER_ROLES_MAX = 32
+
+KEY_SEPARATOR = b"\x1f"
+FNV64_OFFSET = 14695981039346656037
+FNV64_PRIME = 1099511628211
+MASK64 = (1 << 64) - 1
+
+HEADER_PREFIX = struct.Struct("<4sBBH")
+SECTION_ENTRY = struct.Struct("<IIHHIII")
+TRACK_RECORD = struct.Struct("<IIIIIIBBBB")
+ALBUM_RECORD = struct.Struct("<IIIIIHBB")
+GROUP_RECORD = struct.Struct("<III")
+INDEX_RECORD = struct.Struct("<I")
+KEY_RECORD = struct.Struct("<QI")
 
 LEADING_ARTICLE = re.compile(r"^the\s+(?=\S)")
 DISC_TRACK_PREFIX = re.compile(r"^(\d+)-(\d+)\s*-\s*")
 TRACK_PREFIX = re.compile(r"^(\d+)\s*[-.]\s*")
 LEADING_NUMBER = re.compile(r"\s*(\d+)")
 LEADING_YEAR = re.compile(r"\s*(\d{4})")
+
+
+def crc32_ieee(data):
+    return zlib.crc32(data) & MAX_U32
+
+
+def fnv1a64(data, value=FNV64_OFFSET):
+    for byte in data:
+        value = ((value ^ byte) * FNV64_PRIME) & MASK64
+    return value
+
+
+def folded(text):
+    raw = text if isinstance(text, (bytes, bytearray)) else text.encode("utf-8")
+    return bytes(byte + 32 if 65 <= byte <= 90 else byte for byte in raw)
+
+
+def path_id(path):
+    return fnv1a64(folded(path))
+
+
+def folder_key(name):
+    return fnv1a64(folded(name))
+
+
+def role_media_type(role):
+    if role == FOLDER_ROLE_AUDIOBOOKS:
+        return MEDIA_AUDIOBOOK
+    if role == FOLDER_ROLE_PODCASTS:
+        return MEDIA_PODCAST
+    return MEDIA_MUSIC
+
+
+@dataclass
+class FolderRoles:
+    music_all_other: bool = True
+    entries: dict = field(default_factory=dict)
+
+    def role_for(self, name):
+        key = folder_key(name)
+        if key in self.entries:
+            return self.entries[key]
+        return FOLDER_ROLE_MUSIC if self.music_all_other else FOLDER_ROLE_OFF
+
+    def media_type_for_path(self, relative):
+        parts = PurePosixPath(relative).parts
+        if len(parts) <= 1:
+            return MEDIA_MUSIC if self.music_all_other else None
+        role = self.role_for(parts[0])
+        if role == FOLDER_ROLE_OFF:
+            return None
+        return role_media_type(role)
+
+
+def default_folder_roles():
+    return FolderRoles(music_all_other=True, entries={})
+
+
+def seed_folder_roles(root):
+    roles = default_folder_roles()
+    if root is None or not Path(root).is_dir():
+        return roles
+    for child in sorted(Path(root).iterdir(), key=lambda item: item.name):
+        if not child.is_dir() or child.name.startswith("."):
+            continue
+        low = child.name.encode("utf-8", "surrogateescape").lower()
+        if low in AUDIOBOOK_DEFAULTS:
+            roles.entries[folder_key(low)] = FOLDER_ROLE_AUDIOBOOKS
+        elif low in PODCAST_DEFAULTS:
+            roles.entries[folder_key(low)] = FOLDER_ROLE_PODCASTS
+    return roles
 
 
 @dataclass
@@ -67,6 +146,7 @@ class TrackInfo:
     duration_ms: int
     album_artist_guessed: bool = False
     chapters: int = 0
+    media_type: int = MEDIA_MUSIC
 
 
 @dataclass
@@ -77,21 +157,13 @@ class Album:
     year: int
     first_track: int = 0
     track_count: int = 0
-    spoken: int = 0
+    media_type: int = MEDIA_MUSIC
 
 
 @dataclass
 class Group:
     name: str
     albums: list = field(default_factory=list)
-
-
-@dataclass
-class Folder:
-    name: str
-    parent: int
-    subfolders: list = field(default_factory=list)
-    tracks: list = field(default_factory=list)
 
 
 @dataclass
@@ -114,19 +186,37 @@ class LibraryModel:
     track_albums: list
     track_artists: list
     track_genres: list
-    track_folders: list
     albums: list
     artists: list
     album_artists: list
     genres: list
-    folders: list
     title_order: list
     playlists: list = field(default_factory=list)
-    music_tracks: int = 0
-    music_albums: int = 0
-    music_artists: int = 0
-    music_album_artists: int = 0
-    music_genres: int = 0
+    track_counts: tuple = (0, 0, 0)
+    album_counts: tuple = (0, 0, 0)
+    artist_counts: tuple = (0, 0, 0)
+    album_artist_counts: tuple = (0, 0, 0)
+    genre_counts: tuple = (0, 0, 0)
+
+    @property
+    def music_tracks(self):
+        return self.track_counts[MEDIA_MUSIC]
+
+    @property
+    def music_albums(self):
+        return self.album_counts[MEDIA_MUSIC]
+
+    @property
+    def music_artists(self):
+        return self.artist_counts[MEDIA_MUSIC]
+
+    @property
+    def music_album_artists(self):
+        return self.album_artist_counts[MEDIA_MUSIC]
+
+    @property
+    def music_genres(self):
+        return self.genre_counts[MEDIA_MUSIC]
 
 
 def sort_key(text):
@@ -168,10 +258,6 @@ def first_tag(tags, key):
     return ""
 
 
-def folder_album(path):
-    return "" if str(path.parent) == INTERNAL_FOLDER else path.parent.name
-
-
 def chapter_count(audio):
     chapters = getattr(audio, "chapters", None)
     if not chapters:
@@ -182,20 +268,37 @@ def chapter_count(audio):
     return min(len(chapters), MAX_CHAPTERS)
 
 
-def track_from_tags(relative_path, tags, duration_seconds, chapters=0):
+def resolved_album_name(path, media_type, album, version, title_tag, fallback_title, artist):
+    parts = path.parts
+    if media_type == MEDIA_AUDIOBOOK:
+        if len(parts) >= 3:
+            return album or parts[1]
+        return album or title_tag or fallback_title
+    if media_type == MEDIA_PODCAST:
+        if len(parts) >= 3:
+            return album or parts[1]
+        return album or artist or path.parent.name or UNKNOWN_ALBUM
+    if album and version:
+        return f"{album} ({version})"
+    return album or path.parent.name or UNKNOWN_ALBUM
+
+
+def track_from_tags(relative_path, tags, duration_seconds, chapters=0, media_type=MEDIA_MUSIC):
     path = PurePosixPath(relative_path)
     file_disc, file_number = numbers_from_filename(path.stem)
+    title_tag = first_tag(tags, "title")
+    fallback_title = title_from_filename(path.stem)
     artist = first_tag(tags, "artist")
     album_artist = first_tag(tags, "albumartist")
     album = first_tag(tags, "album")
     version = first_tag(tags, "albumversion")
     return TrackInfo(
         path=relative_path,
-        title=first_tag(tags, "title") or title_from_filename(path.stem),
+        title=title_tag or fallback_title,
         artist=artist or album_artist or UNKNOWN_ARTIST,
         album_artist=album_artist or artist or UNKNOWN_ARTIST,
-        album=f"{album} ({version})" if album and version
-        else album or folder_album(path) or UNKNOWN_ALBUM,
+        album=resolved_album_name(path, media_type, album, version, title_tag, fallback_title,
+                                  artist),
         genre=first_tag(tags, "genre") or UNKNOWN_GENRE,
         year=parse_year(first_tag(tags, "date")),
         disc=min(parse_number(first_tag(tags, "discnumber")) or file_disc or 1, MAX_U8),
@@ -203,6 +306,7 @@ def track_from_tags(relative_path, tags, duration_seconds, chapters=0):
         duration_ms=min(round(duration_seconds * 1000), MAX_U32),
         album_artist_guessed=not album_artist,
         chapters=chapters,
+        media_type=media_type,
     )
 
 
@@ -327,17 +431,17 @@ def qoa_duration(path):
     return samples / rate
 
 
-def read_track(root, path, prefix=""):
+def read_track(root, path, media_type=MEDIA_MUSIC):
+    relative = path.relative_to(root).as_posix()
     if path.suffix.casefold() == ".qoa":
-        return track_from_tags(nfc(music_path(prefix, path.relative_to(root))), {},
-                               qoa_duration(path))
+        return track_from_tags(nfc(relative), {}, qoa_duration(path), 0, media_type)
     from mutagen import File
     from tag_skim import open_skimming
     with open_skimming(path) as handle:
         audio = File(handle)
     duration = audio.info.length if audio is not None else 0.0
-    relative = music_path(prefix, path.relative_to(root))
-    return track_from_tags(nfc(relative), normalized_tags(audio), duration, chapter_count(audio))
+    return track_from_tags(nfc(relative), normalized_tags(audio), duration, chapter_count(audio),
+                           media_type)
 
 
 def parse_m3u(text):
@@ -406,27 +510,24 @@ def resolve_playlists(raw_playlists, tracks):
     return sorted(playlists, key=lambda playlist: (sort_key(playlist.name), playlist.name))
 
 
-def spoken_of(track):
-    parts = track.path.lstrip("/").split("/")
-    return int(len(parts) > 1 and parts[0].encode("utf-8").lower() in SPOKEN_FOLDERS)
-
-
 class NameIndex:
     def __init__(self, entries):
         displays = {}
-        for spoken, name in entries:
-            displays.setdefault((spoken, sort_key(name)), name)
+        for media_type, name in entries:
+            displays.setdefault((media_type, sort_key(name)), name)
         ordered = sorted(displays.items(), key=lambda item: (item[0], item[1]))
         self.names = [display for _, display in ordered]
         self.positions = {key: position for position, (key, _) in enumerate(ordered)}
-        self.music = sum(1 for (spoken, _), _ in ordered if not spoken)
+        self.counts = tuple(
+            sum(1 for (media_type, _), _ in ordered if media_type == kind)
+            for kind in range(MEDIA_TYPE_COUNT))
 
-    def index_of(self, spoken, name):
-        return self.positions[(spoken, sort_key(name))]
+    def index_of(self, media_type, name):
+        return self.positions[(media_type, sort_key(name))]
 
 
-def album_key(track):
-    return spoken_of(track), sort_key(track.album_artist), sort_key(track.album)
+def album_key_tuple(track):
+    return track.media_type, sort_key(track.album_artist), sort_key(track.album)
 
 
 def track_order_key(track):
@@ -436,18 +537,18 @@ def track_order_key(track):
 def build_albums(tracks, album_artists, genres):
     grouped = {}
     for track in tracks:
-        grouped.setdefault(album_key(track), []).append(track)
+        grouped.setdefault(album_key_tuple(track), []).append(track)
     albums = []
     for members in grouped.values():
         years = [track.year for track in members if track.year]
         genre = Counter(track.genre for track in members).most_common(1)[0][0]
-        spoken = spoken_of(members[0])
+        media_type = members[0].media_type
         albums.append((Album(members[0].album,
-                             album_artists.index_of(spoken, members[0].album_artist),
-                             genres.index_of(spoken, genre), min(years) if years else 0,
-                             spoken=spoken),
+                             album_artists.index_of(media_type, members[0].album_artist),
+                             genres.index_of(media_type, genre), min(years) if years else 0,
+                             media_type=media_type),
                        sorted(members, key=track_order_key)))
-    albums.sort(key=lambda pair: (pair[0].spoken, sort_key(pair[0].title),
+    albums.sort(key=lambda pair: (pair[0].media_type, sort_key(pair[0].title),
                                   sort_key(album_artists.names[pair[0].album_artist])))
     return albums
 
@@ -459,44 +560,12 @@ def chronological(albums, indices):
 def build_groups(index, albums, album_tracks, membership, order):
     groups = [Group(name) for name in index.names]
     for album_position, tracks in enumerate(album_tracks):
-        for group_position in sorted({index.index_of(spoken_of(track), membership(track))
+        for group_position in sorted({index.index_of(track.media_type, membership(track))
                                       for track in tracks}):
             groups[group_position].albums.append(album_position)
     for group in groups:
         group.albums = order(albums, group.albums)
     return groups
-
-
-def build_folders(tracks):
-    tree = {"children": {}, "tracks": []}
-    for position, track in enumerate(tracks):
-        node = tree
-        for part in PurePosixPath(track.path).parts[:-1]:
-            node = node["children"].setdefault(part, {"children": {}, "tracks": []})
-        node["tracks"].append(position)
-    folders = []
-    add_folder(folders, tree, "", NONE, tracks)
-    return folders
-
-
-def add_folder(folders, node, name, parent, tracks):
-    position = len(folders)
-    folder = Folder(name, parent)
-    folders.append(folder)
-    for child_name in sorted(node["children"], key=lambda child: (sort_key(child), child)):
-        folder.subfolders.append(add_folder(folders, node["children"][child_name], child_name,
-                                            position, tracks))
-    folder.tracks = sorted(node["tracks"], key=lambda index: (
-        tracks[index].disc, tracks[index].number, sort_key(PurePosixPath(tracks[index].path).name)))
-    return position
-
-
-def folder_of_tracks(folders, track_count):
-    owners = [0] * track_count
-    for position, folder in enumerate(folders):
-        for track in folder.tracks:
-            owners[track] = position
-    return owners
 
 
 def alphabetical(albums, indices):
@@ -514,12 +583,12 @@ def order_tracks(album_pairs):
 
 def title_order(tracks):
     return sorted(range(len(tracks)), key=lambda index: (
-        spoken_of(tracks[index]), sort_key(tracks[index].title), sort_key(tracks[index].artist),
+        tracks[index].media_type, sort_key(tracks[index].title), sort_key(tracks[index].artist),
         index))
 
 
 def name_index(track_infos, name_of):
-    return NameIndex((spoken_of(track), name_of(track)) for track in track_infos)
+    return NameIndex((track.media_type, name_of(track)) for track in track_infos)
 
 
 def guess_album_artists(track_infos):
@@ -539,6 +608,11 @@ def guess_album_artists(track_infos):
     return guessed
 
 
+def type_counts(items, type_of):
+    return tuple(sum(1 for item in items if type_of(item) == kind)
+                 for kind in range(MEDIA_TYPE_COUNT))
+
+
 def build_library(track_infos, raw_playlists=()):
     track_infos = guess_album_artists(track_infos)
     album_artists = name_index(track_infos, lambda track: track.album_artist)
@@ -548,26 +622,23 @@ def build_library(track_infos, raw_playlists=()):
     albums = [album for album, _ in album_pairs]
     album_tracks = [members for _, members in album_pairs]
     tracks, track_albums = order_tracks(album_pairs)
-    folders = build_folders(tracks)
     return LibraryModel(
         tracks=tracks,
         track_albums=track_albums,
-        track_artists=[artists.index_of(spoken_of(track), track.artist) for track in tracks],
-        track_genres=[genres.index_of(spoken_of(track), track.genre) for track in tracks],
-        track_folders=folder_of_tracks(folders, len(tracks)),
+        track_artists=[artists.index_of(track.media_type, track.artist) for track in tracks],
+        track_genres=[genres.index_of(track.media_type, track.genre) for track in tracks],
         albums=albums,
         artists=build_groups(artists, albums, album_tracks, lambda t: t.artist, chronological),
         album_artists=build_groups(album_artists, albums, album_tracks,
                                    lambda t: t.album_artist, chronological),
         genres=build_groups(genres, albums, album_tracks, lambda t: t.genre, alphabetical),
-        folders=folders,
         title_order=title_order(tracks),
         playlists=resolve_playlists(raw_playlists, tracks),
-        music_tracks=sum(1 for track in tracks if not spoken_of(track)),
-        music_albums=sum(1 for album in albums if not album.spoken),
-        music_artists=artists.music,
-        music_album_artists=album_artists.music,
-        music_genres=genres.music,
+        track_counts=type_counts(tracks, lambda track: track.media_type),
+        album_counts=type_counts(albums, lambda album: album.media_type),
+        artist_counts=artists.counts,
+        album_artist_counts=album_artists.counts,
+        genre_counts=genres.counts,
     )
 
 
@@ -583,103 +654,103 @@ class StringTable:
         return self.offsets[text]
 
 
-def checked_index(value):
-    if value > MAX_U16:
-        raise ValueError(f"{value} does not fit the 16-bit index format")
-    return value
+def album_key(album_artist, title):
+    return fnv1a64(title.encode("utf-8"),
+                   fnv1a64(KEY_SEPARATOR, fnv1a64(album_artist.encode("utf-8"))))
+
+
+def album_keys(model):
+    return [album_key(model.album_artists[album.album_artist].name, album.title)
+            for album in model.albums]
+
+
+def ranked_keys(model):
+    return sorted((key, album) for album, key in enumerate(album_keys(model)))
 
 
 def encode_tracks(model, strings):
-    data = bytearray()
-    for position, track in enumerate(model.tracks):
-        data += TRACK_RECORD.pack(strings.add(track.title), strings.add(track.path),
-                                  model.track_albums[position], model.track_artists[position],
-                                  model.track_genres[position], model.track_folders[position],
-                                  track.duration_ms, track.disc, track.number, track.chapters)
-    return data
+    return b"".join(
+        TRACK_RECORD.pack(strings.add(track.title), strings.add(track.path),
+                          model.track_albums[position], model.track_artists[position],
+                          model.track_genres[position], track.duration_ms, track.disc,
+                          track.number, track.media_type, track.chapters)
+        for position, track in enumerate(model.tracks))
 
 
 def encode_albums(model, strings):
-    data = bytearray()
-    for album in model.albums:
-        data += ALBUM_RECORD.pack(strings.add(album.title), album.album_artist, album.genre,
-                                  min(album.year, MAX_U16), album.first_track, album.track_count,
-                                  NONE)
-    return data
+    return b"".join(
+        ALBUM_RECORD.pack(strings.add(album.title), album.album_artist, album.genre,
+                          album.first_track, album.track_count, min(album.year, MAX_U16),
+                          album.media_type, 0)
+        for album in model.albums)
 
 
 def encode_groups(groups, strings, links):
     data = bytearray()
     for group in groups:
-        data += GROUP_RECORD.pack(strings.add(group.name), len(links), len(group.albums), 0)
+        data += GROUP_RECORD.pack(strings.add(group.name), len(links), len(group.albums))
         links.extend(group.albums)
-    return data
-
-
-def encode_folders(folders, strings, links):
-    data = bytearray()
-    for folder in folders:
-        data += FOLDER_RECORD.pack(strings.add(folder.name), folder.parent,
-                                   len(folder.subfolders), len(links), len(folder.tracks), 0)
-        links.extend(folder.subfolders + folder.tracks)
-    return data
+    return bytes(data)
 
 
 def encode_playlists(playlists, strings, links):
     data = bytearray()
     for playlist in playlists:
-        data += GROUP_RECORD.pack(strings.add(playlist.name), len(links), len(playlist.tracks), 0)
+        data += GROUP_RECORD.pack(strings.add(playlist.name), len(links), len(playlist.tracks))
         links.extend(playlist.tracks)
-    return data
+    return bytes(data)
 
 
 def encode_indices(values):
-    return b"".join(INDEX_RECORD.pack(checked_index(value)) for value in values)
+    return b"".join(INDEX_RECORD.pack(value) for value in values)
 
 
 def encode_sections(model):
     strings = StringTable()
     links = []
+    zero_counts = (0, 0, 0)
     sections = [
-        (encode_tracks(model, strings), len(model.tracks), TRACK_RECORD.size,
-         model.music_tracks),
-        (encode_albums(model, strings), len(model.albums), ALBUM_RECORD.size,
-         model.music_albums),
+        (encode_tracks(model, strings), len(model.tracks), TRACK_RECORD.size, model.track_counts),
+        (encode_albums(model, strings), len(model.albums), ALBUM_RECORD.size, model.album_counts),
         (encode_groups(model.artists, strings, links), len(model.artists), GROUP_RECORD.size,
-         model.music_artists),
+         model.artist_counts),
         (encode_groups(model.album_artists, strings, links), len(model.album_artists),
-         GROUP_RECORD.size, model.music_album_artists),
+         GROUP_RECORD.size, model.album_artist_counts),
         (encode_groups(model.genres, strings, links), len(model.genres), GROUP_RECORD.size,
-         model.music_genres),
-        (encode_folders(model.folders, strings, links), len(model.folders), FOLDER_RECORD.size,
-         0),
+         model.genre_counts),
         (encode_indices(model.title_order), len(model.title_order), INDEX_RECORD.size,
-         model.music_tracks),
+         model.track_counts),
         (encode_playlists(model.playlists, strings, links), len(model.playlists),
-         GROUP_RECORD.size, 0),
+         GROUP_RECORD.size, zero_counts),
     ]
-    sections.append((encode_indices(links), len(links), INDEX_RECORD.size, 0))
-    sections.append((bytes(strings.blob), len(strings.blob), 1, 0))
+    sections.append((encode_indices(links), len(links), INDEX_RECORD.size, zero_counts))
+    sections.append((bytes(strings.blob), len(strings.blob), 1, zero_counts))
+    ids = sorted((path_id(track.path), position) for position, track in enumerate(model.tracks))
+    sections.append((b"".join(KEY_RECORD.pack(*row) for row in ids), len(ids), KEY_RECORD.size,
+                     zero_counts))
+    keys = ranked_keys(model)
+    sections.append((b"".join(KEY_RECORD.pack(*row) for row in keys), len(keys), KEY_RECORD.size,
+                     zero_counts))
+    ranks = [0] * len(keys)
+    for rank, (_, album) in enumerate(keys):
+        ranks[album] = rank
+    sections.append((encode_indices(ranks), len(ranks), INDEX_RECORD.size, zero_counts))
     return sections
 
 
 def encode_library(model):
-    for count in (len(model.tracks), len(model.albums), len(model.folders)):
-        checked_index(count)
     sections = encode_sections(model)
-    header = bytearray(HEADER_PREFIX.pack(MAGIC, VERSION, len(sections)))
+    header = bytearray(HEADER_PREFIX.pack(MAGIC, VERSION, 0, len(sections)))
     body = bytearray()
-    for data, count, record_size, music in sections:
+    for data, count, record_size, counts in sections:
         body += bytes(-len(body) % SECTION_ALIGNMENT)
-        header += SECTION_ENTRY.pack(HEADER_SIZE + len(body), count, record_size, music)
+        header += SECTION_ENTRY.pack(HEADER_SIZE + len(body), count, record_size, 0,
+                                     counts[MEDIA_MUSIC], counts[MEDIA_AUDIOBOOK],
+                                     counts[MEDIA_PODCAST])
         body += data
-    return bytes(header) + bytes(HEADER_SIZE - len(header)) + bytes(body)
-
-
-def fnv1a(data, value=FNV_OFFSET):
-    for byte in data:
-        value = ((value ^ byte) * FNV_PRIME) & 0xFFFFFFFF
-    return value
+    header += bytes(HEADER_SIZE - 4 - len(header))
+    header += struct.pack("<I", crc32_ieee(header))
+    return bytes(header) + bytes(body)
 
 
 def name_bytes(name, platform=sys.platform):
@@ -690,127 +761,75 @@ def name_bytes(name, platform=sys.platform):
     return name.encode("utf-8", "surrogateescape")
 
 
-def folder_key(name, internal=False):
-    prefix = f"{INTERNAL_FOLDER}/".encode("ascii") if internal else b""
-    return fnv1a(prefix + name)
-
-
-def encode_excluded_folders(keys):
-    keys = list(keys)
-    if len(keys) > FOLDERS_MAX:
-        raise ValueError(f"at most {FOLDERS_MAX} folders can be left out")
-    data = (FOLDERS_HEAD.pack(FOLDERS_MAGIC, FOLDERS_VERSION, len(keys), 0) +
-            FOLDERS_KEYS.pack(*keys, *[0] * (FOLDERS_MAX - len(keys))))
-    return data + FOLDERS_CHECK.pack(fnv1a(data))
-
-
-def decode_excluded_folders(data):
-    if len(data) < FOLDERS_BYTES:
-        return frozenset()
-    magic, version, count, _ = FOLDERS_HEAD.unpack_from(data)
-    checked = bytes(data[:FOLDERS_CHECKED_BYTES])
-    if (magic != FOLDERS_MAGIC or version != FOLDERS_VERSION or count > FOLDERS_MAX or
-            FOLDERS_CHECK.unpack_from(data, FOLDERS_CHECKED_BYTES)[0] != fnv1a(checked)):
-        return frozenset()
-    return frozenset(FOLDERS_KEYS.unpack_from(data, FOLDERS_HEAD.size)[:count])
-
-
-def read_excluded_folders(path):
-    try:
-        with open(path, "rb") as file:
-            return decode_excluded_folders(file.read(FOLDERS_BYTES))
-    except OSError:
-        return frozenset()
-
-
 def visible_files(root, suffixes):
     for path in sorted(root.rglob("*")):
-        hidden = any(part.startswith(".") for part in path.relative_to(root).parts)
-        if path.is_file() and not hidden and path.suffix.lower() in suffixes:
+        parts = path.relative_to(root).parts
+        hidden = any(part.startswith(".") for part in parts)
+        system = len(parts) > 1 and parts[0].encode("utf-8", "surrogateescape").lower() == SYSTEM_FOLDER
+        if path.is_file() and not hidden and not system and path.suffix.lower() in suffixes:
             yield path
 
 
-def read_playlist(root, path, prefix=""):
-    folder = nfc(music_path(prefix, path.parent.relative_to(root)))
+def read_playlist(root, path):
+    folder = nfc(path.parent.relative_to(root).as_posix())
     entries = [nfc(entry) for entry in parse_m3u(decode_playlist(path.read_bytes()))]
     return RawPlaylist(nfc(path.stem), "" if folder == "." else folder, entries)
 
 
 class MusicRoots:
-    def __init__(self, card, internal=None, excluded=frozenset()):
+    def __init__(self, card, roles=None):
         self.card = Path(card)
-        self.internal = None if internal is None else Path(internal)
-        self.excluded = frozenset(excluded)
+        self.roles = default_folder_roles() if roles is None else roles
 
-    def left_out(self, root, path, internal):
-        parts = path.relative_to(root).parts
-        return len(parts) > 1 and folder_key(name_bytes(parts[0]), internal) in self.excluded
+    def media_type_of(self, path):
+        relative = path.relative_to(self.card)
+        return self.roles.media_type_for_path(relative)
 
     def __truediv__(self, relative):
-        text = str(relative)
-        if self.internal is not None and text.split("/", 1)[0] == INTERNAL_FOLDER:
-            return self.internal / text[len(INTERNAL_FOLDER) + 1:]
-        return self.card / text
+        return self.card / str(relative)
 
     def files(self, suffixes):
-        found = [(path, self.card, path, "") for path in visible_files(self.card, suffixes)
-                 if not self.left_out(self.card, path, False)]
-        if self.internal is not None:
-            found += [(self.card.joinpath(INTERNAL_FOLDER, path.relative_to(self.internal)),
-                       self.internal, path, INTERNAL_FOLDER)
-                      for path in visible_files(self.internal, suffixes)
-                      if not self.left_out(self.internal, path, True)]
-        found.sort(key=lambda item: item[0])
-        return [(root, path, prefix) for _, root, path, prefix in found]
+        found = []
+        for path in visible_files(self.card, suffixes):
+            media_type = self.media_type_of(path)
+            if media_type is not None:
+                found.append((self.card, path, media_type))
+        return found
 
 
-def scan(root, internal=None, excluded=frozenset()):
-    roots = MusicRoots(root, internal, excluded)
+def scan(root, roles=None):
+    roots = MusicRoots(root, roles)
     tracks, failures = [], []
-    for base, path, prefix in roots.files(AUDIO_SUFFIXES):
+    for base, path, media_type in roots.files(AUDIO_SUFFIXES):
         try:
-            tracks.append(read_track(base, path, prefix))
+            tracks.append(read_track(base, path, media_type))
         except Exception as error:
-            failures.append(f"{music_path(prefix, path.relative_to(base))}: {error}")
-    playlists = [read_playlist(base, path, prefix)
-                 for base, path, prefix in roots.files(PLAYLIST_SUFFIXES)]
+            failures.append(f"{path.relative_to(base).as_posix()}: {error}")
+    playlists = [read_playlist(base, path)
+                 for base, path, _ in roots.files(PLAYLIST_SUFFIXES)]
     return tracks, playlists, failures
 
 
 def parse_arguments():
-    parser = argparse.ArgumentParser(description="Index a music folder into an Echo Mini library")
+    parser = argparse.ArgumentParser(description="Index a music folder into a Rippl library")
     parser.add_argument("--music", type=Path, required=True, help="music root (read only)")
-    parser.add_argument("--internal", type=Path,
-                        help="the player's internal storage, indexed as the folder "
-                             f"{INTERNAL_FOLDER} (read only)")
-    parser.add_argument("--folders", type=Path,
-                        help=f"a {FOLDERS_NAME} naming the top-level folders to leave out, as "
-                             "Settings, Music folders on the player does")
     parser.add_argument("--output", type=Path, required=True, help="library.db to write")
     return parser.parse_args()
 
 
 def main():
     arguments = parse_arguments()
-    internal = None if arguments.internal is None else arguments.internal.resolve()
-    excluded = frozenset() if arguments.folders is None else read_excluded_folders(arguments.folders)
-    tracks, playlists, failures = scan(arguments.music.resolve(), internal, excluded)
+    tracks, playlists, failures = scan(arguments.music.resolve())
     for failure in failures:
         print(f"skipped {failure}", file=sys.stderr)
     model = build_library(tracks, playlists)
-    for playlist in model.playlists:
-        if playlist.unresolved:
-            print(f"playlist {playlist.name}: {playlist.unresolved} entries not found",
-                  file=sys.stderr)
     data = encode_library(model)
     arguments.output.parent.mkdir(parents=True, exist_ok=True)
     arguments.output.write_bytes(data)
-    print(f"{len(model.tracks)} tracks, {len(model.albums)} albums, {len(model.artists)} artists, "
-          f"{len(model.album_artists)} album artists, {len(model.genres)} genres, "
-          f"{len(model.folders)} folders, {len(model.playlists)} playlists, "
-          f"{len(data):,} bytes -> {arguments.output}")
-    return 1 if failures else 0
+    print(f"indexed {len(model.tracks)} tracks, {len(model.albums)} albums, "
+          f"{len(model.artists)} artists, {len(model.playlists)} playlists "
+          f"-> {arguments.output} ({len(data)} bytes)")
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()

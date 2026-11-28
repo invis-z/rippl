@@ -7,26 +7,18 @@ import struct
 import subprocess
 import sys
 import time
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 
 import cover_export
 import library_index
+from tide import bookmarks as tide_bookmarks
+from tide import covers as tide_covers
+from tide import log as tide_log, records, rippl_format, settings as tide_settings, store
 
 RIPPL_FOLDER = ".rippl"
 MEBIBYTE = 1024 * 1024
-WRITE_CHUNK_BYTES = MEBIBYTE
-SCAN_MAGIC = b"MESC"
-SCAN_RECORD = struct.Struct("<4sIII16s")
-SCAN_PRINT_BYTES = 16
-CLOCK_NAME = "clock.bin"
-CLOCK_MAGIC = b"ECLK"
-CLOCK_VERSION = 1
-CLOCK_RECORD = struct.Struct("<4sBBHIhHI")
-CLOCK_CHECKED_BYTES = 16
-CLOCK_FIRST_YEAR = 2024
-CLOCK_LAST_YEAR = 2099
 WORD_MASK = 0xFFFFFFFF
 SECOND_SEED = cover_export.FNV_OFFSET ^ 0x5BD1E995
 PATH_CAPACITY = 1024
@@ -38,8 +30,6 @@ ART_NAMES = frozenset(f"{stem}{suffix}".encode("ascii")
                       for stem in cover_export.FOLDER_IMAGE_STEMS
                       for suffix in cover_export.FOLDER_IMAGE_SUFFIXES)
 SYSTEM_FOLDER = b"system volume information"
-INTERNAL_NAME = library_index.INTERNAL_FOLDER.encode("ascii")
-INTERNAL_LABEL = "ECHO MINI"
 UNIX_EPOCH = datetime(1970, 1, 1)
 DOS_FIRST_YEAR = 1980
 DOS_LAST_YEAR = 2107
@@ -56,18 +46,6 @@ MAC_CAVEAT = ("on a Mac the player's file times are a best guess; after the play
 LINUX_CAVEAT = ("on Linux the card's file times are read as UTC (or the mount's time_offset); "
                 "after the player has scanned the card, --check shows whether they match")
 OTHER_CAVEAT = "this isn't a FAT32 or exFAT card, so the file times may not match the player's"
-
-
-@dataclass(frozen=True)
-class CardFile:
-    name: str
-    standard_size: int
-    header_size: int
-
-
-LIBRARY_FILE = CardFile("library.db", 4 * MEBIBYTE, library_index.HEADER_SIZE)
-COVERS_FILE = CardFile("covers.bin", 80 * MEBIBYTE, cover_export.HEADER.size)
-SCAN_FILE = CardFile("scan.bin", 4096, SCAN_RECORD.size)
 
 
 @dataclass(frozen=True)
@@ -96,18 +74,22 @@ class CardVolume:
     caveat: str
 
 
-@dataclass(frozen=True)
-class InternalDrive:
-    root: Path
-    volume: CardVolume
+STREAM_INDEX = store.STREAM_INDEX
+STREAM_BOOKMARK_TABLE = store.STREAM_BOOKMARK_TABLE
+STREAM_RECORDS = store.STREAM_SCAN_CACHE_A
+STREAM_OTHER_RECORDS = store.STREAM_SCAN_CACHE_B
+REGION_INDEX = store.REGION_INDEX
+REGION_BOOKMARK_TABLE = store.REGION_BOOKMARK_TABLE
+VALUE_RECORDS = store.VALUE_SCAN_CACHE
+VALUE_FINGERPRINT_A = store.VALUE_FINGERPRINT_A
+VALUE_FINGERPRINT_B = store.VALUE_FINGERPRINT_B
+VALUE_FINGERPRINT_ENTRIES = store.VALUE_FINGERPRINT_ENTRIES
 
 
 @dataclass
 class SyncOptions:
-    library: bool = True
     covers: bool = True
     fingerprint: bool = True
-    clock: bool = True
     dry_run: bool = False
     verbose: bool = False
 
@@ -126,6 +108,9 @@ class FingerprintHash:
         self.first = cover_export.fnv1a(data, self.first)
         self.second = cover_export.fnv1a(data, self.second)
 
+    def mix_word(self, value):
+        self.mix(struct.pack("<I", value & WORD_MASK))
+
     def mix_entry(self, folder, entry):
         self.mix(folder + b"/" + entry.name + struct.pack(
             "<III", 1 if entry.directory else 0, entry.size & WORD_MASK,
@@ -141,24 +126,22 @@ def fingerprint_counts(name, directory):
         len(folded) > len(suffix) and folded.endswith(suffix) for suffix in COUNTED_SUFFIXES)
 
 
-def left_out(folder, name, excluded):
-    if not excluded:
-        return False
-    if folder == b"/":
-        return library_index.folder_key(name) in excluded
-    return folder == b"/" + INTERNAL_NAME and library_index.folder_key(name, True) in excluded
-
-
 def child_path(folder, name):
     return (b"" if folder == b"/" else folder) + b"/" + name
 
 
-def walk_folder(state, list_folder, folder, entries, depth, excluded=frozenset()):
+def walk_folder(state, list_folder, folder, entries, depth, roles):
     for entry in entries:
         if entry.name.startswith(b".") or not fingerprint_counts(entry.name, entry.directory):
             continue
-        if entry.directory and left_out(folder, entry.name, excluded):
-            continue
+        if depth == 0:
+            if entry.directory:
+                role = roles.role_for(entry.name)
+                if role == library_index.FOLDER_ROLE_OFF:
+                    continue
+                state.mix_word(role)
+            elif not roles.music_all_other:
+                continue
         state.mix_entry(folder, entry)
         if not entry.directory:
             continue
@@ -167,15 +150,16 @@ def walk_folder(state, list_folder, folder, entries, depth, excluded=frozenset()
             return False
         listing = list_folder(entry.location)
         if listing is not None and not walk_folder(state, list_folder, path, listing, depth + 1,
-                                                   excluded):
+                                                   roles):
             return False
     return True
 
 
-def music_fingerprint(list_folder, root_location, excluded=frozenset()):
+def music_fingerprint(list_folder, root_location, roles=None):
+    active = library_index.default_folder_roles() if roles is None else roles
     state = FingerprintHash()
     listing = list_folder(root_location)
-    complete = listing is not None and walk_folder(state, list_folder, b"/", listing, 0, excluded)
+    complete = listing is not None and walk_folder(state, list_folder, b"/", listing, 0, active)
     return Fingerprint(complete, state.first, state.second, state.entries)
 
 
@@ -224,147 +208,19 @@ def host_lister(volume):
     return list_folder
 
 
-def drives_lister(card, volume, internal):
-    card_lister = host_lister(volume)
-    if internal is None:
-        return card_lister
-    internal_lister = host_lister(internal.volume)
-    top = str(card)
-
-    def list_folder(location):
-        if isinstance(location, tuple):
-            listing = internal_lister(location[0])
-            return None if listing is None else [replace(entry, location=(entry.location,))
-                                                 for entry in listing]
-        listing = card_lister(location)
-        if listing is not None and location == top:
-            listing.append(CardEntry(INTERNAL_NAME, True, 0, 0, (str(internal.root),)))
-        return listing
-    return list_folder
+def card_fingerprint(card, volume, roles=None):
+    return music_fingerprint(host_lister(volume), str(card), roles)
 
 
-def card_fingerprint(card, volume, internal=None, excluded=frozenset()):
-    return music_fingerprint(drives_lister(card, volume, internal), str(card), excluded)
-
-
-def scan_record(fingerprint, version):
-    return SCAN_RECORD.pack(SCAN_MAGIC, fingerprint.first, fingerprint.second,
-                            fingerprint.entries, version)
-
-
-def stored_fingerprint(data):
-    if len(data) < SCAN_RECORD.size:
+def stored_fingerprint(card_store):
+    if not card_store.found:
         return None
-    magic, first, second, entries, _ = SCAN_RECORD.unpack_from(data)
-    return Fingerprint(True, first, second, entries) if magic == SCAN_MAGIC else None
-
-
-def clock_record(utc_seconds, offset_minutes):
-    body = CLOCK_RECORD.pack(CLOCK_MAGIC, CLOCK_VERSION, 0, 0, int(utc_seconds),
-                             int(offset_minutes), 0, 0)[:CLOCK_CHECKED_BYTES]
-    return body + struct.pack("<I", cover_export.fnv1a(body, cover_export.FNV_OFFSET))
-
-
-def stored_clock(data):
-    if len(data) < CLOCK_RECORD.size:
+    first = card_store.value(VALUE_FINGERPRINT_A)
+    second = card_store.value(VALUE_FINGERPRINT_B)
+    entries = card_store.value(VALUE_FINGERPRINT_ENTRIES)
+    if first == 0 and second == 0 and entries == 0:
         return None
-    magic, version, _, _, utc_seconds, offset_minutes, _, check = CLOCK_RECORD.unpack_from(data)
-    body = bytes(data[:CLOCK_CHECKED_BYTES])
-    if (magic, version) != (CLOCK_MAGIC, CLOCK_VERSION):
-        return None
-    if check != cover_export.fnv1a(body, cover_export.FNV_OFFSET):
-        return None
-    return utc_seconds, offset_minutes
-
-
-def clock_text(utc_seconds, offset_minutes):
-    local = UNIX_EPOCH + timedelta(seconds=utc_seconds + offset_minutes * 60)
-    sign = "-" if offset_minutes < 0 else "+"
-    hours, minutes = divmod(abs(offset_minutes), 60)
-    return f"{local:%Y-%m-%d %H:%M} UTC{sign}{hours:02d}:{minutes:02d}"
-
-
-def write_clock(rippl, options, now=None, offset_minutes=None):
-    utc_seconds = int(time.time()) if now is None else int(now)
-    offset_minutes = current_offset() // 60 if offset_minutes is None else offset_minutes
-    local_year = (UNIX_EPOCH + timedelta(seconds=utc_seconds + offset_minutes * 60)).year
-    if not CLOCK_FIRST_YEAR <= local_year <= CLOCK_LAST_YEAR:
-        print(f"  {CLOCK_NAME:<11} not written: this computer's clock says {local_year}")
-        return False
-    text = clock_text(utc_seconds, offset_minutes)
-    if options.dry_run:
-        print(f"  would write {CLOCK_NAME}: {text}")
-        return False
-    try:
-        (rippl / CLOCK_NAME).write_bytes(clock_record(utc_seconds, offset_minutes))
-    except OSError as error:
-        raise SyncError(f"couldn't write {rippl / CLOCK_NAME}: {error.strerror or error}") from error
-    print(f"  {CLOCK_NAME:<11} {text}")
-    return True
-
-
-def stored_version(data):
-    if len(data) < SCAN_RECORD.size:
-        return bytes(SCAN_RECORD.size - SCAN_PRINT_BYTES)
-    return bytes(data[SCAN_PRINT_BYTES:SCAN_RECORD.size])
-
-
-def read_prefix(path, length):
-    try:
-        with open(path, "rb") as file:
-            return file.read(length)
-    except OSError:
-        return b""
-
-
-def target_size(existing, needed, standard):
-    if existing is not None and existing >= needed:
-        return existing
-    return max(standard, needed)
-
-
-def existing_size(path):
-    try:
-        return path.stat().st_size
-    except FileNotFoundError:
-        return None
-
-
-def zero_fill(file, start, end):
-    file.seek(start)
-    while start < end:
-        length = min(WRITE_CHUNK_BYTES, end - start)
-        file.write(bytes(length))
-        start += length
-
-
-def settle(file):
-    file.flush()
-    os.fsync(file.fileno())
-
-
-def write_card_file(path, data, card_file):
-    size = target_size(existing_size(path), len(data), card_file.standard_size)
-    header = min(card_file.header_size, len(data))
-    with open(path, "r+b" if path.exists() else "w+b") as file:
-        file.write(bytes(header))
-        settle(file)
-        file.seek(header)
-        file.write(data[header:])
-        end = file.seek(0, os.SEEK_END)
-        zero_fill(file, end, size)
-        settle(file)
-        file.seek(0)
-        file.write(data[:header])
-        settle(file)
-    return size
-
-
-def forget_fingerprint(path):
-    if existing_size(path):
-        with open(path, "r+b") as file:
-            file.write(bytes(len(SCAN_MAGIC)))
-            settle(file)
+    return Fingerprint(True, first, second, entries)
 
 
 def file_system_name(card):
@@ -474,34 +330,6 @@ def mounted_roots(platform=sys.platform):
     return sorted([*Path("/media", user).glob("*"), *Path("/run/media", user).glob("*")])
 
 
-def windows_volume_label(root):
-    import ctypes
-    label = ctypes.create_unicode_buffer(64)
-    found = ctypes.windll.kernel32.GetVolumeInformationW(
-        ctypes.c_wchar_p(str(root)), label, len(label), None, None, None, None, 0)
-    return label.value if found else None
-
-
-def volume_label(root, platform=sys.platform):
-    if platform == "win32":
-        return windows_volume_label(root)
-    return root.name
-
-
-def player_internal_drives(card, roots):
-    found = []
-    for root in roots:
-        try:
-            if (volume_label(root) or "").strip().upper() != INTERNAL_LABEL:
-                continue
-            if root.resolve() != card:
-                found.append((root, (root / RIPPL_FOLDER).is_dir()))
-        except OSError:
-            continue
-    plain = [root for root, has_rippl in found if not has_rippl]
-    return plain or [root for root, _ in found]
-
-
 def player_cards(roots):
     cards = []
     for root in roots:
@@ -588,18 +416,33 @@ def plural(count, word, words=None):
     return f"{count:,} {word if count == 1 else words or word + 's'}"
 
 
-def internal_root(internal):
-    return None if internal is None else internal.root
+def card_path(relative):
+    parts = relative.as_posix().split("/")
+    return b"/".join(card_name(part) for part in parts)
 
 
-def build_library(card, internal=None, excluded=frozenset()):
+def read_music(card, volume, roles=None):
     step("Reading the music...")
-    tracks, playlists, failures = library_index.scan(card, internal_root(internal), excluded)
+    roots = library_index.MusicRoots(card, roles)
+    tracks, files, failures = [], [], []
+    for base, path, media_type in roots.files(library_index.AUDIO_SUFFIXES):
+        relative = path.relative_to(base)
+        try:
+            stat = path.stat()
+        except OSError as error:
+            failures.append(f"{relative.as_posix()}: {error}")
+            continue
+        try:
+            track = library_index.read_track(base, path, media_type)
+            tracks.append(track)
+        except Exception as error:
+            failures.append(f"{relative.as_posix()}: {error}")
+            track = None
+        files.append((card_path(relative), stat.st_size & WORD_MASK,
+                      card_stamp(stat, volume), track))
+    playlists = [library_index.read_playlist(base, path)
+                 for base, path, _ in roots.files(library_index.PLAYLIST_SUFFIXES)]
     model = library_index.build_library(tracks, playlists)
-    try:
-        data = library_index.encode_library(model)
-    except ValueError as error:
-        raise SyncError(f"the library is too big for the player: {error}") from error
     print(f"{plural(len(model.tracks), 'track')}, {plural(len(model.albums), 'album')}, "
           f"{plural(len(model.playlists), 'playlist')}")
     for failure in failures:
@@ -608,119 +451,114 @@ def build_library(card, internal=None, excluded=frozenset()):
         if playlist.unresolved:
             missing = plural(playlist.unresolved, "entry", "entries")
             print(f"  playlist {playlist.name}: {missing} not found")
-    return model, data
+    return model, roots, files
 
 
-def album_sources(card, model, library_path, internal=None, excluded=frozenset()):
-    if model is not None:
-        return cover_export.album_sources(model)
-    try:
-        return cover_export.album_sources_from_library(library_path.read_bytes())
-    except (OSError, ValueError):
-        print("(no library on the card yet, reading the music first)")
-        return cover_export.album_sources(build_library(card, internal, excluded)[0])
-
-
-def art_describer(volume, internal=None):
+def art_describer(volume):
     if not volume.supported:
         return None
 
     def describe(path):
-        drive = volume
-        if internal is not None and Path(path).is_relative_to(internal.root):
-            drive = internal.volume
-        return card_name(path.name), card_stamp(path.stat(), drive)
+        return card_name(path.name), card_stamp(path.stat(), volume)
     return describe
 
 
-def covers_capacity(path, count):
-    return target_size(existing_size(path), cover_export.stamped_size(count),
-                       COVERS_FILE.standard_size)
-
-
-def build_covers(card, sources, volume, options, internal=None):
-    step("Finding album covers...")
-    roots = library_index.MusicRoots(card, internal_root(internal))
-    covers = cover_export.collect_covers(roots, sources, cover_export.cover_record,
-                                         art_describer(volume, internal))
-    capacity = covers_capacity(card / RIPPL_FOLDER / COVERS_FILE.name, len(covers.records))
-    data = cover_export.encode_stamped(covers.records, covers.stamps, capacity)
-    print(f"{plural(len(covers.records), 'cover')}, {len(covers.missing):,} without art")
-    for album in covers.missing if options.verbose else ():
+def build_covers(model, roots, old, volume, options):
+    step("Finding album covers..." if options.covers else "Keeping the album covers...")
+    result = tide_covers.build(model, roots, old, art_describer(volume), decode=options.covers)
+    print(f"{plural(result.covers, 'cover')} ({result.reused:,} kept), "
+          f"{len(result.missing):,} without art")
+    for album in result.missing if options.verbose else ():
         print(f"  no cover: {album}")
-    return data
+    return result
 
 
-def take_fingerprint(card, volume, internal=None, excluded=frozenset()):
+def stage_library(card_store, model, files, bookmark_table, fingerprint):
+    previous = card_store.value(VALUE_RECORDS)
+    previous = previous if previous in (STREAM_RECORDS, STREAM_OTHER_RECORDS) else STREAM_RECORDS
+    following = STREAM_OTHER_RECORDS if previous == STREAM_RECORDS else STREAM_RECORDS
+    library = rippl_format.encode_library(model)
+    card_store.write(STREAM_INDEX, store.POOL_LIBRARY, library)
+    card_store.write(STREAM_BOOKMARK_TABLE, store.POOL_LIBRARY, bookmark_table)
+    card_store.write(following, store.POOL_LIBRARY, records.encode_records(files))
+    card_store.write(previous, store.POOL_LIBRARY, b"")
+    card_store.set_region(REGION_INDEX, STREAM_INDEX, 0, len(library))
+    card_store.set_region(REGION_BOOKMARK_TABLE, STREAM_BOOKMARK_TABLE, 0, len(bookmark_table))
+    card_store.set_value(VALUE_RECORDS, following)
+    if fingerprint is not None and fingerprint.complete:
+        card_store.set_value(VALUE_FINGERPRINT_A, fingerprint.first)
+        card_store.set_value(VALUE_FINGERPRINT_B, fingerprint.second)
+        card_store.set_value(VALUE_FINGERPRINT_ENTRIES, fingerprint.entries)
+    else:
+        card_store.set_value(VALUE_FINGERPRINT_A, 0)
+        card_store.set_value(VALUE_FINGERPRINT_B, 0)
+        card_store.set_value(VALUE_FINGERPRINT_ENTRIES, 0)
+    return library
+
+
+def take_fingerprint(card, volume, roles=None):
     try:
-        return card_fingerprint(card, volume, internal, excluded)
+        return card_fingerprint(card, volume, roles)
     except OSError as error:
         print(f"  couldn't read {error.filename}: {error.strerror}")
         return Fingerprint(False, 0, 0, 0)
 
 
-def write_or_report(path, data, card_file, options):
-    existing = existing_size(path)
-    size = target_size(existing, len(data), card_file.standard_size)
-    if options.dry_run:
-        place = "a new" if existing is None else "the" if existing == size else "a larger"
-        print(f"  would write {card_file.name}: {human_size(len(data))} into {place} "
-              f"{human_size(size)} file")
-        return
+def commit_store(card_store, library, covers, options):
     try:
-        write_card_file(path, data, card_file)
-    except OSError as error:
-        raise SyncError(f"couldn't write {path}: {error.strerror or error}") from error
-    print(f"  {card_file.name:<11} {human_size(len(data))} in a {human_size(size)} file")
+        added = card_store.new_bytes()
+        if options.dry_run:
+            print(f"  would write the library ({human_size(len(library))}) and "
+                  f"{plural(covers.slots, 'cover')} into {store.MANIFEST_NAME}, adding "
+                  f"{human_size(added)} of segment files")
+            return
+        card_store.commit()
+    except (OSError, store.StoreError) as error:
+        raise SyncError(f"couldn't write the library: {error}") from error
+    print(f"  library     {human_size(len(library))}, {plural(covers.slots, 'cover')}"
+          f" ({human_size(added)} of new segment files)")
 
 
-def record_fingerprint(rippl, card, volume, before, options, internal=None,
-                       excluded=frozenset()):
+def verify_fingerprint(card, volume, before, roles):
     step("Checking the music again...")
-    after = take_fingerprint(card, volume, internal, excluded)
+    after = take_fingerprint(card, volume, roles)
     if not (before.complete and after.complete):
         print("incomplete")
         print("  The music couldn't be fingerprinted completely (folders more than 31 levels "
               "deep, paths over 1,023 bytes or an unreadable file), so the player will rescan.")
-        return False
+        return None
     if before != after:
         print("changed")
         print("  The music changed while this ran. The player will rescan it.")
-        return False
+        return None
     print(f"{after.entries:,} files and folders, unchanged")
-    path = rippl / SCAN_FILE.name
-    record = scan_record(after, stored_version(read_prefix(path, SCAN_RECORD.size)))
-    write_or_report(path, record, SCAN_FILE, options)
-    return True
+    return after
 
 
-def sync(card, volume, options, internal=None, internal_missing=False, excluded=frozenset()):
+def sync(card, volume, options, roles=None):
     rippl = card / RIPPL_FOLDER
-    library_path = rippl / LIBRARY_FILE.name
+    active_roles = tide_settings.load_folder_roles(rippl, card) if roles is None else roles
     before = None
-    if options.library and options.fingerprint and not internal_missing:
+    if options.fingerprint:
         step("Fingerprinting the music...")
-        before = take_fingerprint(card, volume, internal, excluded)
+        before = take_fingerprint(card, volume, active_roles)
         print(f"{before.entries:,} files and folders" if before.complete else "incomplete")
-    model, library_data, covers_data = None, None, None
-    if options.library:
-        model, library_data = build_library(card, internal, excluded)
-    if options.covers:
-        sources = album_sources(card, model, library_path, internal, excluded)
-        covers_data = build_covers(card, sources, volume, options, internal)
-    forget = before is not None or (internal_missing and options.library)
-    if forget and not options.dry_run:
-        forget_fingerprint(rippl / SCAN_FILE.name)
+    try:
+        card_store = store.Store(rippl, options.dry_run)
+        old = tide_covers.OldCovers(card_store)
+    except store.StoreError as error:
+        raise SyncError(f"the card's library can't be read: {error}") from error
+    model, roots, files = read_music(card, volume, active_roles)
+    covers = build_covers(model, roots, old, volume, options)
+    bookmark_table = tide_bookmarks.rebuild_table(rippl, model, dry_run=options.dry_run)
+    verified = None
+    if before is not None:
+        verified = verify_fingerprint(card, volume, before, active_roles)
     print(f"{'Planned for' if options.dry_run else 'Writing'} {rippl}")
-    if library_data is not None:
-        write_or_report(library_path, library_data, LIBRARY_FILE, options)
-    if covers_data is not None:
-        write_or_report(rippl / COVERS_FILE.name, covers_data, COVERS_FILE, options)
-    recorded = before is not None and record_fingerprint(rippl, card, volume, before, options,
-                                                         internal, excluded)
-    if options.clock:
-        write_clock(rippl, options)
-    return recorded
+    library = stage_library(card_store, model, files, bookmark_table, verified)
+    tide_covers.stage(card_store, old, covers)
+    commit_store(card_store, library, covers, options)
+    return verified is not None
 
 
 def print_next_steps(options, recorded, volume, seconds):
@@ -729,28 +567,26 @@ def print_next_steps(options, recorded, volume, seconds):
         print("Nothing was written (--dry-run).")
         return
     print("Next: eject the card safely, then put it back in the player.")
-    if options.clock:
-        print("The player sets its clock from this computer's when the USB session ends.")
     if recorded:
         print("The player will use this library without scanning the card again.")
         if volume.caveat:
             print(f"(Note: {volume.caveat}.)")
-    elif options.library and options.fingerprint:
+    elif options.fingerprint:
         print("The player will scan the card once more when it starts or after USB.")
-    elif options.library:
+    else:
         print("After USB the player compares the music with its own last scan, as usual.")
-    if options.library and not options.covers:
-        print("Covers were left as they were: new albums show without a cover until the next "
+    if not options.covers:
+        print("Covers were kept as they were: new albums show without a cover until the next "
               "rescan on the player (Settings, Rescan library).")
 
 
-def run_check(card, volume, internal=None, excluded=frozenset()):
+def run_check(card, volume, roles=None):
     print(f"Checking {card} ({volume.file_system})")
-    if internal is not None:
-        print(f"  with the internal storage {internal.root} ({internal.volume.file_system})")
-    computed = take_fingerprint(card, volume, internal, excluded)
-    stored = stored_fingerprint(read_prefix(card / RIPPL_FOLDER / SCAN_FILE.name,
-                                            SCAN_RECORD.size))
+    rippl = card / RIPPL_FOLDER
+    active_roles = tide_settings.load_folder_roles(rippl, card) if roles is None else roles
+    computed = take_fingerprint(card, volume, active_roles)
+    card_store = store.Store(rippl, dry_run=True)
+    stored = stored_fingerprint(card_store)
     print(f"  this computer: {describe(computed)}")
     print(f"  the player's record: {describe(stored)}")
     if stored is not None and computed.complete and computed == stored:
@@ -760,7 +596,7 @@ def run_check(card, volume, internal=None, excluded=frozenset()):
         print("The card has no fingerprint yet, so the player will rescan it after USB.")
         return 1
     print("They differ: either the music changed since the player's last scan, or this computer "
-          "reads the file times differently from the player (see docs/user-guide.md).")
+          "reads the file times differently from the player (see docs/user/tide.md).")
     return 1
 
 
@@ -774,31 +610,25 @@ def describe(fingerprint):
 
 
 def options_from(arguments):
-    return SyncOptions(library=not arguments.covers_only, covers=not arguments.no_covers,
-                       fingerprint=not arguments.no_fingerprint, clock=not arguments.no_clock,
+    return SyncOptions(covers=not arguments.no_covers,
+                       fingerprint=not arguments.no_fingerprint,
                        dry_run=arguments.dry_run, verbose=arguments.verbose)
 
 
 def parse_arguments(argv):
     parser = argparse.ArgumentParser(
+        prog="tide sync",
         description="Build the Rippl library and album covers for a memory card on this "
                     "computer, so the player doesn't have to scan it.")
     parser.add_argument("card", nargs="?",
                         help="the card's drive or mount point, for example E:\\ or "
                              "/Volumes/CARD; without it, the tool asks")
-    parser.add_argument("--internal",
-                        help=f"the player's internal storage drive, when it isn't found by its "
-                             f"name ({INTERNAL_LABEL})")
-    parts = parser.add_mutually_exclusive_group()
-    parts.add_argument("--no-covers", action="store_true",
-                       help="build the library only and leave covers.bin as it is")
-    parts.add_argument("--covers-only", action="store_true",
-                       help="rebuild covers.bin from the card's library.db only")
+    parser.add_argument("--no-covers", action="store_true",
+                        help="build the library and keep the covers the card already has, "
+                             "without finding new ones")
     parser.add_argument("--no-fingerprint", action="store_true",
-                        help="leave scan.bin alone, so the player decides itself whether to "
-                             "rescan")
-    parser.add_argument("--no-clock", action="store_true",
-                        help="don't write clock.bin, so the player keeps its own time")
+                        help="don't store the music fingerprint in manifest.bin, so the player "
+                             "rescans after USB")
     parser.add_argument("--check", action="store_true",
                         help="only compare this computer's music fingerprint with the player's")
     parser.add_argument("--dry-run", action="store_true",
@@ -815,35 +645,6 @@ def card_argument(arguments):
     if not sys.stdin.isatty():
         raise SyncError("Give the card's drive or mount point, for example E: or /Volumes/CARD.")
     return ask_for_card(player_cards(mounted_roots()))
-
-
-def given_internal(text, card):
-    root = card_root(text)
-    if not root.is_dir():
-        raise SyncError(f"{root} isn't a folder or drive. Give the player's internal storage "
-                        "drive, for example F:\\")
-    if root == card:
-        raise SyncError("--internal names the card itself. Give the player's other drive.")
-    return root
-
-
-def internal_drive(arguments, card):
-    if arguments.internal is not None:
-        root = given_internal(arguments.internal, card)
-    else:
-        found = player_internal_drives(card, mounted_roots())
-        if len(found) > 1:
-            raise SyncError(f"More than one drive is called {INTERNAL_LABEL} "
-                            f"({', '.join(str(root) for root in found)}). Give the player's "
-                            "internal storage with --internal DRIVE.")
-        if not found:
-            print(f"The player's internal storage (the drive called {INTERNAL_LABEL}) wasn't "
-                  "found, so the library is built from the card only and the player will scan "
-                  "once more. Sync with the card in the connected player, or give the drive "
-                  "with --internal DRIVE.")
-            return None
-        root = found[0]
-    return InternalDrive(root, detect_volume(root))
 
 
 def wait_before_closing():
@@ -875,26 +676,23 @@ def run(arguments):
         volume = detect_volume(card)
         rippl = card / RIPPL_FOLDER
         check_target(card, volume, rippl.is_dir())
-        internal = internal_drive(arguments, card)
-        excluded = library_index.read_excluded_folders(rippl / library_index.FOLDERS_NAME)
-        if excluded:
-            print(f"Leaving out {plural(len(excluded), 'top-level folder')} (Settings, Music "
-                  "folders on the player).")
+        roles = tide_settings.load_folder_roles(rippl, card)
         if arguments.check:
-            return run_check(card, volume, internal, excluded)
+            return run_check(card, volume, roles)
         require_dependencies()
         options = options_from(arguments)
-        print(f"Rippl sync: {card} ({volume.file_system})")
-        if internal is not None:
-            print(f"  and the internal storage {internal.root} ({internal.volume.file_system})")
+        print(f"Tide sync: {card} ({volume.file_system})")
+        banner = tide_log.read_card_banner(card)
+        if banner and banner.flags:
+            print("  player log: " + ", ".join(banner.labels()))
         ensure_rippl_folder(rippl, options, arguments.yes)
-        recorded = sync(card, volume, options, internal, internal is None, excluded)
+        if (not options.dry_run and not arguments.yes and sys.stdin.isatty() and
+                not tide_settings.has_saved_settings(rippl)):
+            roles = tide_settings.prompt_folder_roles(card, roles)
+            tide_settings.save_folder_roles(rippl, roles)
+        recorded = sync(card, volume, options, roles)
     except SyncError as error:
-        print(f"rippl_sync: {error}", file=sys.stderr)
+        print(f"tide sync: {error}", file=sys.stderr)
         return 2
     print_next_steps(options, recorded, volume, time.monotonic() - started)
     return 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())

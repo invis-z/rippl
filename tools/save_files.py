@@ -1,10 +1,12 @@
 import argparse
 from pathlib import Path
 
-SAVE_FILES = ("settings.bin", "resume.bin", "favourites.bin")
-SAVE_FILE_SIZE = 4096
-LIBRARY_FILE = "library.db"
-LIBRARY_FILE_SIZE = 4 * 1024 * 1024
+SAVE_FILES = (
+    ("manifest.bin", 8192),
+    ("settings.bin", 2048),
+    ("resume.bin", 512),
+    ("queue.bin", 1024),
+)
 
 
 def prepare_file(path, size):
@@ -15,9 +17,8 @@ def prepare_file(path, size):
 
 def prepare(rippl_directory):
     rippl_directory.mkdir(parents=True, exist_ok=True)
-    for name in SAVE_FILES:
-        prepare_file(rippl_directory / name, SAVE_FILE_SIZE)
-    prepare_file(rippl_directory / LIBRARY_FILE, LIBRARY_FILE_SIZE)
+    for name, size in SAVE_FILES:
+        prepare_file(rippl_directory / name, size)
 
 
 def main():
