@@ -26,6 +26,7 @@ rippl_add_unit_test(NAME test_string_builder SOURCES core/test_string_builder.c 
 rippl_add_unit_test(NAME test_format SOURCES core/test_format.c LIBRARIES rippl_core)
 rippl_add_unit_test(NAME test_random SOURCES core/test_random.c LIBRARIES rippl_core)
 rippl_add_unit_test(NAME test_permutation SOURCES core/test_permutation.c LIBRARIES rippl_core)
+rippl_add_unit_test(NAME test_crc32 SOURCES core/test_crc32.c LIBRARIES rippl_core)
 rippl_add_unit_test(NAME test_hash SOURCES core/test_hash.c LIBRARIES rippl_core)
 rippl_add_unit_test(NAME test_power_policy SOURCES core/test_power_policy.c LIBRARIES rippl_core)
 rippl_add_unit_test(NAME test_low_battery SOURCES core/test_low_battery.c LIBRARIES rippl_core)
