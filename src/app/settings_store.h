@@ -10,7 +10,9 @@ extern const char SETTINGS_STORE_PATH[];
 
 typedef struct SettingsStore {
     Settings settings;
-    uint8_t saved[SETTINGS_FILE_SIZE];
+    uint32_t sequence;
+    uint32_t saved_crc;
+    uint8_t active_slot;
     bool has_saved;
 } SettingsStore;
 

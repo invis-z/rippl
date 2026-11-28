@@ -1,123 +1,79 @@
-#include <string.h>
-
 #include "check.h"
-#include "core/hash.h"
 #include "library/music_folders.h"
 
-static const uint32_t ROCK_KEY = 3125253844u;
-static const uint32_t INTERNAL_ROCK_KEY = 910752148u;
-static const uint32_t ELECTRO_KEY = 491043282u;
-
-static MusicFolders two_folders(void)
+static void defaults_treat_unassigned_folders_as_music_and_skip_dotfiles(void)
 {
-    return (MusicFolders){.count = 2, .keys = {ROCK_KEY, INTERNAL_ROCK_KEY}};
+    FolderRoles roles = folder_roles_defaults();
+    CHECK(roles.music_all_other);
+    CHECK_EQUAL(0u, roles.count);
+    CHECK_EQUAL(FOLDER_ROLE_MUSIC, folder_roles_for_name(&roles, "Music"));
+    CHECK_EQUAL(FOLDER_ROLE_MUSIC, folder_roles_for_name(&roles, "Jazz"));
+    CHECK_EQUAL(FOLDER_ROLE_OFF, folder_roles_for_name(&roles, ".rippl"));
+    CHECK_EQUAL(FOLDER_ROLE_OFF, folder_roles_for_name(&roles, ""));
 }
 
-static void a_saved_list_reads_back(void)
+static void turning_off_all_other_makes_unassigned_folders_off(void)
 {
-    uint8_t bytes[MUSIC_FOLDERS_FILE_BYTES];
-    MusicFolders folders = two_folders();
-    music_folders_encode(&folders, bytes);
-    CHECK_EQUAL(0, memcmp("EMMF", bytes, 4));
-    CHECK_EQUAL(1, bytes[4]);
-    CHECK_EQUAL(2, bytes[5]);
-    MusicFolders read = {.count = 0};
-    CHECK(music_folders_decode(bytes, sizeof bytes, &read));
-    CHECK_EQUAL(2u, read.count);
-    CHECK_EQUAL(ROCK_KEY, read.keys[0]);
-    CHECK_EQUAL(INTERNAL_ROCK_KEY, read.keys[1]);
+    FolderRoles roles = folder_roles_defaults();
+    roles.music_all_other = false;
+    CHECK(folder_roles_set(&roles, folder_roles_key("Audiobooks"), FOLDER_ROLE_AUDIOBOOKS));
+    CHECK(folder_roles_set(&roles, folder_roles_key("Podcasts"), FOLDER_ROLE_PODCASTS));
+    CHECK_EQUAL(FOLDER_ROLE_OFF, folder_roles_for_name(&roles, "Music"));
+    CHECK_EQUAL(FOLDER_ROLE_OFF, folder_roles_for_name(&roles, "Jazz"));
+    CHECK_EQUAL(FOLDER_ROLE_AUDIOBOOKS, folder_roles_for_name(&roles, "Audiobooks"));
+    CHECK_EQUAL(FOLDER_ROLE_PODCASTS, folder_roles_for_name(&roles, "Podcasts"));
 }
 
-static void the_file_layout_is_fixed(void)
+static void explicit_entries_override_defaults_case_insensitively(void)
 {
-    uint8_t bytes[MUSIC_FOLDERS_FILE_BYTES];
-    MusicFolders folders = two_folders();
-    music_folders_encode(&folders, bytes);
-    CHECK_EQUAL(140, MUSIC_FOLDERS_FILE_BYTES);
-    CHECK_EQUAL(0xD4, bytes[8]);
-    CHECK_EQUAL(0x00, bytes[16]);
-    uint32_t check = hash_update(HASH_START, bytes, 136);
-    CHECK_EQUAL((uint8_t)check, bytes[136]);
-    CHECK_EQUAL((uint8_t)(check >> 24), bytes[139]);
+    FolderRoles roles = folder_roles_defaults();
+    uint64_t rock_key = folder_roles_key("Rock");
+    CHECK(rock_key == folder_roles_key("rock"));
+    CHECK(rock_key == folder_roles_key("ROCK"));
+    CHECK(folder_roles_set(&roles, rock_key, FOLDER_ROLE_OFF));
+    CHECK(folder_roles_set(&roles, folder_roles_key("Audiobooks"), FOLDER_ROLE_MUSIC));
+    CHECK(folder_roles_set(&roles, folder_roles_key("Talks"), FOLDER_ROLE_PODCASTS));
+    CHECK_EQUAL(3u, roles.count);
+    CHECK_EQUAL(FOLDER_ROLE_OFF, folder_roles_for_name(&roles, "Rock"));
+    CHECK_EQUAL(FOLDER_ROLE_OFF, folder_roles_for_name(&roles, "rock"));
+    CHECK_EQUAL(FOLDER_ROLE_MUSIC, folder_roles_for_name(&roles, "Audiobooks"));
+    CHECK_EQUAL(FOLDER_ROLE_PODCASTS, folder_roles_for_name(&roles, "talks"));
+
+    bool has_entry = false;
+    CHECK_EQUAL(FOLDER_ROLE_OFF, folder_roles_get(&roles, rock_key, &has_entry));
+    CHECK(has_entry);
+    folder_roles_remove(&roles, rock_key);
+    CHECK_EQUAL(2u, roles.count);
+    CHECK_EQUAL(FOLDER_ROLE_MUSIC, folder_roles_for_name(&roles, "Rock"));
 }
 
-static void a_damaged_or_foreign_file_means_every_folder(void)
+static void skipping_only_applies_to_root_folders(void)
 {
-    uint8_t bytes[MUSIC_FOLDERS_FILE_BYTES];
-    MusicFolders folders = two_folders();
-    MusicFolders read;
-    music_folders_encode(&folders, bytes);
-    CHECK(!music_folders_decode(bytes, sizeof bytes - 1, &read));
-    CHECK_EQUAL(0u, read.count);
-    bytes[9] ^= 1;
-    CHECK(!music_folders_decode(bytes, sizeof bytes, &read));
-    music_folders_encode(&folders, bytes);
-    bytes[0] = 'X';
-    CHECK(!music_folders_decode(bytes, sizeof bytes, &read));
-    uint8_t zeros[MUSIC_FOLDERS_FILE_BYTES] = {0};
-    CHECK(!music_folders_decode(zeros, sizeof zeros, &read));
-    CHECK_EQUAL(0u, read.count);
+    FolderRoles roles = folder_roles_defaults();
+    CHECK(folder_roles_set(&roles, folder_roles_key("Spoken"), FOLDER_ROLE_OFF));
+    CHECK(folder_roles_skips(&roles, "/", "Spoken"));
+    CHECK(folder_roles_skips(&roles, "/", "spoken"));
+    CHECK(!folder_roles_skips(&roles, "/", "Jazz"));
+    CHECK(!folder_roles_skips(&roles, "/Spoken", "Spoken"));
+    CHECK(!folder_roles_skips(&roles, "/Music", "Spoken"));
+    CHECK(!folder_roles_skips(NULL, "/", "Spoken"));
 }
 
-static void a_count_beyond_the_limit_is_refused(void)
+static void role_media_types_map_cleanly(void)
 {
-    uint8_t bytes[MUSIC_FOLDERS_FILE_BYTES];
-    MusicFolders folders = two_folders();
-    music_folders_encode(&folders, bytes);
-    bytes[5] = MUSIC_FOLDERS_MAX + 1;
-    uint32_t check = hash_update(HASH_START, bytes, 136);
-    for (int index = 0; index < 4; index++) {
-        bytes[136 + index] = (uint8_t)(check >> (8 * index));
-    }
-    MusicFolders read;
-    CHECK(!music_folders_decode(bytes, sizeof bytes, &read));
-}
-
-static void keys_are_the_hash_of_the_library_path(void)
-{
-    uint32_t key = 0;
-    CHECK(music_folders_key("/", "Rock", &key));
-    CHECK_EQUAL(ROCK_KEY, key);
-    CHECK(music_folders_key("/:internal", "Rock", &key));
-    CHECK_EQUAL(INTERNAL_ROCK_KEY, key);
-    CHECK(music_folders_key("/:internal/", "Rock", &key));
-    CHECK_EQUAL(INTERNAL_ROCK_KEY, key);
-    CHECK(music_folders_key("/", "\xC3\x89lectro", &key));
-    CHECK_EQUAL(ELECTRO_KEY, key);
-}
-
-static void only_top_level_folders_have_keys(void)
-{
-    uint32_t key = 0;
-    CHECK(!music_folders_key("/Rock", "Rock", &key));
-    CHECK(!music_folders_key("/Rock/", "Live", &key));
-    CHECK(!music_folders_key("/:internal/Rock", "Live", &key));
-    CHECK(!music_folders_key("/:internalx", "Rock", &key));
-}
-
-static void only_listed_top_level_folders_are_skipped(void)
-{
-    MusicFolders folders = two_folders();
-    CHECK(music_folders_skips(&folders, "/", "Rock"));
-    CHECK(music_folders_skips(&folders, "/:internal/", "Rock"));
-    CHECK(!music_folders_skips(&folders, "/", "rock"));
-    CHECK(!music_folders_skips(&folders, "/", "Jazz"));
-    CHECK(!music_folders_skips(&folders, "/Rock/", "Rock"));
-    CHECK(!music_folders_skips(NULL, "/", "Rock"));
-    MusicFolders none = {.count = 0};
-    CHECK(!music_folders_skips(&none, "/", "Rock"));
+    CHECK_EQUAL(MEDIA_MUSIC, folder_role_media_type(FOLDER_ROLE_MUSIC));
+    CHECK_EQUAL(MEDIA_AUDIOBOOK, folder_role_media_type(FOLDER_ROLE_AUDIOBOOKS));
+    CHECK_EQUAL(MEDIA_PODCAST, folder_role_media_type(FOLDER_ROLE_PODCASTS));
 }
 
 int main(void)
 {
     static const TestCase cases[] = {
-        TEST_CASE(a_saved_list_reads_back),
-        TEST_CASE(the_file_layout_is_fixed),
-        TEST_CASE(a_damaged_or_foreign_file_means_every_folder),
-        TEST_CASE(a_count_beyond_the_limit_is_refused),
-        TEST_CASE(keys_are_the_hash_of_the_library_path),
-        TEST_CASE(only_top_level_folders_have_keys),
-        TEST_CASE(only_listed_top_level_folders_are_skipped),
+        TEST_CASE(defaults_treat_unassigned_folders_as_music_and_skip_dotfiles),
+        TEST_CASE(turning_off_all_other_makes_unassigned_folders_off),
+        TEST_CASE(explicit_entries_override_defaults_case_insensitively),
+        TEST_CASE(skipping_only_applies_to_root_folders),
+        TEST_CASE(role_media_types_map_cleanly),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

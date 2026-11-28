@@ -2,19 +2,19 @@
 
 #include <stddef.h>
 
-#include "card_files.h"
 #include "core/i18n.h"
 #include "core/string_builder.h"
 #include "cover_cache.h"
-#include "folders_store.h"
 #include "hal/clock.h"
 #include "hal/input.h"
 #include "hal/storage.h"
 #include "hal/system.h"
+#include "library/library_rebuild.h"
+#include "library/segment_stream.h"
 #include "library_store.h"
+#include "music_check.h"
 
 static const char MUSIC_ROOT[] = "/";
-const char LIBRARY_SCRATCH_PATH[] = "/.rippl/build.tmp";
 const char RESCAN_TIMES_PATH[] = "/.rippl/rescan_times.bin";
 
 enum {
@@ -25,19 +25,16 @@ enum {
     TIME_LIST,
     TIME_OPEN,
     TIME_READ,
-    TIME_WRITE,
     TIME_TOTAL,
     TIME_KINDS,
-    RESCAN_PASSES = 2,
-    TIME_SLOTS = RESCAN_PASSES * TIME_KINDS
+    TIME_SLOTS = TIME_KINDS
 };
 
 static uint32_t spent[TIME_SLOTS * 2];
-static uint32_t pass;
 
 static void spend(uint32_t kind, uint32_t since)
 {
-    uint32_t slot = pass * TIME_KINDS + kind;
+    uint32_t slot = kind;
     spent[slot] += hal_clock_microseconds() - since;
     spent[TIME_SLOTS + slot]++;
 }
@@ -45,13 +42,10 @@ static void spend(uint32_t kind, uint32_t since)
 typedef struct RescanFiles {
     HalDir dir;
     HalFile file;
-    HalFile library;
-    HalFile covers;
-    HalFile scratch;
     HalDirEntry entry;
     RescanProgress progress;
     const char *folder;
-    const MusicFolders *skip;
+    const FolderRoles *roles;
 } RescanFiles;
 
 static bool open_dir(void *context, const char *path)
@@ -74,11 +68,12 @@ static bool next_entry(void *context, ScanEntry *entry)
         listed = hal_dir_next(&files->dir, &files->entry);
         spend(TIME_LIST, since);
     } while (listed && files->entry.directory &&
-             music_folders_skips(files->skip, files->folder, files->entry.name));
+             folder_roles_skips(files->roles, files->folder, files->entry.name));
     if (!listed) {
         return false;
     }
     entry->directory = files->entry.directory;
+    entry->size = files->entry.size;
     entry->modified = files->entry.modified;
     for (size_t index = 0; index < sizeof entry->name; index++) {
         entry->name[index] = files->entry.name[index];
@@ -122,28 +117,6 @@ static void close_file(void *context)
     hal_file_close(&files->file);
 }
 
-static bool timed_write(const char *path, uint32_t offset, const void *bytes, uint32_t length)
-{
-    uint32_t since = hal_clock_microseconds();
-    bool written = hal_file_write_at(path, offset, bytes, length);
-    spend(TIME_WRITE, since);
-    return written;
-}
-
-static bool write_library(void *context, uint32_t offset, const void *bytes, uint32_t length)
-{
-    (void)context;
-    hal_system_keep_alive();
-    return timed_write(LIBRARY_STORE_PATH, offset, bytes, length);
-}
-
-static bool write_scratch(void *context, uint32_t offset, const void *bytes, uint32_t length)
-{
-    (void)context;
-    hal_system_keep_alive();
-    return timed_write(LIBRARY_SCRATCH_PATH, offset, bytes, length);
-}
-
 static void report(void *context, uint32_t files, uint32_t tracks)
 {
     RescanFiles *rescan = context;
@@ -153,13 +126,6 @@ static void report(void *context, uint32_t files, uint32_t tracks)
     }
 }
 
-static bool write_covers(void *context, uint32_t offset, const void *bytes, uint32_t length)
-{
-    (void)context;
-    hal_system_keep_alive();
-    return timed_write(COVER_CACHE_PATH, offset, bytes, length);
-}
-
 static void report_covers(void *context, uint32_t done, uint32_t total)
 {
     RescanFiles *rescan = context;
@@ -167,22 +133,6 @@ static void report_covers(void *context, uint32_t done, uint32_t total)
     if (rescan->progress.covers != NULL) {
         rescan->progress.covers(done, total);
     }
-}
-
-static uint32_t reserved_size_of(const char *path)
-{
-    HalFile file;
-    if (!hal_file_open(&file, path)) {
-        return 0;
-    }
-    uint32_t size = file.size;
-    hal_file_close(&file);
-    return size;
-}
-
-static ScanResult unopened(const char *path)
-{
-    return card_files_reserve(path) == HAL_RESERVE_NO_SPACE ? SCAN_NO_ROOM : SCAN_CARD_UNREADABLE;
 }
 
 static bool music_root_exists(void)
@@ -195,63 +145,23 @@ static bool music_root_exists(void)
     return true;
 }
 
-static ScanResult build_covers(const LibraryScanEntry *entry, const ScanJob *scan,
-                               CoverStats *stats)
-{
-    RescanFiles *files = scan->files.context;
-    uint32_t capacity = reserved_size_of(COVER_CACHE_PATH);
-    *stats = (CoverStats){.albums = 0, .covers = 0, .reused = 0, .missing = 0};
-    if (capacity == 0) {
-        return unopened(COVER_CACHE_PATH);
-    }
-    if (!hal_file_open(&files->library, LIBRARY_STORE_PATH)) {
-        return SCAN_WRITE_FAILED;
-    }
-    Library library;
-    if (library_open(&library, (ByteSource){read_handle, &files->library}, files->library.size) ==
-        LIBRARY_OK) {
-        card_files_fit_covers(library_count(&library, LIBRARY_ALBUMS));
-        capacity = reserved_size_of(COVER_CACHE_PATH);
-    }
-    bool previous = hal_file_open(&files->covers, COVER_CACHE_PATH);
-    CoverJob job = {
-        .files = scan->files,
-        .library = {read_handle, &files->library},
-        .library_size = files->library.size,
-        .sink = {write_covers, NULL},
-        .previous = {previous ? read_handle : NULL, &files->covers},
-        .capacity = capacity,
-        .memory = scan->memory,
-        .size = scan->size,
-        .progress = {report_covers, files},
-    };
-    ScanResult result = entry->covers(&job, stats);
-    if (previous) {
-        hal_file_close(&files->covers);
-    }
-    hal_file_close(&files->library);
-    return result;
-}
-
-static void run_passes(const LibraryScanEntry *entry, const ScanJob *job, RescanOutcome *outcome)
+static void run_passes(const LibraryScanEntry *entry, const RebuildJob *job, RescanOutcome *outcome)
 {
     for (uint32_t slot = 0; slot < TIME_SLOTS * 2; slot++) {
         spent[slot] = 0;
     }
-    pass = 0;
     uint32_t since = hal_clock_microseconds();
-    outcome->result = job->memory != NULL ? entry->scan(job, &outcome->stats) : SCAN_NO_SCRATCH;
+    RebuildStats stats = {.cover_result = SCAN_OK};
+    outcome->result = job->scan.memory != NULL ? entry->rebuild(job, &stats) : SCAN_NO_SCRATCH;
     spend(TIME_TOTAL, since);
-    if (outcome->result == SCAN_OK) {
-        pass = 1;
-        since = hal_clock_microseconds();
-        outcome->cover_result = build_covers(entry, job, &outcome->covers);
-        spend(TIME_TOTAL, since);
-    }
+    outcome->stats = stats.scan;
+    outcome->cover_result = stats.cover_result;
+    outcome->covers = stats.covers;
     (void)hal_file_write(RESCAN_TIMES_PATH, spent, sizeof spent);
 }
 
-RescanOutcome library_rescan_run(RescanProgress progress)
+RescanOutcome library_rescan_run(LibraryStore *store, const FolderRoles *roles,
+                                 RescanProgress progress)
 {
     static RescanFiles files;
     RescanOutcome outcome = {.result = SCAN_NO_MUSIC_ROOT, .cover_result = SCAN_OK};
@@ -259,45 +169,42 @@ RescanOutcome library_rescan_run(RescanProgress progress)
         outcome.result = SCAN_RESTART_NEEDED;
         return outcome;
     }
-    uint32_t capacity = reserved_size_of(LIBRARY_STORE_PATH);
     if (!music_root_exists()) {
-        return outcome;
-    }
-    if (capacity == 0) {
-        outcome.result = unopened(LIBRARY_STORE_PATH);
-        return outcome;
-    }
-    if (!hal_file_open(&files.scratch, LIBRARY_SCRATCH_PATH)) {
-        outcome.result = unopened(LIBRARY_SCRATCH_PATH);
         return outcome;
     }
     const LibraryScanEntry *entry = hal_system_load_rescan_code();
     if (entry == NULL || entry->magic != LIBRARY_SCAN_MAGIC) {
-        hal_file_close(&files.scratch);
         outcome.result = SCAN_NO_CODE;
         return outcome;
     }
+    FolderRoles defaults = folder_roles_defaults();
+    const FolderRoles *active_roles = roles != NULL ? roles : &defaults;
+    MusicFingerprint fingerprint = music_check_fingerprint(active_roles);
+    library_store_close(store);
+    segment_store_open(&store->segments, library_store_files());
     files.progress = progress;
-    MusicFolders skip;
-    folders_store_load(&skip);
-    files.skip = &skip;
+    files.roles = active_roles;
     uint32_t size = 0;
     void *memory = hal_system_borrow_scratch(&size);
     uint32_t listing_size = 0;
     void *listing = memory != NULL ? hal_system_borrow_listing(&listing_size) : NULL;
-    ScanJob job = {
-        .files = {open_dir, next_entry, close_dir, open_file, close_file, &files},
-        .memory = memory,
-        .size = size,
-        .listing = listing,
-        .listing_size = listing_size,
-        .scratch = {read_handle, write_scratch, &files.scratch, files.scratch.size},
-        .sink = {write_library, NULL},
-        .capacity = capacity,
-        .progress = {report, &files},
+    RebuildJob job = {
+        .scan =
+            {
+                .files = {open_dir, next_entry, close_dir, open_file, close_file, &files},
+                .memory = memory,
+                .size = size,
+                .listing = listing,
+                .listing_size = listing_size,
+                .progress = {report, &files},
+                .roles = active_roles,
+            },
+        .store = &store->segments,
+        .covers = {report_covers, &files},
+        .fingerprint = fingerprint,
+        .firmware_id = music_check_firmware_id(),
     };
     run_passes(entry, &job, &outcome);
-    hal_file_close(&files.scratch);
     hal_system_return_scratch();
     hal_input_drop_presses();
     return outcome;

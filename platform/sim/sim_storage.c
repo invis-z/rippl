@@ -27,7 +27,6 @@ typedef struct SimStorage {
     const char *internal_directory;
     FILE *files[OPEN_FILE_CAPACITY];
     DIR *dirs[OPEN_DIR_CAPACITY];
-    bool owes_internal[OPEN_DIR_CAPACITY];
     char dir_paths[OPEN_DIR_CAPACITY][PATH_CAPACITY];
 } SimStorage;
 
@@ -187,6 +186,18 @@ bool hal_file_write_at(const char *path, uint32_t offset, const void *bytes, uin
     return fclose(handle) == 0 && written;
 }
 
+static void make_parents(char *resolved)
+{
+    size_t start = strlen(storage.system_directory);
+    for (size_t index = start + 1; resolved[index] != '\0'; index++) {
+        if (resolved[index] == '/') {
+            resolved[index] = '\0';
+            (void)mkdir(resolved, 0777);
+            resolved[index] = '/';
+        }
+    }
+}
+
 HalReserveResult hal_file_reserve(const char *path, uint32_t size)
 {
     char resolved[PATH_CAPACITY];
@@ -198,6 +209,7 @@ HalReserveResult hal_file_reserve(const char *path, uint32_t size)
     if (stat(resolved, &existing) == 0) {
         return HAL_RESERVE_EXISTS;
     }
+    make_parents(resolved);
     FILE *handle = fopen(resolved, "wb");
     if (handle == NULL) {
         return HAL_RESERVE_FAILED;
@@ -259,7 +271,6 @@ bool hal_dir_open(HalDir *dir, const char *path)
     if (storage.dirs[slot] == NULL) {
         return false;
     }
-    storage.owes_internal[slot] = storage.internal_directory != NULL && strcmp(path, "/") == 0;
     dir->handle = slot;
     return true;
 }
@@ -298,13 +309,7 @@ bool hal_dir_next(HalDir *dir, HalDirEntry *entry)
             return true;
         }
     }
-    if (!storage.owes_internal[dir->handle]) {
-        return false;
-    }
-    storage.owes_internal[dir->handle] = false;
-    *entry = (HalDirEntry){.directory = true, .hidden = false, .size = 0, .modified = 0};
-    strcpy(entry->name, VOLUME_INTERNAL_NAME);
-    return true;
+    return false;
 }
 
 void hal_dir_close(HalDir *dir)

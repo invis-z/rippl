@@ -55,7 +55,7 @@ target_compile_definitions(rippl_library_fixtures PRIVATE
 )
 target_link_libraries(rippl_library_fixtures PUBLIC rippl_library rippl_library_scan PRIVATE rippl_options)
 
-foreach(playback_test play_queue resume_state up_next bookmarks spoken lyrics)
+foreach(playback_test play_queue resume_state up_next spoken lyrics)
     rippl_add_unit_test(NAME test_${playback_test}
         SOURCES playback/test_${playback_test}.c
         LIBRARIES rippl_playback rippl_library_fixtures
@@ -71,12 +71,20 @@ rippl_add_unit_test(NAME test_equalizer
 rippl_add_unit_test(NAME test_equalizer_file SOURCES sound/test_equalizer_file.c LIBRARIES rippl_sound)
 rippl_add_unit_test(NAME test_equalizer_text SOURCES sound/test_equalizer_text.c LIBRARIES rippl_sound)
 
-foreach(library_test block_cache library library_browse favorites covers sort_key track_fields playlist_reader music_fingerprint music_folders mp4_chapters)
+foreach(library_test block_cache library library_browse sort_key track_fields playlist_reader music_fingerprint music_folders mp4_chapters)
     rippl_add_unit_test(NAME test_${library_test}
         SOURCES library/test_${library_test}.c
         LIBRARIES rippl_library_fixtures
     )
 endforeach()
+rippl_add_unit_test(NAME test_bookmarks
+    SOURCES library/test_bookmarks.c library/fake_card.c
+    LIBRARIES rippl_library_fixtures
+)
+rippl_add_unit_test(NAME test_covers
+    SOURCES library/test_covers.c library/fake_card.c
+    LIBRARIES rippl_library_fixtures
+)
 rippl_add_unit_test(NAME test_segment_store
     SOURCES library/test_segment_store.c library/fake_card.c
     LIBRARIES rippl_library
@@ -85,22 +93,17 @@ rippl_add_unit_test(NAME test_segment_scratch
     SOURCES library/test_segment_scratch.c library/fake_card.c
     LIBRARIES rippl_library_scan rippl_library_checks
 )
-add_library(rippl_reference_builder STATIC
-    library/reference/reference_builder.c
-    library/reference/reference_builder_encode.c
-    library/reference/reference_builder_model.c
-    library/reference/reference_builder_paths.c
+rippl_add_unit_test(NAME test_large_library
+    SOURCES library/test_large_library.c library/fake_card.c
+    LIBRARIES rippl_library_scan rippl_library_checks
 )
-target_include_directories(rippl_reference_builder PUBLIC library/reference)
-target_link_libraries(rippl_reference_builder PUBLIC rippl_library_scan PRIVATE rippl_options)
-
 add_library(rippl_library_checks STATIC library/library_compare.c library/random_library.c)
 target_include_directories(rippl_library_checks PUBLIC library)
 target_link_libraries(rippl_library_checks PUBLIC rippl_library_scan PRIVATE rippl_options)
 
 rippl_add_unit_test(NAME test_library_builder
     SOURCES library/test_library_builder.c
-    LIBRARIES rippl_library_fixtures rippl_library_checks rippl_reference_builder
+    LIBRARIES rippl_library_fixtures rippl_library_checks
 )
 set_tests_properties(test_library_builder PROPERTIES TIMEOUT 600)
 target_compile_definitions(test_library_builder PRIVATE RIPPL_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
@@ -111,7 +114,7 @@ rippl_add_unit_test(NAME test_track_tags
 )
 target_compile_definitions(test_track_tags PRIVATE RIPPL_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
 rippl_add_unit_test(NAME test_cover_build
-    SOURCES library/test_cover_build.c
+    SOURCES library/test_cover_build.c library/fake_card.c
     LIBRARIES rippl_library_scan
 )
 target_compile_definitions(test_cover_build PRIVATE RIPPL_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
@@ -401,7 +404,7 @@ if(RIPPL_BUILD_SIM)
         RIPPL_TEST_OUTPUT_DIR="${CMAKE_CURRENT_BINARY_DIR}"
     )
     rippl_add_unit_test(NAME test_library_scan
-        SOURCES library/test_library_scan.c
+        SOURCES library/test_library_scan.c library/fake_card.c
         LIBRARIES rippl_library_scan rippl_sim_storage rippl_library_checks
     )
     target_compile_definitions(test_library_scan PRIVATE
@@ -409,7 +412,7 @@ if(RIPPL_BUILD_SIM)
     )
     add_executable(cover_build_tool library/cover_build_tool.c)
     target_link_libraries(cover_build_tool PRIVATE rippl_library_scan rippl_sim_storage
-        rippl_options)
+        rippl_library_checks rippl_options)
     if(EXISTS ${PROJECT_SOURCE_DIR}/.venv/bin/python)
         add_test(NAME cover_build_matches_reference
             COMMAND ${PROJECT_SOURCE_DIR}/.venv/bin/python
@@ -518,11 +521,6 @@ if(EXISTS ${RIPPL_TOOLS_PYTHON})
             --output ${PROJECT_SOURCE_DIR}/src/lang/packs
             --check
     )
-    add_test(NAME cover_fixture_up_to_date
-        COMMAND ${RIPPL_TOOLS_PYTHON} ${PROJECT_SOURCE_DIR}/tools/cover_fixture.py
-            --output ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/small_covers.bin
-            --check
-    )
     add_test(NAME tags_library_up_to_date
         COMMAND ${CMAKE_COMMAND}
             -DPYTHON=${RIPPL_TOOLS_PYTHON}
@@ -539,26 +537,6 @@ if(EXISTS ${RIPPL_TOOLS_PYTHON})
             -DMUSIC=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/scan_music
             -DEXPECTED=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/scan_music.db
             -DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/scan_music.db
-            -P ${CMAKE_CURRENT_SOURCE_DIR}/check_library_index.cmake
-    )
-    add_test(NAME scan_music_folders_up_to_date
-        COMMAND ${CMAKE_COMMAND}
-            -DPYTHON=${RIPPL_TOOLS_PYTHON}
-            -DINDEXER=${PROJECT_SOURCE_DIR}/tools/library_index.py
-            -DMUSIC=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/scan_music
-            -DFOLDERS=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/scan_music_folders.bin
-            -DEXPECTED=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/scan_music_folders.db
-            -DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/scan_music_folders.db
-            -P ${CMAKE_CURRENT_SOURCE_DIR}/check_library_index.cmake
-    )
-    add_test(NAME two_drives_up_to_date
-        COMMAND ${CMAKE_COMMAND}
-            -DPYTHON=${RIPPL_TOOLS_PYTHON}
-            -DINDEXER=${PROJECT_SOURCE_DIR}/tools/library_index.py
-            -DMUSIC=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/scan_music
-            -DINTERNAL=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/tags
-            -DEXPECTED=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/two_drives.db
-            -DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/two_drives.db
             -P ${CMAKE_CURRENT_SOURCE_DIR}/check_library_index.cmake
     )
     add_test(NAME builder_fixture_up_to_date

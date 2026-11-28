@@ -5,38 +5,9 @@
 
 enum {
     STREAM_BUFFER = 4096,
-    RECORD_HEADER = 12,
-    FOLDER_HEADER = 6,
+    RECORD_HEADER = 14,
     DISPLAY_SIZE = 8
 };
-
-typedef struct Tail {
-    Out out;
-    uint32_t start;
-} Tail;
-
-static bool open_tail(BuilderState *state, Tail *tail, uint8_t *buffer)
-{
-    Store *store = &state->store;
-    if (store->end > store->io.size) {
-        store->failed = true;
-        return false;
-    }
-    tail->start = store->end;
-    out_open(&tail->out, store, (Region){.offset = store->end, .size = store->io.size - store->end},
-             buffer, STREAM_BUFFER);
-    return true;
-}
-
-static bool close_tail(BuilderState *state, Tail *tail, Region *written)
-{
-    if (!out_close(&tail->out)) {
-        return false;
-    }
-    *written = (Region){.offset = tail->start, .size = tail->out.written};
-    state->store.end = (tail->start + tail->out.written + 3) & ~3u;
-    return true;
-}
 
 static int compare_bytes(const uint8_t *left, uint32_t left_length, const uint8_t *right,
                          uint32_t right_length)
@@ -52,7 +23,7 @@ static int compare_bytes(const uint8_t *left, uint32_t left_length, const uint8_
 
 static uint32_t key_length_of(const uint8_t *record)
 {
-    return builder_get16(record + 10);
+    return (uint16_t)bytes_get16(record + 12);
 }
 
 static int compare_keys_only(const uint8_t *left, const uint8_t *right)
@@ -66,9 +37,9 @@ static int compare_raw_only(const uint8_t *left, const uint8_t *right)
     uint32_t left_key = key_length_of(left);
     uint32_t right_key = key_length_of(right);
     return compare_bytes(left + RECORD_HEADER + left_key,
-                         builder_get16(left) - (uint32_t)RECORD_HEADER - left_key,
+                         (uint16_t)bytes_get16(left) - (uint32_t)RECORD_HEADER - left_key,
                          right + RECORD_HEADER + right_key,
-                         builder_get16(right) - (uint32_t)RECORD_HEADER - right_key);
+                         (uint16_t)bytes_get16(right) - (uint32_t)RECORD_HEADER - right_key);
 }
 
 static int compare_field_keys(const uint8_t *left, const uint8_t *right, const void *context)
@@ -86,14 +57,14 @@ static bool emit_run(Prepared *prepared, Tail *tail, uint32_t run, const TrackRo
         return false;
     }
     text[length] = '\0';
-    key[0] = (char)row->spoken;
+    key[0] = (char)row->type;
     uint32_t key_length = 1u + (uint32_t)sort_key_make(text, key + 1, SORT_KEY_CAPACITY - 1);
     uint8_t header[RECORD_HEADER];
-    builder_put16(header, RECORD_HEADER + key_length + length);
-    builder_put16(header + 2, run);
-    builder_put32(header + 4, row->text[field]);
-    builder_put16(header + 8, length);
-    builder_put16(header + 10, key_length);
+    bytes_put16(header, RECORD_HEADER + key_length + length);
+    bytes_put32(header + 2, run);
+    bytes_put32(header + 6, row->text[field]);
+    bytes_put16(header + 10, length);
+    bytes_put16(header + 12, key_length);
     return out_put(&tail->out, header, sizeof header) && out_put(&tail->out, key, key_length) &&
            out_put(&tail->out, text, length);
 }
@@ -103,7 +74,7 @@ typedef struct RunReader {
     uint32_t text;
     uint32_t length;
     uint32_t run;
-    uint8_t spoken;
+    uint8_t type;
     bool started;
 } RunReader;
 
@@ -115,13 +86,13 @@ static bool next_row(RunReader *reader, int field, TrackRow *row, bool *new_run)
     }
     builder_row_decode(bytes, row);
     *new_run = !reader->started || row->text[field] != reader->text ||
-               row->length[field] != reader->length || row->spoken != reader->spoken;
+               row->length[field] != reader->length || row->type != reader->type;
     if (*new_run) {
         reader->run += reader->started ? 1u : 0u;
         reader->started = true;
         reader->text = row->text[field];
         reader->length = row->length[field];
-        reader->spoken = row->spoken;
+        reader->type = row->type;
     }
     return true;
 }
@@ -142,7 +113,7 @@ static bool collect_runs(BuilderState *state, Prepared *prepared, int field, Reg
     char *text = arena_take(arena, BUILDER_TEXT_CAPACITY);
     char *key = arena_take(arena, SORT_KEY_CAPACITY);
     Tail tail;
-    if (arena->failed || !open_tail(state, &tail, tail_buffer)) {
+    if (arena->failed || !builder_open_tail(state, &tail, tail_buffer)) {
         return false;
     }
     RunReader reader;
@@ -156,7 +127,7 @@ static bool collect_runs(BuilderState *state, Prepared *prepared, int field, Reg
         }
     }
     *runs = reader.started ? reader.run + 1 : 0;
-    return close_tail(state, &tail, input);
+    return builder_close_tail(state, &tail, input);
 }
 
 typedef struct RankTarget {
@@ -165,15 +136,15 @@ typedef struct RankTarget {
     bool spellings;
     Region display;
     uint32_t ranks;
-    uint32_t music_ranks;
+    uint32_t type_ranks[MEDIA_TYPE_COUNT];
 } RankTarget;
 
 static bool put_display(Out *out, Region display, uint32_t text, uint32_t length)
 {
     uint8_t entry[DISPLAY_SIZE];
-    builder_put32(entry, text);
-    builder_put16(entry + 4, length);
-    builder_put16(entry + 6, 0);
+    bytes_put32(entry, text);
+    bytes_put16(entry + 4, length);
+    bytes_put16(entry + 6, 0);
     return display.size == 0 || out_put(out, entry, sizeof entry);
 }
 
@@ -201,7 +172,7 @@ static bool assign_ranks(BuilderState *state, Region sorted, RankTarget *target)
         if (!in_record(&in, record)) {
             return false;
         }
-        uint32_t run = builder_get16(record + 2);
+        uint32_t run = bytes_get32(record + 2);
         bool new_key = !have_previous || compare_keys_only(previous, record) != 0;
         bool new_spelling = new_key || compare_raw_only(previous, record) != 0;
         if (new_key) {
@@ -209,18 +180,21 @@ static bool assign_ranks(BuilderState *state, Region sorted, RankTarget *target)
                 return false;
             }
             ranks++;
-            target->music_ranks += record[RECORD_HEADER] == 0 ? 1u : 0u;
+            uint8_t type = record[RECORD_HEADER];
+            if (type < MEDIA_TYPE_COUNT) {
+                target->type_ranks[type]++;
+            }
             best_run = run;
-            best_text = builder_get32(record + 4);
-            best_length = builder_get16(record + 8);
+            best_text = bytes_get32(record + 6);
+            best_length = (uint16_t)bytes_get16(record + 10);
         } else if (run < best_run) {
             best_run = run;
-            best_text = builder_get32(record + 4);
-            best_length = builder_get16(record + 8);
+            best_text = bytes_get32(record + 6);
+            best_length = (uint16_t)bytes_get16(record + 10);
         }
         if (new_spelling) {
             spellings++;
-            uint32_t length = builder_get16(record);
+            uint32_t length = (uint16_t)bytes_get16(record);
             for (uint32_t index = 0; index < length; index++) {
                 previous[index] = record[index];
             }
@@ -253,11 +227,11 @@ static bool write_rank_column(BuilderState *state, int field, Region rank_of_run
     RunReader reader;
     open_rows(state, &reader, buffer);
     In run_ranks;
-    in_open(&run_ranks, &state->store, rank_of_run.offset, rank_of_run.offset + runs * 2,
+    in_open(&run_ranks, &state->store, rank_of_run.offset, rank_of_run.offset + runs * 4,
             run_buffer, STREAM_BUFFER);
     Out out;
     out_open(&out, &state->store, column, out_buffer, STREAM_BUFFER);
-    uint8_t rank[2] = {0, 0};
+    uint8_t rank[4] = {0, 0, 0, 0};
     for (uint32_t track = 0; track < state->track_count; track++) {
         TrackRow row;
         bool new_run = false;
@@ -285,7 +259,7 @@ static bool open_pairs(BuilderState *state, Out *out, Region *pairs, uint32_t co
 
 static bool run_column(BuilderState *state, Region pairs, uint32_t runs, Region *column)
 {
-    *column = store_take(&state->store, runs * 2 + 2);
+    *column = store_take(&state->store, runs * 4 + 4);
     pairs.size = runs * BUILDER_PAIR_SIZE;
     return !state->store.failed && builder_scatter(state, pairs, *column, runs);
 }
@@ -308,14 +282,14 @@ static bool rank_field(BuilderState *state, Prepared *prepared, int field)
 {
     uint32_t count = state->track_count;
     GroupTable *group = group_of_field(prepared, field);
-    prepared->columns[field] = store_take(&state->store, count * 2 + 2);
-    RankTarget target = {.display = {.offset = 0, .size = 0}, .music_ranks = 0};
+    prepared->columns[field] = store_take(&state->store, count * 4 + 4);
+    RankTarget target = {.display = {.offset = 0, .size = 0}, .type_ranks = {0}};
     if (group != NULL) {
         target.display = store_take(&state->store, count * DISPLAY_SIZE + DISPLAY_SIZE);
         group->display = target.display;
     }
     if (field == BUILDER_GENRE) {
-        prepared->genre_spelling = store_take(&state->store, count * 2 + 2);
+        prepared->genre_spelling = store_take(&state->store, count * 4 + 4);
     }
     if (state->store.failed) {
         return false;
@@ -356,7 +330,9 @@ static bool rank_field(BuilderState *state, Prepared *prepared, int field)
         return false;
     }
     prepared->rank_count[field] = target.ranks;
-    prepared->music_ranks[field] = target.music_ranks;
+    for (int type = 0; type < MEDIA_TYPE_COUNT; type++) {
+        prepared->type_ranks[field][type] = target.type_ranks[type];
+    }
     if (group != NULL) {
         group->count = target.ranks;
     }
@@ -365,128 +341,12 @@ static bool rank_field(BuilderState *state, Prepared *prepared, int field)
     return true;
 }
 
-static int compare_folder_names(const uint8_t *left, const uint8_t *right, const void *context)
-{
-    (void)context;
-    uint32_t left_key = builder_get16(left + 4);
-    uint32_t right_key = builder_get16(right + 4);
-    int key = compare_bytes(left + FOLDER_HEADER, left_key, right + FOLDER_HEADER, right_key);
-    if (key != 0) {
-        return key;
-    }
-    return compare_bytes(left + FOLDER_HEADER + left_key,
-                         builder_get16(left) - (uint32_t)FOLDER_HEADER - left_key,
-                         right + FOLDER_HEADER + right_key,
-                         builder_get16(right) - (uint32_t)FOLDER_HEADER - right_key);
-}
-
-static bool collect_folders(BuilderState *state, Prepared *prepared, Region *input)
-{
-    Arena *arena = &state->arena;
-    uint8_t *folder_buffer = arena_take(arena, STREAM_BUFFER);
-    uint8_t *tail_buffer = arena_take(arena, STREAM_BUFFER);
-    char *text = arena_take(arena, BUILDER_TEXT_CAPACITY);
-    char *key = arena_take(arena, SORT_KEY_CAPACITY);
-    Tail tail;
-    if (arena->failed || !open_tail(state, &tail, tail_buffer)) {
-        return false;
-    }
-    In in;
-    in_open(&in, &state->store, state->folders.offset,
-            state->folders.offset + state->folder_count * BUILDER_FOLDER_SIZE, folder_buffer,
-            STREAM_BUFFER);
-    for (uint32_t node = 0; node < state->folder_count; node++) {
-        uint8_t bytes[BUILDER_FOLDER_SIZE];
-        FolderRow row;
-        if (!in_get(&in, bytes, sizeof bytes)) {
-            return false;
-        }
-        builder_folder_decode(bytes, &row);
-        if (node == 0) {
-            continue;
-        }
-        if (row.length > 0 && !builder_read_text(&prepared->heap, row.name, row.length, text)) {
-            return false;
-        }
-        text[row.length] = '\0';
-        uint32_t key_length = (uint32_t)sort_key_make(text, key, SORT_KEY_CAPACITY);
-        uint8_t header[FOLDER_HEADER];
-        builder_put16(header, FOLDER_HEADER + key_length + row.length);
-        builder_put16(header + 2, node);
-        builder_put16(header + 4, key_length);
-        if (!out_put(&tail.out, header, sizeof header) || !out_put(&tail.out, key, key_length) ||
-            !out_put(&tail.out, text, row.length)) {
-            return false;
-        }
-    }
-    return close_tail(state, &tail, input);
-}
-
-static bool rank_folders(BuilderState *state, Prepared *prepared)
-{
-    uint32_t count = state->folder_count;
-    prepared->folder_order = store_take(&state->store, count * 2 + 2);
-    if (state->store.failed) {
-        return false;
-    }
-    uint32_t arena_mark = state->arena.used;
-    uint32_t store_mark = state->store.end;
-    Region input;
-    Region sorted;
-    if (!collect_folders(state, prepared, &input)) {
-        return false;
-    }
-    state->arena.used = arena_mark;
-    SortJob job = {.store = &state->store,
-                   .arena = &state->arena,
-                   .input = input,
-                   .compare = compare_folder_names,
-                   .context = NULL};
-    if (!sort_records(&job, &sorted)) {
-        return false;
-    }
-    Out order;
-    Region pairs;
-    uint8_t *buffer = arena_take(&state->arena, STREAM_BUFFER);
-    uint8_t *record = arena_take(&state->arena, BUILDER_MAX_RECORD);
-    uint8_t *previous = arena_take(&state->arena, BUILDER_MAX_RECORD);
-    if (state->arena.failed || !open_pairs(state, &order, &pairs, count) ||
-        !builder_put_pair(&order, 0, 0)) {
-        return false;
-    }
-    In in;
-    in_open(&in, &state->store, sorted.offset, sorted.offset + sorted.size, buffer, STREAM_BUFFER);
-    uint32_t ranks = 0;
-    bool have_previous = false;
-    while (!in_done(&in)) {
-        if (!in_record(&in, record)) {
-            return false;
-        }
-        if (!have_previous || compare_folder_names(previous, record, NULL) != 0) {
-            ranks++;
-            for (uint32_t index = 0; index < builder_get16(record); index++) {
-                previous[index] = record[index];
-            }
-            have_previous = true;
-        }
-        if (!builder_put_pair(&order, builder_get16(record + 2), ranks)) {
-            return false;
-        }
-    }
-    prepared->folder_rank_count = ranks + 1;
-    bool closed = out_close(&order);
-    state->arena.used = arena_mark;
-    bool written = closed && builder_scatter(state, pairs, prepared->folder_order, count);
-    state->store.end = store_mark;
-    return written;
-}
-
 bool builder_rank(BuilderState *state, Prepared *prepared)
 {
-    for (int field = 0; field < BUILDER_FIELDS; field++) {
+    for (int field = 0; field < BUILDER_FIELDS - 1; field++) {
         if (!rank_field(state, prepared, field)) {
             return false;
         }
     }
-    return rank_folders(state, prepared);
+    return true;
 }

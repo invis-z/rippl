@@ -329,6 +329,10 @@ static void draw_row(const ListView *view, Canvas *canvas, Row row, uint32_t now
         draw_selection(view, canvas, row.area);
     }
     draw_label(view, canvas, draw_detail(view, canvas, draw_chevron(view, canvas, row)), now_ms);
+    if (view->model->divider != NULL && view->model->divider(view->model->context, row.index)) {
+        Rect line = {row.area.x, row.area.y + row.area.height - 1, row.area.width, 1};
+        canvas_fill_rect(canvas, line, view->theme->colors.divider);
+    }
 }
 
 static void draw_scrollbar(const ListView *view, Canvas *canvas, Rect area, int top)

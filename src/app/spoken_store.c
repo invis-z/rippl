@@ -3,59 +3,67 @@
 #include "core/format.h"
 #include "core/i18n.h"
 #include "core/string_builder.h"
-#include "hal/storage.h"
-
-const char SPOKEN_STORE_PATH[] = "/.rippl/bookmarks.bin";
 
 enum {
     TIME_CAPACITY = 16
 };
 
-static bool track_path(const Library *library, uint16_t track, LibraryTrack *record, char *path)
+void spoken_store_load(SpokenStore *store, const Library *library, SegmentStore *segments)
 {
-    return library_read_track(library, track, record) &&
-           library_read_string(library, record->path, path, PLAYER_PATH_CAPACITY);
+    *store = (SpokenStore){
+        .library = library,
+        .segments = segments,
+        .follow = {.known = false, .active = false, .slot = BOOKMARK_NONE},
+        .last_state = PLAYER_IDLE,
+        .dirty = false,
+        .last_put_ms = 0,
+        .last_save_ms = 0,
+    };
 }
 
-static bool read_bookmarks(uint8_t *bytes, uint32_t *length)
+static bool read_row_bookmark(const SpokenStore *store, uint32_t row, Bookmark *bookmark)
 {
-    HalFile file;
-    if (!hal_file_open(&file, SPOKEN_STORE_PATH)) {
+    if (store->follow.active && store->follow.row == row && store->follow.bookmark.item_id != 0) {
+        *bookmark = store->follow.bookmark;
+        return true;
+    }
+    uint32_t slot = BOOKMARK_NONE;
+    if (store->segments == NULL || !bookmark_table_get(store->segments, row, &slot)) {
         return false;
     }
-    *length = file.size < BOOKMARKS_FILE_CAPACITY ? file.size : BOOKMARKS_FILE_CAPACITY;
-    bool read = hal_file_read(file, 0, bytes, *length);
-    hal_file_close(&file);
-    return read;
-}
-
-void spoken_store_load(SpokenStore *store, const Library *library)
-{
-    uint8_t bytes[BOOKMARKS_FILE_CAPACITY];
-    uint32_t length = 0;
-    store->library = library;
-    store->follow = (SpokenFollow){.known = false, .active = false};
-    store->last_state = PLAYER_IDLE;
-    store->dirty = false;
-    store->last_put_ms = 0;
-    store->last_save_ms = 0;
-    if (!read_bookmarks(bytes, &length) || !bookmarks_decode(bytes, length, &store->bookmarks)) {
-        bookmarks_clear(&store->bookmarks);
-    }
+    return bookmark_read_slot(store->segments->files, slot, bookmark);
 }
 
 static void save(SpokenStore *store, uint32_t now_ms)
 {
-    uint8_t bytes[BOOKMARKS_FILE_CAPACITY];
-    uint32_t length = bookmarks_encode(&store->bookmarks, bytes);
-    (void)hal_file_write(SPOKEN_STORE_PATH, bytes, length);
+    if (store->segments == NULL || store->follow.bookmark.item_id == 0) {
+        store->dirty = false;
+        return;
+    }
+    Bookmark to_write = store->follow.bookmark;
+    to_write.flags |= BOOKMARK_IN_USE;
+    if (store->follow.slot == BOOKMARK_NONE) {
+        uint32_t slot = BOOKMARK_NONE;
+        if (!bookmark_alloc_slot(store->segments->files, &slot)) {
+            return;
+        }
+        if (!bookmark_write_slot(store->segments->files, slot, to_write)) {
+            return;
+        }
+        if (!bookmark_table_set(store->segments, store->follow.row, slot)) {
+            return;
+        }
+        store->follow.slot = slot;
+    } else if (!bookmark_write_slot(store->segments->files, store->follow.slot, to_write)) {
+        return;
+    }
     store->dirty = false;
     store->last_save_ms = now_ms;
 }
 
 static void put(SpokenStore *store, Bookmark bookmark, uint32_t now_ms)
 {
-    bookmarks_put(&store->bookmarks, bookmark);
+    store->follow.bookmark = bookmark;
     store->dirty = true;
     store->last_put_ms = now_ms;
 }
@@ -64,43 +72,66 @@ static void leave(SpokenStore *store, uint32_t now_ms)
 {
     Bookmark bookmark = store->follow.bookmark;
     if (spoken_near_end(bookmark.position_ms, store->follow.duration_ms)) {
-        bookmark.flags = BOOKMARK_FINISHED;
+        bookmark.flags = BOOKMARK_IN_USE | BOOKMARK_FINISHED;
         bookmark.position_ms = 0;
     }
     put(store, bookmark, now_ms);
+    save(store, now_ms);
     store->follow.active = false;
 }
 
-static bool single_file_book(const SpokenStore *store, const LibraryTrack *record, const char *path)
-{
-    LibraryFolder folder;
-    if (spoken_bookmark_key(path) == spoken_track_key(path)) {
-        return true;
-    }
-    return library_read_folder(store->library, record->folder, &folder) && folder.track_count == 1;
-}
-
-static void begin(SpokenStore *store, uint16_t track)
+static void begin(SpokenStore *store, uint32_t track)
 {
     LibraryTrack record;
-    char path[PLAYER_PATH_CAPACITY];
-    uint16_t chapter = 0;
-    store->follow = (SpokenFollow){.known = true, .active = false, .track = track};
-    if (!track_path(store->library, track, &record, path) || spoken_kind_of(path) == SPOKEN_NONE) {
+    LibraryAlbum album;
+    uint32_t chapter = 0;
+    store->follow =
+        (SpokenFollow){.known = true, .active = false, .track = track, .slot = BOOKMARK_NONE};
+    if (store->library == NULL || !library_read_track(store->library, track, &record) ||
+        !spoken_is_spoken_type(record.type) ||
+        !library_read_album(store->library, record.album, &album)) {
         return;
     }
-    spoken_chapter_of(store->library, track, &chapter);
-    store->follow.embedded = record.chapters > 0 && single_file_book(store, &record, path);
+    uint64_t item_id = 0;
+    uint64_t chapter_id = 0;
+    uint32_t row = 0;
+    if (!library_track_id(store->library, track, &chapter_id)) {
+        return;
+    }
+    if (record.type == MEDIA_AUDIOBOOK) {
+        if (!library_audiobook_id(store->library, record.album, &item_id) ||
+            !bookmark_table_row_for_album(store->library, record.album, &row)) {
+            return;
+        }
+        spoken_chapter_of(store->library, track, &chapter);
+    } else {
+        item_id = chapter_id;
+        if (!bookmark_table_row_for_track(store->library, track, &row)) {
+            return;
+        }
+    }
+    uint32_t slot = BOOKMARK_NONE;
+    if (store->segments != NULL) {
+        (void)bookmark_table_get(store->segments, row, &slot);
+    }
+    store->follow.embedded =
+        record.type == MEDIA_AUDIOBOOK && album.track_count == 1 && record.chapters > 0;
     store->follow.active = true;
+    store->follow.row = row;
+    store->follow.slot = slot;
     store->follow.duration_ms = record.duration_ms;
-    store->follow.bookmark = (Bookmark){
-        .key = spoken_bookmark_key(path), .track_key = spoken_track_key(path), .chapter = chapter};
+    store->follow.bookmark =
+        (Bookmark){.item_id = item_id,
+                   .chapter_id = chapter_id,
+                   .position_ms = 0,
+                   .chapter = (uint16_t)(chapter < UINT16_MAX ? chapter : UINT16_MAX),
+                   .flags = BOOKMARK_IN_USE};
 }
 
 static void record(SpokenStore *store, PlayerStatus status, uint32_t now_ms)
 {
     store->follow.bookmark.position_ms = status.position_ms;
-    store->follow.bookmark.flags = 0;
+    store->follow.bookmark.flags = BOOKMARK_IN_USE;
     if (store->follow.embedded) {
         store->follow.bookmark.chapter = status.chapter;
     }
@@ -154,16 +185,23 @@ void spoken_store_flush(SpokenStore *store, PlayerStatus status, uint32_t now_ms
     }
 }
 
-bool spoken_store_track(const SpokenStore *store, uint16_t track, Bookmark *bookmark)
+bool spoken_store_track(const SpokenStore *store, uint32_t track, Bookmark *bookmark)
 {
     LibraryTrack record;
-    char path[PLAYER_PATH_CAPACITY];
-    return track_path(store->library, track, &record, path) &&
-           bookmarks_find(&store->bookmarks, spoken_bookmark_key(path), bookmark) &&
-           bookmark->track_key == spoken_track_key(path);
+    uint64_t chapter_id = 0;
+    uint32_t row = 0;
+    if (store->library == NULL || !library_read_track(store->library, track, &record) ||
+        !spoken_is_spoken_type(record.type) ||
+        !library_track_id(store->library, track, &chapter_id)) {
+        return false;
+    }
+    bool has_row = record.type == MEDIA_AUDIOBOOK
+                       ? bookmark_table_row_for_album(store->library, record.album, &row)
+                       : bookmark_table_row_for_track(store->library, track, &row);
+    return has_row && read_row_bookmark(store, row, bookmark) && bookmark->chapter_id == chapter_id;
 }
 
-static uint32_t resume_position(void *context, uint16_t track)
+static uint32_t resume_position(void *context, uint32_t track)
 {
     Bookmark bookmark;
     if (!spoken_store_track(context, track, &bookmark) || bookmark_finished(bookmark)) {
@@ -177,36 +215,35 @@ PlayerResume spoken_store_resume(SpokenStore *store)
     return (PlayerResume){.position_for = resume_position, .context = store};
 }
 
-bool spoken_store_book(const SpokenStore *store, uint16_t folder, Bookmark *bookmark)
+bool spoken_store_book(const SpokenStore *store, uint32_t album, Bookmark *bookmark)
 {
-    uint32_t key = 0;
-    return spoken_folder_key(store->library, folder, &key) &&
-           bookmarks_find(&store->bookmarks, key, bookmark);
+    uint32_t row = 0;
+    return store->library != NULL && bookmark_table_row_for_album(store->library, album, &row) &&
+           read_row_bookmark(store, row, bookmark);
 }
 
-static bool chapter_matches(const SpokenStore *store, uint16_t folder, uint16_t chapter,
-                            uint32_t track_key)
+static bool chapter_matches(const SpokenStore *store, uint32_t album, uint32_t chapter,
+                            uint64_t chapter_id)
 {
-    uint16_t track = 0;
-    LibraryTrack record;
-    char path[PLAYER_PATH_CAPACITY];
-    return spoken_chapter_track(store->library, folder, chapter, &track) &&
-           track_path(store->library, track, &record, path) && spoken_track_key(path) == track_key;
+    uint32_t track = 0;
+    uint64_t id = 0;
+    return spoken_chapter_track(store->library, album, chapter, &track) &&
+           library_track_id(store->library, track, &id) && id == chapter_id;
 }
 
-uint16_t spoken_store_resume_chapter(const SpokenStore *store, uint16_t folder)
+uint32_t spoken_store_resume_chapter(const SpokenStore *store, uint32_t album)
 {
     Bookmark bookmark;
-    LibraryFolder record;
-    if (!spoken_store_book(store, folder, &bookmark) || bookmark_finished(bookmark) ||
-        !library_read_folder(store->library, folder, &record)) {
+    LibraryAlbum record;
+    if (!spoken_store_book(store, album, &bookmark) || bookmark_finished(bookmark) ||
+        !library_read_album(store->library, album, &record)) {
         return 0;
     }
-    if (chapter_matches(store, folder, bookmark.chapter, bookmark.track_key)) {
+    if (chapter_matches(store, album, bookmark.chapter, bookmark.chapter_id)) {
         return bookmark.chapter;
     }
-    for (uint16_t chapter = 0; chapter < record.track_count; chapter++) {
-        if (chapter_matches(store, folder, chapter, bookmark.track_key)) {
+    for (uint32_t chapter = 0; chapter < record.track_count; chapter++) {
+        if (chapter_matches(store, album, chapter, bookmark.chapter_id)) {
             return chapter;
         }
     }
@@ -245,32 +282,31 @@ static void describe_book(StringBuilder *builder, uint32_t count, const Bookmark
     }
 }
 
-static uint16_t embedded_chapters(const SpokenStore *store, uint16_t folder)
+static uint16_t embedded_chapters(const SpokenStore *store, const LibraryAlbum *album)
 {
-    uint16_t track = 0;
     LibraryTrack record;
-    return spoken_chapter_track(store->library, folder, 0, &track) &&
-                   library_read_track(store->library, track, &record)
+    return album->track_count == 1 &&
+                   library_read_track(store->library, album->first_track, &record)
                ? record.chapters
                : 0;
 }
 
-static bool describe_folder(const SpokenStore *store, SpokenRow row, StringBuilder *builder)
+static bool describe_album(const SpokenStore *store, SpokenRow row, StringBuilder *builder)
 {
-    LibraryFolder folder;
+    LibraryAlbum album;
     Bookmark bookmark;
-    if (!library_read_folder(store->library, row.item.index, &folder) || folder.track_count == 0) {
+    if (store->library == NULL || !library_read_album(store->library, row.item.index, &album) ||
+        album.track_count == 0) {
         return false;
     }
     if (row.shelf == SPOKEN_PODCAST) {
-        append_count(builder, folder.track_count, STR_MENU_EPISODE_ONE, STR_MENU_EPISODE_MANY);
+        append_count(builder, album.track_count, STR_MENU_EPISODE_ONE, STR_MENU_EPISODE_MANY);
         return true;
     }
-    uint16_t embedded = folder.track_count == 1 ? embedded_chapters(store, row.item.index) : 0;
+    uint16_t embedded = embedded_chapters(store, &album);
     bool started =
         row.shelf == SPOKEN_AUDIOBOOK && spoken_store_book(store, row.item.index, &bookmark);
-    describe_book(builder, embedded > 0 ? embedded : folder.track_count,
-                  started ? &bookmark : NULL);
+    describe_book(builder, embedded > 0 ? embedded : album.track_count, started ? &bookmark : NULL);
     return true;
 }
 
@@ -278,16 +314,10 @@ static bool describe_track(const SpokenStore *store, SpokenRow row, StringBuilde
 {
     Bookmark bookmark;
     LibraryTrack record;
-    char path[PLAYER_PATH_CAPACITY];
-    if (!track_path(store->library, row.item.index, &record, path)) {
+    if (store->library == NULL || !library_read_track(store->library, row.item.index, &record)) {
         return false;
     }
     bool started = spoken_store_track(store, row.item.index, &bookmark);
-    if (row.shelf == SPOKEN_AUDIOBOOK && record.chapters > 0 &&
-        spoken_bookmark_key(path) == spoken_track_key(path)) {
-        describe_book(builder, record.chapters, started ? &bookmark : NULL);
-        return true;
-    }
     if (!started) {
         return false;
     }
@@ -309,7 +339,7 @@ bool spoken_store_describe(const SpokenStore *store, SpokenRow row)
 {
     char detail[TIME_CAPACITY * 2];
     StringBuilder builder = string_builder_make(detail, sizeof detail);
-    bool described = row.item.kind == BROWSE_ITEM_FOLDER  ? describe_folder(store, row, &builder)
+    bool described = row.item.kind == BROWSE_ITEM_ALBUM   ? describe_album(store, row, &builder)
                      : row.item.kind == BROWSE_ITEM_TRACK ? describe_track(store, row, &builder)
                                                           : false;
     if (!described) {

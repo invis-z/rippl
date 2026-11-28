@@ -4,18 +4,15 @@ add_library(rippl_app STATIC
     clock_store.c
     app_screens.c
     bluetooth_link.c
-    bluetooth_store.c
     browse_screen.c
     cover_cache.c
     default_theme.c
-    favorites_store.c
     diagnostics_values.c
     diagnostics_rows.c
     $<IF:$<BOOL:${RIPPL_RELEASE}>,diagnostics_menu_release.c,diagnostics_menu.c>
     draw_profile.c
     equalizer_files.c
     equalizer_store.c
-    folders_store.c
     frame_overlay.c
     home_art.c
     library_rescan.c
@@ -32,6 +29,7 @@ add_library(rippl_app STATIC
     screens/date_time_screen.c
     screens/equalizer_screen.c
     screens/folders_screen.c
+    screens/live_folders_screen.c
     screens/now_playing_screen.c
     screens/up_next_screen.c
     screens/stopwatch_screen.c

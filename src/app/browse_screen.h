@@ -2,8 +2,7 @@
 
 #include <stdint.h>
 
-#include "favorites_store.h"
-#include "library/favorites.h"
+#include "cover_cache.h"
 #include "library/library_browse.h"
 #include "player.h"
 #include "spoken_store.h"
@@ -20,6 +19,7 @@ enum {
     BROWSE_LABEL_CAPACITY = 128,
     BROWSE_DETAIL_CAPACITY = 16,
     BROWSE_TITLE_CAPACITY = 96,
+    BROWSE_FAVORITE_PAGE = 64,
     SONG_ACTION_COUNT = 2
 };
 
@@ -63,18 +63,18 @@ typedef struct BrowsePoolConfig {
     const Theme *theme;
     Player *player;
     Screen *now_playing;
-    FavoritesStore *favorites;
+    CoverCache *covers;
     Toast *toast;
     SpokenStore *spoken;
     const uint8_t *options;
-    Screen *(*open_flow)(void *context, LibrarySection group, uint16_t subject, int level);
+    Screen *(*open_flow)(void *context, LibrarySection group, uint32_t subject, int level);
     void *flow_context;
 } BrowsePoolConfig;
 
 typedef struct SongActions {
     MenuScreen menu;
     MenuItem items[SONG_ACTION_COUNT];
-    uint16_t track;
+    uint32_t track;
     uint32_t now_ms;
     char title[BROWSE_LABEL_CAPACITY];
 } SongActions;
@@ -84,8 +84,10 @@ struct BrowsePool {
     BrowseRows rows[BROWSE_ROW_CACHES];
     uint32_t row_uses;
     BrowseScreen screens[BROWSE_DEPTH];
-    uint16_t favorite_albums[FAVORITES_CAPACITY];
-    uint16_t favorite_count;
+    uint32_t favorite_page[BROWSE_FAVORITE_PAGE];
+    uint32_t favorite_page_first;
+    uint32_t favorite_page_count;
+    uint32_t favorite_count;
     bool favorites_collected;
     uint32_t favorites_revision;
     SongActions song_actions;

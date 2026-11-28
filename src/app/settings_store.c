@@ -1,9 +1,11 @@
 #include "settings_store.h"
 
+#include "core/crc32.h"
 #include "hal/audio.h"
 #include "hal/display.h"
 #include "hal/storage.h"
 #include "hal/system.h"
+#include "library/spoken_path.h"
 
 const char SETTINGS_STORE_PATH[] = "/.rippl/settings.bin";
 
@@ -13,6 +15,11 @@ static const HalAudioDre HAL_DRES[DRE_MODE_COUNT] = {HAL_AUDIO_DRE_OFF, HAL_AUDI
 static const HalAudioOutput HAL_OUTPUTS[OUTPUT_JACK_COUNT] = {
     HAL_AUDIO_OUTPUT_AUTO, HAL_AUDIO_OUTPUT_SINGLE_ENDED, HAL_AUDIO_OUTPUT_BALANCED};
 static const HalUsbMode HAL_USB_MODES[USB_MODE_COUNT] = {HAL_USB_MODE_STORAGE, HAL_USB_MODE_DAC};
+
+enum {
+    PAYLOAD_START = 12,
+    PAYLOAD_BYTES = SETTINGS_SLOT_SIZE - 4 - PAYLOAD_START
+};
 
 static uint32_t read_settings(uint8_t *bytes)
 {
@@ -28,46 +35,102 @@ static uint32_t read_settings(uint8_t *bytes)
     return length;
 }
 
-static bool same_bytes(const uint8_t *first, const uint8_t *second)
+static uint32_t payload_crc(const Settings *settings)
 {
-    for (int index = 0; index < SETTINGS_FILE_SIZE; index++) {
-        if (first[index] != second[index]) {
-            return false;
-        }
-    }
-    return true;
+    uint8_t slot[SETTINGS_SLOT_SIZE];
+    settings_encode_slot(settings, 0, slot);
+    return crc32_ieee(slot + PAYLOAD_START, PAYLOAD_BYTES);
 }
 
-static void remember(SettingsStore *store, const uint8_t *bytes)
+static size_t text_length(const char *text)
 {
-    for (int index = 0; index < SETTINGS_FILE_SIZE; index++) {
-        store->saved[index] = bytes[index];
+    size_t length = 0;
+    while (text[length] != '\0') {
+        length++;
     }
-    store->has_saved = true;
+    return length;
+}
+
+static void seed_fresh_folder_roles(FolderRoles *roles)
+{
+    HalDir dir;
+    HalDirEntry entry;
+    if (!hal_dir_open(&dir, "/")) {
+        return;
+    }
+    while (hal_dir_next(&dir, &entry)) {
+        if (!entry.directory || entry.name[0] == '.') {
+            continue;
+        }
+        SpokenKind kind = spoken_kind_of_name(entry.name, text_length(entry.name));
+        if (kind == SPOKEN_AUDIOBOOK) {
+            (void)folder_roles_set(roles, folder_roles_key(entry.name), FOLDER_ROLE_AUDIOBOOKS);
+        } else if (kind == SPOKEN_PODCAST) {
+            (void)folder_roles_set(roles, folder_roles_key(entry.name), FOLDER_ROLE_PODCASTS);
+        }
+    }
+    hal_dir_close(&dir);
 }
 
 void settings_store_load(SettingsStore *store)
 {
-    uint8_t bytes[SETTINGS_FILE_SIZE] = {0};
+    uint8_t bytes[SETTINGS_FILE_SIZE];
+    for (uint32_t index = 0; index < sizeof bytes; index++) {
+        bytes[index] = 0;
+    }
     store->has_saved = false;
-    if (settings_decode(bytes, read_settings(bytes), &store->settings)) {
-        remember(store, bytes);
+    store->sequence = 0;
+    store->active_slot = 1;
+    store->saved_crc = 0;
+    uint32_t length = read_settings(bytes);
+    if (settings_decode_ab(bytes, length, &store->settings, &store->sequence,
+                           &store->active_slot)) {
+        store->saved_crc = payload_crc(&store->settings);
+        store->has_saved = true;
         return;
     }
     store->settings = settings_defaults();
+    seed_fresh_folder_roles(&store->settings.folder_roles);
+}
+
+static bool create_settings_file(const uint8_t *slot, uint32_t offset)
+{
+    uint8_t file[SETTINGS_FILE_SIZE];
+    for (uint32_t index = 0; index < sizeof file; index++) {
+        file[index] = 0;
+    }
+    for (uint32_t index = 0; index < SETTINGS_SLOT_SIZE; index++) {
+        file[offset + index] = slot[index];
+    }
+    return hal_file_write(SETTINGS_STORE_PATH, file, sizeof file);
 }
 
 bool settings_store_save(SettingsStore *store)
 {
-    uint8_t bytes[SETTINGS_FILE_SIZE];
-    settings_encode(&store->settings, bytes);
-    if (store->has_saved && same_bytes(bytes, store->saved)) {
+    uint32_t crc = payload_crc(&store->settings);
+    if (store->has_saved && crc == store->saved_crc) {
         return true;
     }
-    if (!hal_file_write(SETTINGS_STORE_PATH, bytes, sizeof bytes)) {
+    uint8_t next_slot = (uint8_t)(store->active_slot ^ 1u);
+    uint32_t next_sequence = store->has_saved ? store->sequence + 1u : 1u;
+    uint8_t slot[SETTINGS_SLOT_SIZE];
+    settings_encode_slot(&store->settings, next_sequence, slot);
+    uint32_t offset = (uint32_t)next_slot * SETTINGS_SLOT_SIZE;
+    bool written = hal_file_write_at(SETTINGS_STORE_PATH, offset, slot, sizeof slot);
+    if (!written) {
+        HalReserveResult reserved = hal_file_reserve(SETTINGS_STORE_PATH, SETTINGS_FILE_SIZE);
+        if (reserved == HAL_RESERVE_EXISTS || reserved == HAL_RESERVE_CREATED) {
+            written = hal_file_write_at(SETTINGS_STORE_PATH, offset, slot, sizeof slot) ||
+                      create_settings_file(slot, offset);
+        }
+    }
+    if (!written) {
         return false;
     }
-    remember(store, bytes);
+    store->active_slot = next_slot;
+    store->sequence = next_sequence;
+    store->saved_crc = crc;
+    store->has_saved = true;
     return true;
 }
 

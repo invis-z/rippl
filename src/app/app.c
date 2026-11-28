@@ -17,7 +17,6 @@
 #include "default_theme.h"
 #include "draw_profile.h"
 #include "equalizer_store.h"
-#include "favorites_store.h"
 #include "frame_overlay.h"
 #include "gfx/frame_diff.h"
 #include "gfx/strip_renderer.h"
@@ -128,10 +127,8 @@ typedef struct AppState {
     Player player;
     SettingsStore settings;
     EqualizerStore equalizer;
-    FavoritesStore favorites;
     SpokenStore spoken;
     ClockStore clock;
-    bool usb_written;
     CoverCache covers;
     PowerPolicy power;
     LowBattery low_battery;
@@ -351,7 +348,7 @@ static void start_charging(uint32_t now_ms)
 static void stop_charging(uint32_t now_ms)
 {
     app.charging = false;
-    bluetooth_link_start(&app.bluetooth, &app.toast, now_ms);
+    bluetooth_link_start(&app.bluetooth, &app.settings, &app.toast, now_ms);
     power_policy_wake(&app.power, now_ms);
     if (!app.display_on) {
         set_display(true);
@@ -845,10 +842,9 @@ static void start_playback(void)
     player_init(&app.player, &app.library.library);
     settings_store_restore_playback(&app.settings, &app.player, hal_clock_microseconds());
     player_restore(&app.player);
-    favorites_store_load(&app.favorites, &app.library.library);
-    spoken_store_load(&app.spoken, &app.library.library);
+    spoken_store_load(&app.spoken, &app.library.library, &app.library.segments);
     player_set_resume(&app.player, spoken_store_resume(&app.spoken));
-    cover_cache_open(&app.covers, &app.library.library);
+    cover_cache_open(&app.covers, &app.library.library, &app.library.segments);
 }
 
 static void start_hardware(uint32_t now_ms)
@@ -879,7 +875,6 @@ static void start_screens(uint32_t now_ms)
         .player = &app.player,
         .spoken = &app.spoken,
         .settings = &app.settings,
-        .favorites = &app.favorites,
         .power = &app.power,
         .toast = &app.toast,
         .covers = &app.covers,
@@ -899,11 +894,11 @@ static void report_card_files(CardFilesReport files, uint32_t now_ms)
     if (files.card_full) {
         toast_show(&app.toast, i18n_text(STR_BOOT_CARD_FULL), now_ms);
     }
-    if (files.library_created) {
+    if (files.created && !segment_store_found(&app.library.segments)) {
         app.rescan_requested = true;
-    } else if (music_check_firmware_is_new()) {
-        app.music_check_requested = true;
         app.clock_question = true;
+    } else if (music_check_firmware_is_new(&app.library.segments)) {
+        app.music_check_requested = true;
     }
 }
 
@@ -952,7 +947,7 @@ void app_start(void)
     equalizer_store_load(&app.equalizer);
     start_playback();
     start_hardware(now_ms);
-    bluetooth_link_start(&app.bluetooth, &app.toast, now_ms);
+    bluetooth_link_start(&app.bluetooth, &app.settings, &app.toast, now_ms);
     start_screens(now_ms);
     report_card_files(files, now_ms);
     if (hal_power_take_usb_start()) {
@@ -1018,11 +1013,11 @@ static void run_rescan(void)
 {
     app_show_notice(i18n_text(STR_RESCAN_TITLE), i18n_text(STR_RESCAN_STARTING));
     RescanProgress progress = {show_rescan_progress, show_cover_progress};
-    RescanOutcome outcome = library_rescan_run(progress);
+    RescanOutcome outcome =
+        library_rescan_run(&app.library, &app.settings.settings.folder_roles, progress);
     static char message[MESSAGE_TEXT_CAPACITY];
     const char *text = library_rescan_message(outcome, message, sizeof message);
     if (outcome.result == SCAN_OK) {
-        music_check_remember(music_check_fingerprint());
         app_start();
     }
     app_wake();
@@ -1190,7 +1185,6 @@ void app_request_rescan(void)
 void app_request_rescan_if_music_changed(void)
 {
     app.music_check_requested = true;
-    app.usb_written = true;
 }
 
 static const StringId CLOCK_PROMPT_OPTIONS[] = {STR_SETTINGS_SET_NOW, STR_SETTINGS_LATER};
@@ -1238,19 +1232,6 @@ static void follow_clock_prompt(uint32_t now_ms)
     if (app.open_date_time) {
         app.open_date_time = false;
         push_screen(&app.screens.date_time.screen, now_ms);
-    }
-}
-
-static void take_computer_clock(void)
-{
-    if (!app.usb_written) {
-        return;
-    }
-    app.usb_written = false;
-    uint32_t now_ms = hal_clock_milliseconds();
-    if (clock_store_after_usb(&app.clock, &app.settings.settings, now_ms)) {
-        settings_store_save(&app.settings);
-        toast_show(&app.toast, i18n_text(STR_SETTINGS_CLOCK_SYNCED), now_ms);
     }
 }
 
@@ -1305,16 +1286,17 @@ void app_step(void)
         return;
     }
     app.idle = false;
-    take_computer_clock();
     if (app.music_check_requested && fade_finished(&app.splash, hal_clock_milliseconds())) {
         app.music_check_requested = false;
         bool changed = hal_system_restart_pending();
         if (!changed) {
             app_show_notice(i18n_text(STR_RESCAN_MUSIC_TITLE), i18n_text(STR_RESCAN_CHECKING));
-            changed = !music_check_unchanged() || !library_store_open(&app.library);
-        }
-        if (!changed) {
-            music_check_note_firmware();
+            changed =
+                !library_store_open(&app.library) ||
+                !music_check_unchanged(&app.library.segments, &app.settings.settings.folder_roles);
+            if (!changed) {
+                music_check_note_firmware(&app.library.segments);
+            }
         }
         app.rescan_requested |= changed;
     }

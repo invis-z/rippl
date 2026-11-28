@@ -3,8 +3,6 @@
 #include <stdbool.h>
 #include <stddef.h>
 
-#include "core/volume_path.h"
-
 enum {
     MAX_SMALL = 255,
     NUMBER_CEILING = 1000000,
@@ -147,6 +145,23 @@ static const char *last_component(const char *path, size_t *length, const char *
     return name;
 }
 
+static bool second_component(const char *path, const char **component, size_t *length)
+{
+    const char *first = NULL;
+    for (const char *cursor = path; *cursor != '\0'; cursor++) {
+        if (*cursor == '/') {
+            if (first == NULL) {
+                first = cursor + 1;
+            } else {
+                *component = first;
+                *length = (size_t)(cursor - first);
+                return *length > 0;
+            }
+        }
+    }
+    return false;
+}
+
 static size_t stem_length(const char *name, size_t length)
 {
     size_t dot = length;
@@ -191,34 +206,66 @@ static void fill_names(const TrackTags *tags, BuilderTrack *track)
     track->genre = chosen(tags->text[TAG_GENRE], UNKNOWN_GENRE);
 }
 
-void track_fields_from_tags(const char *path, const TrackTags *tags, TrackFields *fields)
+static void fill_album(const char *path, const TrackTags *tags, MediaType type, const char *parent,
+                       size_t parent_length, TrackFields *fields)
 {
-    size_t name_length = 0;
-    const char *parent = NULL;
-    size_t parent_length = 0;
-    const char *name = last_component(path, &name_length, &parent, &parent_length);
-    if (parent == path && volume_is_internal_name(parent, parent_length)) {
-        parent_length = 0;
-    }
-    size_t stem = stem_length(name, name_length);
-    copy_text(fields->title, name, stem);
-    FilePrefix prefix = prefix_of(fields->title);
-    copy_text(fields->title, name + prefix.length, stem - prefix.length);
-    copy_text(fields->album, parent, parent_length);
     BuilderTrack *track = &fields->track;
-    track->path = path;
-    track->title = chosen(tags->text[TAG_TITLE], fields->title);
+    if (type == MEDIA_AUDIOBOOK) {
+        const char *book = NULL;
+        size_t book_length = 0;
+        if (second_component(path, &book, &book_length)) {
+            copy_text(fields->album, book, book_length);
+            track->album = chosen(tags->text[TAG_ALBUM], fields->album);
+        } else {
+            track->album =
+                chosen(tags->text[TAG_ALBUM], chosen(tags->text[TAG_TITLE], fields->title));
+        }
+        return;
+    }
+    if (type == MEDIA_PODCAST) {
+        const char *show = NULL;
+        size_t show_length = 0;
+        if (second_component(path, &show, &show_length)) {
+            copy_text(fields->album, show, show_length);
+            track->album = chosen(tags->text[TAG_ALBUM], fields->album);
+        } else {
+            copy_text(fields->album, parent, parent_length);
+            track->album =
+                chosen(tags->text[TAG_ALBUM],
+                       chosen(tags->text[TAG_ARTIST], chosen(fields->album, UNKNOWN_ALBUM)));
+        }
+        return;
+    }
+    copy_text(fields->album, parent, parent_length);
     track->album = chosen(tags->text[TAG_ALBUM], chosen(fields->album, UNKNOWN_ALBUM));
     if (tags->text[TAG_ALBUM][0] != '\0' && tags->text[TAG_ALBUM_VERSION][0] != '\0') {
         add_version(fields->album, tags->text[TAG_ALBUM], tags->text[TAG_ALBUM_VERSION]);
         track->album = fields->album;
     }
+}
+
+void track_fields_from_tags(const char *path, const TrackTags *tags, MediaType type,
+                            TrackFields *fields)
+{
+    size_t name_length = 0;
+    const char *parent = NULL;
+    size_t parent_length = 0;
+    const char *name = last_component(path, &name_length, &parent, &parent_length);
+    size_t stem = stem_length(name, name_length);
+    copy_text(fields->title, name, stem);
+    FilePrefix prefix = prefix_of(fields->title);
+    copy_text(fields->title, name + prefix.length, stem - prefix.length);
+    BuilderTrack *track = &fields->track;
+    track->path = path;
+    track->title = chosen(tags->text[TAG_TITLE], fields->title);
+    fill_album(path, tags, type, parent, parent_length, fields);
     fill_names(tags, track);
     track->year = (uint16_t)track_fields_year(tags->text[TAG_DATE]);
     uint32_t disc = track_fields_number(tags->text[TAG_DISC]);
     uint32_t number = track_fields_number(tags->text[TAG_TRACK]);
     track->disc = capped(disc != 0 ? disc : prefix.disc != 0 ? prefix.disc : 1);
     track->number = capped(number != 0 ? number : prefix.number);
+    track->type = (uint8_t)(type < MEDIA_TYPE_COUNT ? type : MEDIA_MUSIC);
     track->duration_ms = tags->duration_ms;
     track->chapters = tags->chapters > UINT8_MAX ? UINT8_MAX : (uint8_t)tags->chapters;
 }

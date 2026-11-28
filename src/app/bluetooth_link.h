@@ -3,12 +3,13 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#include "bluetooth_store.h"
 #include "hal/bluetooth.h"
 #include "player.h"
+#include "settings_store.h"
 #include "ui/toast.h"
 
 enum {
+    BLUETOOTH_STORE_DEVICES = SETTINGS_BT_DEVICES_MAX,
     BLUETOOTH_LINK_RETRY_MS = 5000,
     BLUETOOTH_LINK_CONFIRM_MS = 10000,
     BLUETOOTH_LINK_RESET_MS = 2000,
@@ -19,6 +20,12 @@ enum {
     BLUETOOTH_LINK_TOAST_CAPACITY = 48
 };
 
+typedef struct BluetoothSaved {
+    bool enabled;
+    uint8_t count;
+    HalBluetoothDevice devices[BLUETOOTH_STORE_DEVICES];
+} BluetoothSaved;
+
 typedef enum BluetoothDeviceState {
     BLUETOOTH_DEVICE_IDLE,
     BLUETOOTH_DEVICE_CONNECTING,
@@ -27,6 +34,7 @@ typedef enum BluetoothDeviceState {
 } BluetoothDeviceState;
 
 typedef struct BluetoothLink {
+    SettingsStore *settings;
     Toast *toast;
     BluetoothSaved saved;
     bool browsing;
@@ -59,7 +67,8 @@ typedef struct BluetoothLink {
     char toast_text[BLUETOOTH_LINK_TOAST_CAPACITY];
 } BluetoothLink;
 
-void bluetooth_link_start(BluetoothLink *link, Toast *toast, uint32_t now_ms);
+void bluetooth_link_start(BluetoothLink *link, SettingsStore *settings, Toast *toast,
+                          uint32_t now_ms);
 void bluetooth_link_set_enabled(BluetoothLink *link, bool enabled, uint32_t now_ms);
 void bluetooth_link_browse(BluetoothLink *link, bool browsing, uint32_t now_ms);
 void bluetooth_link_choose(BluetoothLink *link, int index, uint32_t now_ms);

@@ -157,7 +157,12 @@ set(RIPPL_OVERLAY_IMPORTS
     board_display_service
     board_start_record_update
     board_wait_for_key
+    bookmark_record_decode
+    bookmark_shard_path
+    bookmark_write_slot
     covers_open
+    crc32_ieee
+    crc32_update
     emmc_read
     emmc_start
     emmc_status
@@ -167,12 +172,15 @@ set(RIPPL_OVERLAY_IMPORTS
     fat_mount
     fat_open
     fat_read
+    folder_roles_for_name
+    folder_roles_key
     hal_audio_service
     hal_audio_set_volume
     hal_clock_milliseconds
     hal_display_set_power
     hal_input_next_transition
     hal_power_battery
+    hash64_update
     hash_update
     i18n_format
     i18n_text
@@ -180,14 +188,19 @@ set(RIPPL_OVERLAY_IMPORTS
     library_album_key
     library_count
     library_open
+    library_path_id
     library_read_album
     library_read_string
     library_read_track
+    library_track_id
     sd_health
     sd_prepare
     sd_read
     sd_sector_count
     sd_write
+    segment_store_path
+    segment_store_read
+    segment_store_read_sector
     spoken_kind_of
     storage_reset
     string_builder_append

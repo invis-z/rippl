@@ -15,8 +15,8 @@
 enum {
     PLAYER_DEFAULT_VOLUME = 40,
     PLAYER_RESTART_THRESHOLD_MS = 3000,
-    PLAYER_SAVE_INTERVAL_MS = 15000,
-    PLAYER_PATH_CAPACITY = 1024
+    PLAYER_PATH_CAPACITY = 1024,
+    PLAYER_NAME_CAPACITY = 192
 };
 
 typedef enum PlayerUpNextResult {
@@ -29,11 +29,12 @@ typedef enum PlayerUpNextResult {
 typedef enum PlayerNextSource {
     PLAYER_NEXT_FROM_QUEUE,
     PLAYER_NEXT_FROM_UP_NEXT,
-    PLAYER_NEXT_SAME_SONG
+    PLAYER_NEXT_SAME_SONG,
+    PLAYER_NEXT_FROM_FOLDER
 } PlayerNextSource;
 
 typedef struct PlayerResume {
-    uint32_t (*position_for)(void *context, uint16_t track);
+    uint32_t (*position_for)(void *context, uint32_t track);
     void *context;
 } PlayerResume;
 
@@ -47,7 +48,6 @@ typedef struct PlayerListStart {
 
 typedef struct Player {
     const Library *library;
-    uint32_t fingerprint;
     PlayQueue queue;
     UpNext up_next;
     bool from_up_next;
@@ -58,7 +58,7 @@ typedef struct Player {
     bool has_track;
     bool loaded;
     bool cueing;
-    uint16_t track;
+    uint32_t track;
     uint32_t paused_position_ms;
     uint32_t token_counter;
     uint32_t current_token;
@@ -66,7 +66,6 @@ typedef struct Player {
     uint32_t next_token;
     PlayQueueCursor next_cursor;
     PlayerNextSource next_source;
-    uint32_t last_save_ms;
     bool save_pending;
     HalAudioJack jack;
     uint32_t refusal_count;
@@ -74,6 +73,13 @@ typedef struct Player {
     bool spoken;
     PlayerResume resume;
     Mp4Chapters chapters;
+    bool folder_mode;
+    bool folder_indexed;
+    uint32_t folder_index;
+    uint32_t folder_count;
+    char folder_path[PLAYER_PATH_CAPACITY];
+    char folder_file[PLAYER_NAME_CAPACITY];
+    char folder_next[PLAYER_NAME_CAPACITY];
 } Player;
 
 extern const char PLAYER_RESUME_PATH[];
@@ -82,6 +88,7 @@ extern const char PLAYER_UP_NEXT_PATH[];
 void player_init(Player *player, const Library *library);
 bool player_play_list(Player *player, BrowseQuery source, uint32_t position, uint32_t seed);
 bool player_play_from(Player *player, PlayerListStart start);
+bool player_play_folder(Player *player, const char *folder_path, const char *filename);
 void player_set_resume(Player *player, PlayerResume resume);
 void player_jump(Player *player, int32_t delta_ms);
 void player_toggle_pause(Player *player);
@@ -90,9 +97,9 @@ void player_seek(Player *player, uint32_t position_ms);
 void player_change_volume(Player *player, int delta);
 void player_set_shuffle(Player *player, ShuffleMode shuffle, uint32_t seed);
 void player_set_repeat(Player *player, RepeatMode repeat);
-PlayerUpNextResult player_play_next(Player *player, uint16_t track);
-PlayerUpNextResult player_add_to_up_next(Player *player, uint16_t track);
-bool player_jump_to_up_next(Player *player, uint16_t index);
+PlayerUpNextResult player_play_next(Player *player, uint32_t track);
+PlayerUpNextResult player_add_to_up_next(Player *player, uint32_t track);
+bool player_jump_to_up_next(Player *player, uint32_t index);
 bool player_jump_to_queue(Player *player, PlayQueueCursor cursor);
 void player_update(Player *player, uint32_t now_ms);
 void player_sync(Player *player);
@@ -102,3 +109,5 @@ void player_flush_save(Player *player);
 void player_release_output(Player *player);
 bool player_restore(Player *player);
 PlayerStatus player_status(const Player *player);
+bool player_folder_title(const Player *player, char *buffer, size_t capacity);
+bool player_folder_subtitle(const Player *player, char *buffer, size_t capacity);

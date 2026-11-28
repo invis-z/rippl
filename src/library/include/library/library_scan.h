@@ -5,6 +5,7 @@
 
 #include "library/byte_source.h"
 #include "library/library_builder.h"
+#include "library/music_folders.h"
 
 enum {
     SCAN_NAME_CAPACITY = 768,
@@ -14,6 +15,7 @@ enum {
 
 typedef struct ScanEntry {
     bool directory;
+    uint32_t size;
     uint32_t modified;
     char name[SCAN_NAME_CAPACITY];
 } ScanEntry;
@@ -51,8 +53,16 @@ typedef struct ScanStats {
     uint32_t files;
     uint32_t tracks;
     uint32_t skipped;
+    uint32_t reused;
     uint32_t length;
 } ScanStats;
+
+typedef struct ScanCache {
+    ByteSource previous;
+    uint32_t previous_length;
+    ByteSink next;
+    uint32_t next_length;
+} ScanCache;
 
 typedef struct ScanJob {
     ScanFileSystem files;
@@ -64,17 +74,18 @@ typedef struct ScanJob {
     ByteSink sink;
     uint32_t capacity;
     ScanProgress progress;
+    ScanCache *cache;
+    const FolderRoles *roles;
 } ScanJob;
 
 #define LIBRARY_SCAN_MAGIC 0x4E414353u
 
-struct CoverJob;
-struct CoverStats;
+struct RebuildJob;
+struct RebuildStats;
 
 typedef struct LibraryScanEntry {
     uint32_t magic;
-    ScanResult (*scan)(const ScanJob *job, ScanStats *stats);
-    ScanResult (*covers)(const struct CoverJob *job, struct CoverStats *stats);
+    ScanResult (*rebuild)(const struct RebuildJob *job, struct RebuildStats *stats);
 } LibraryScanEntry;
 
 extern const LibraryScanEntry LIBRARY_SCAN_ENTRY;

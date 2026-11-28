@@ -1,11 +1,11 @@
 #include <string.h>
 
 #include "bluetooth_link.h"
-#include "bluetooth_store.h"
 #include "check.h"
 #include "fake_hal.h"
 #include "fixture_library.h"
 #include "player.h"
+#include "settings_store.h"
 
 enum {
     START_MS = 1000,
@@ -18,6 +18,7 @@ static const HalBluetoothDevice SPEAKER = {.address = {9, 8, 7, 6, 5, 4}, .name 
 
 static FixtureLibrary fixture;
 static Player player;
+static SettingsStore settings;
 static Toast toast;
 static BluetoothLink link;
 
@@ -25,8 +26,23 @@ static void fresh(void)
 {
     fake_hal_reset();
     fake_hal_audio_set_jack(HAL_AUDIO_JACK_NONE);
+    settings_store_load(&settings);
     player_init(&player, fixture_library_open(&fixture));
     toast = (Toast){0};
+}
+
+static void save_all(const BluetoothSaved *saved)
+{
+    settings.settings.bt_enabled = saved->enabled;
+    settings.settings.bt_count = saved->count;
+    for (uint8_t index = 0; index < saved->count; index++) {
+        memcpy(settings.settings.bt_devices[index].address, saved->devices[index].address,
+               SETTINGS_BT_ADDRESS_SIZE);
+        strncpy(settings.settings.bt_devices[index].name, saved->devices[index].name,
+                SETTINGS_BT_NAME_CAPACITY - 1);
+        settings.settings.bt_devices[index].name[SETTINGS_BT_NAME_CAPACITY - 1] = '\0';
+    }
+    CHECK(settings_store_save(&settings));
 }
 
 static void save(bool enabled, const HalBluetoothDevice *device)
@@ -35,12 +51,13 @@ static void save(bool enabled, const HalBluetoothDevice *device)
     if (device != NULL) {
         saved.devices[0] = *device;
     }
-    bluetooth_store_save(&saved);
+    save_all(&saved);
 }
 
 static void start(void)
 {
-    bluetooth_link_start(&link, &toast, START_MS);
+    settings_store_load(&settings);
+    bluetooth_link_start(&link, &settings, &toast, START_MS);
 }
 
 static void step(uint32_t now_ms)
@@ -70,8 +87,17 @@ static void connect_to(const HalBluetoothDevice *device)
 
 static BluetoothSaved stored(void)
 {
-    BluetoothSaved saved;
-    bluetooth_store_load(&saved);
+    SettingsStore reloaded;
+    settings_store_load(&reloaded);
+    BluetoothSaved saved = {.enabled = reloaded.settings.bt_enabled,
+                            .count = reloaded.settings.bt_count};
+    for (uint8_t index = 0; index < saved.count; index++) {
+        memcpy(saved.devices[index].address, reloaded.settings.bt_devices[index].address,
+               SETTINGS_BT_ADDRESS_SIZE);
+        strncpy(saved.devices[index].name, reloaded.settings.bt_devices[index].name,
+                sizeof saved.devices[index].name - 1);
+        saved.devices[index].name[sizeof saved.devices[index].name - 1] = '\0';
+    }
     return saved;
 }
 
@@ -540,7 +566,7 @@ static void the_buds_skip_tracks(void)
     connect_to(&BUDS);
     play();
     step(START_MS + 100);
-    uint16_t first = player.track;
+    uint32_t first = player.track;
     fake_hal_bluetooth()->remote.nexts++;
     step(START_MS + 200);
     CHECK(player.track != first);
@@ -556,7 +582,7 @@ static void presses_from_before_the_connection_are_ignored(void)
     start();
     play();
     fake_hal_bluetooth()->remote.nexts = 3;
-    uint16_t first = player.track;
+    uint32_t first = player.track;
     connect_to(&BUDS);
     step(START_MS + 100);
     CHECK_EQUAL(first, player.track);
@@ -658,7 +684,7 @@ static void a_search_that_finds_remembered_headphones_connects_them(void)
 {
     fresh();
     BluetoothSaved two = {.enabled = true, .count = 2, .devices = {SPEAKER, BUDS}};
-    bluetooth_store_save(&two);
+    save_all(&two);
     start();
     bluetooth_link_browse(&link, true, START_MS);
     ready();
@@ -760,7 +786,7 @@ static void choosing_another_device_switches_to_it(void)
 {
     fresh();
     BluetoothSaved two = {.enabled = true, .count = 2, .devices = {BUDS, SPEAKER}};
-    bluetooth_store_save(&two);
+    save_all(&two);
     start();
     connect_to(&BUDS);
     step(START_MS + 100);
@@ -789,17 +815,6 @@ static void searching_disconnects_and_scans_without_reconnecting(void)
     ready();
     step(START_MS + 300 + 2 * BLUETOOTH_LINK_RETRY_MS);
     CHECK_EQUAL(0, fake_hal_bluetooth_connect_count());
-}
-
-static void an_echopod_single_device_store_is_ignored(void)
-{
-    fresh();
-    uint8_t old[42] = {'B', 'T', 1, 1, 2, 3, 4, 5, 6, 'B', 'u', 'd', 's'};
-    old[41] = 1;
-    fake_hal_add_file(BLUETOOTH_STORE_PATH, old, sizeof old);
-    BluetoothSaved saved = stored();
-    CHECK(!saved.enabled);
-    CHECK_EQUAL(0, saved.count);
 }
 
 static void forgetting_disconnects_and_clears_the_device(void)
@@ -865,7 +880,6 @@ int main(void)
         TEST_CASE(choosing_the_connected_device_disconnects_and_stays_off),
         TEST_CASE(choosing_another_device_switches_to_it),
         TEST_CASE(searching_disconnects_and_scans_without_reconnecting),
-        TEST_CASE(an_echopod_single_device_store_is_ignored),
         TEST_CASE(forgetting_disconnects_and_clears_the_device),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));

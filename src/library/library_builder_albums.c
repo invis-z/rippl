@@ -5,70 +5,13 @@
 
 enum {
     STREAM_BUFFER = 4096,
-    GUESS_HEADER = 18,
+    GUESS_HEADER = 20,
     DECISION_SIZE = 6,
     ASSIGNMENT_SIZE = 12,
-    ROW_FLAGS = 42,
+    ROW_FLAGS = 44,
     ROW_ALBUM_ARTIST_TEXT = 4 * BUILDER_ALBUM_ARTIST,
     ROW_ALBUM_ARTIST_LENGTH = 24 + 2 * BUILDER_ALBUM_ARTIST
 };
-
-typedef struct Tail {
-    Out out;
-    uint32_t start;
-} Tail;
-
-typedef struct Stream {
-    In in;
-    uint8_t *record;
-    bool live;
-} Stream;
-
-static bool open_tail(BuilderState *state, Tail *tail, uint8_t *buffer)
-{
-    Store *store = &state->store;
-    if (store->end > store->io.size) {
-        store->failed = true;
-        return false;
-    }
-    tail->start = store->end;
-    out_open(&tail->out, store, (Region){.offset = store->end, .size = store->io.size - store->end},
-             buffer, STREAM_BUFFER);
-    return true;
-}
-
-static bool close_tail(BuilderState *state, Tail *tail, Region *written)
-{
-    if (!out_close(&tail->out)) {
-        return false;
-    }
-    *written = (Region){.offset = tail->start, .size = tail->out.written};
-    state->store.end = (tail->start + tail->out.written + 3) & ~3u;
-    return true;
-}
-
-static bool open_stream(BuilderState *state, Stream *stream, Region region)
-{
-    uint8_t *buffer = arena_take(&state->arena, STREAM_BUFFER);
-    stream->record = arena_take(&state->arena, BUILDER_MAX_RECORD);
-    if (buffer == NULL || stream->record == NULL) {
-        return false;
-    }
-    in_open(&stream->in, &state->store, region.offset, region.offset + region.size, buffer,
-            STREAM_BUFFER);
-    stream->live = false;
-    return true;
-}
-
-static bool pull(Stream *stream)
-{
-    if (in_done(&stream->in)) {
-        stream->live = false;
-        return true;
-    }
-    stream->live = in_record(&stream->in, stream->record);
-    return stream->live;
-}
 
 static int compare_numbers(uint32_t left, uint32_t right)
 {
@@ -89,19 +32,19 @@ static int compare_bytes(const uint8_t *left, uint32_t left_length, const uint8_
 
 static const uint8_t *album_key(const uint8_t *record, uint32_t *length)
 {
-    *length = builder_get16(record + 14);
+    *length = (uint16_t)bytes_get16(record + 16);
     return record + GUESS_HEADER;
 }
 
 static const uint8_t *artist_key(const uint8_t *record, uint32_t *length)
 {
-    *length = builder_get16(record + 16);
-    return record + GUESS_HEADER + builder_get16(record + 14);
+    *length = (uint16_t)bytes_get16(record + 18);
+    return record + GUESS_HEADER + (uint16_t)bytes_get16(record + 16);
 }
 
 static int same_album(const uint8_t *left, const uint8_t *right)
 {
-    int folder = compare_numbers(builder_get16(left + 2), builder_get16(right + 2));
+    int folder = compare_numbers(bytes_get32(left + 2), bytes_get32(right + 2));
     if (folder != 0) {
         return folder;
     }
@@ -129,14 +72,13 @@ static int by_album_artist_track(const uint8_t *left, const uint8_t *right, cons
         return album;
     }
     int artist = same_artist(left, right);
-    return artist != 0 ? artist
-                       : compare_numbers(builder_get32(left + 4), builder_get32(right + 4));
+    return artist != 0 ? artist : compare_numbers(bytes_get32(left + 6), bytes_get32(right + 6));
 }
 
 static int by_track(const uint8_t *left, const uint8_t *right, const void *context)
 {
     (void)context;
-    return compare_numbers(builder_get32(left + 2), builder_get32(right + 2));
+    return compare_numbers(bytes_get32(left + 2), bytes_get32(right + 2));
 }
 
 typedef struct KeyBuffers {
@@ -168,13 +110,13 @@ static bool emit_guess(Prepared *prepared, Tail *tail, uint32_t track, const Tra
         return false;
     }
     uint8_t header[GUESS_HEADER];
-    builder_put16(header, GUESS_HEADER + album_length + artist_length);
-    builder_put16(header + 2, row->folder);
-    builder_put32(header + 4, track);
-    builder_put32(header + 8, row->text[BUILDER_ARTIST]);
-    builder_put16(header + 12, row->length[BUILDER_ARTIST]);
-    builder_put16(header + 14, album_length);
-    builder_put16(header + 16, artist_length);
+    bytes_put16(header, GUESS_HEADER + album_length + artist_length);
+    bytes_put32(header + 2, row->folder);
+    bytes_put32(header + 6, track);
+    bytes_put32(header + 10, row->text[BUILDER_ARTIST]);
+    bytes_put16(header + 14, row->length[BUILDER_ARTIST]);
+    bytes_put16(header + 16, album_length);
+    bytes_put16(header + 18, artist_length);
     return out_put(&tail->out, header, sizeof header) &&
            out_put(&tail->out, buffers->album, album_length) &&
            out_put(&tail->out, buffers->artist, artist_length);
@@ -190,7 +132,8 @@ static bool emit_guesses(BuilderState *state, Prepared *prepared, Region *guesse
                           arena_take(&state->arena, SORT_KEY_CAPACITY)};
     Tail tail;
     if (row_buffer == NULL || tail_buffer == NULL || buffers.text == NULL ||
-        buffers.album == NULL || buffers.artist == NULL || !open_tail(state, &tail, tail_buffer)) {
+        buffers.album == NULL || buffers.artist == NULL ||
+        !builder_open_tail(state, &tail, tail_buffer)) {
         return false;
     }
     In rows;
@@ -212,7 +155,7 @@ static bool emit_guesses(BuilderState *state, Prepared *prepared, Region *guesse
         }
         (*count)++;
     }
-    bool closed = close_tail(state, &tail, guesses);
+    bool closed = builder_close_tail(state, &tail, guesses);
     state->arena.used = mark;
     return closed;
 }
@@ -226,39 +169,39 @@ static bool decide(BuilderState *state, Region sorted, Region *decisions)
     uint8_t *artist = arena_take(&state->arena, BUILDER_MAX_RECORD);
     Tail tail;
     if (tail_buffer == NULL || album == NULL || artist == NULL ||
-        !open_stream(state, &stream, sorted) || !open_tail(state, &tail, tail_buffer) ||
-        !pull(&stream)) {
+        !builder_open_stream(state, &stream, sorted) ||
+        !builder_open_tail(state, &tail, tail_buffer) || !builder_pull(&stream)) {
         return false;
     }
     while (stream.live) {
-        for (uint32_t index = 0; index < builder_get16(stream.record); index++) {
+        for (uint32_t index = 0; index < (uint16_t)bytes_get16(stream.record); index++) {
             album[index] = stream.record[index];
         }
         uint32_t best_count = 0;
         uint8_t best[DECISION_SIZE] = {0};
         while (stream.live && same_album(album, stream.record) == 0) {
-            for (uint32_t index = 0; index < builder_get16(stream.record); index++) {
+            for (uint32_t index = 0; index < (uint16_t)bytes_get16(stream.record); index++) {
                 artist[index] = stream.record[index];
             }
             uint32_t count = 0;
             while (stream.live && same_album(album, stream.record) == 0 &&
                    same_artist(artist, stream.record) == 0) {
                 count++;
-                if (!pull(&stream)) {
+                if (!builder_pull(&stream)) {
                     return false;
                 }
             }
             if (count > best_count) {
                 best_count = count;
-                builder_put32(best, builder_get32(artist + 8));
-                builder_put16(best + 4, builder_get16(artist + 12));
+                bytes_put32(best, bytes_get32(artist + 10));
+                bytes_put16(best + 4, (uint16_t)bytes_get16(artist + 14));
             }
         }
         if (!out_put(&tail.out, best, sizeof best)) {
             return false;
         }
     }
-    bool closed = close_tail(state, &tail, decisions);
+    bool closed = builder_close_tail(state, &tail, decisions);
     state->arena.used = mark;
     return closed && !state->store.io_failed;
 }
@@ -272,8 +215,8 @@ static bool assign(BuilderState *state, Region sorted, Region decisions, Region 
     uint8_t *album = arena_take(&state->arena, BUILDER_MAX_RECORD);
     Tail tail;
     if (tail_buffer == NULL || decision_buffer == NULL || album == NULL ||
-        !open_stream(state, &stream, sorted) || !open_tail(state, &tail, tail_buffer) ||
-        !pull(&stream)) {
+        !builder_open_stream(state, &stream, sorted) ||
+        !builder_open_tail(state, &tail, tail_buffer) || !builder_pull(&stream)) {
         return false;
     }
     In chosen;
@@ -284,22 +227,22 @@ static bool assign(BuilderState *state, Region sorted, Region decisions, Region 
         if (!in_get(&chosen, decision, sizeof decision)) {
             return false;
         }
-        for (uint32_t index = 0; index < builder_get16(stream.record); index++) {
+        for (uint32_t index = 0; index < (uint16_t)bytes_get16(stream.record); index++) {
             album[index] = stream.record[index];
         }
         while (stream.live && same_album(album, stream.record) == 0) {
             uint8_t tuple[ASSIGNMENT_SIZE];
-            builder_put16(tuple, ASSIGNMENT_SIZE);
-            builder_put32(tuple + 2, builder_get32(stream.record + 4));
+            bytes_put16(tuple, ASSIGNMENT_SIZE);
+            bytes_put32(tuple + 2, bytes_get32(stream.record + 6));
             for (uint32_t index = 0; index < DECISION_SIZE; index++) {
                 tuple[6 + index] = decision[index];
             }
-            if (!out_put(&tail.out, tuple, sizeof tuple) || !pull(&stream)) {
+            if (!out_put(&tail.out, tuple, sizeof tuple) || !builder_pull(&stream)) {
                 return false;
             }
         }
     }
-    bool closed = close_tail(state, &tail, assignments);
+    bool closed = builder_close_tail(state, &tail, assignments);
     state->arena.used = mark;
     return closed && !state->store.io_failed;
 }
@@ -310,8 +253,8 @@ static bool rewrite_rows(BuilderState *state, Region sorted)
     Stream stream;
     uint8_t *in_buffer = arena_take(&state->arena, STREAM_BUFFER);
     uint8_t *out_buffer = arena_take(&state->arena, STREAM_BUFFER);
-    if (in_buffer == NULL || out_buffer == NULL || !open_stream(state, &stream, sorted) ||
-        !pull(&stream)) {
+    if (in_buffer == NULL || out_buffer == NULL || !builder_open_stream(state, &stream, sorted) ||
+        !builder_pull(&stream)) {
         return false;
     }
     Region region = {.offset = state->rows.offset, .size = state->track_count * BUILDER_ROW_SIZE};
@@ -325,10 +268,10 @@ static bool rewrite_rows(BuilderState *state, Region sorted)
         if (!in_get(&rows, bytes, sizeof bytes)) {
             return false;
         }
-        if (stream.live && builder_get32(stream.record + 2) == track) {
-            builder_put32(bytes + ROW_ALBUM_ARTIST_TEXT, builder_get32(stream.record + 6));
-            builder_put16(bytes + ROW_ALBUM_ARTIST_LENGTH, builder_get16(stream.record + 10));
-            if (!pull(&stream)) {
+        if (stream.live && bytes_get32(stream.record + 2) == track) {
+            bytes_put32(bytes + ROW_ALBUM_ARTIST_TEXT, bytes_get32(stream.record + 6));
+            bytes_put16(bytes + ROW_ALBUM_ARTIST_LENGTH, (uint16_t)bytes_get16(stream.record + 10));
+            if (!builder_pull(&stream)) {
                 return false;
             }
         }
@@ -340,16 +283,6 @@ static bool rewrite_rows(BuilderState *state, Region sorted)
     bool closed = out_close(&out);
     state->arena.used = mark;
     return closed;
-}
-
-static bool sort_with(BuilderState *state, Region input, SortCompare compare, Region *sorted)
-{
-    SortJob job = {.store = &state->store,
-                   .arena = &state->arena,
-                   .input = input,
-                   .compare = compare,
-                   .context = NULL};
-    return sort_records(&job, sorted);
 }
 
 bool builder_guess_album_artists(BuilderState *state, Prepared *prepared)
@@ -368,10 +301,10 @@ bool builder_guess_album_artists(BuilderState *state, Prepared *prepared)
     Region decisions;
     Region assignments;
     Region ordered;
-    bool done = sort_with(state, guesses, by_album_artist_track, &sorted) &&
-                decide(state, sorted, &decisions) &&
-                assign(state, sorted, decisions, &assignments) &&
-                sort_with(state, assignments, by_track, &ordered) && rewrite_rows(state, ordered);
+    bool done =
+        builder_sort(state, guesses, by_album_artist_track, &sorted) &&
+        decide(state, sorted, &decisions) && assign(state, sorted, decisions, &assignments) &&
+        builder_sort(state, assignments, by_track, &ordered) && rewrite_rows(state, ordered);
     state->store.end = store_mark;
     return done;
 }

@@ -2,6 +2,7 @@
 
 #include <stdint.h>
 
+#include "library/library.h"
 #include "library/library_builder.h"
 #include "library/track_tags.h"
 
@@ -17,4 +18,5 @@ typedef struct TrackFields {
 
 uint32_t track_fields_number(const char *text);
 uint32_t track_fields_year(const char *text);
-void track_fields_from_tags(const char *path, const TrackTags *tags, TrackFields *fields);
+void track_fields_from_tags(const char *path, const TrackTags *tags, MediaType type,
+                            TrackFields *fields);

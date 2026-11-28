@@ -3,6 +3,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "library/music_folders.h"
 #include "playback/play_queue.h"
 
 typedef enum GainLevel {
@@ -78,7 +79,6 @@ typedef enum SettingOption {
     OPTION_TIME_ZONE,
     OPTION_THEME,
     OPTION_LYRICS,
-    OPTION_FOLDER_VIEW,
     OPTION_STATUS_BAR,
     OPTION_POWER_ON,
     OPTION_NOW_PLAYING_FACE,
@@ -193,8 +193,20 @@ enum {
     SCREEN_TIMEOUT_OPTION_COUNT = 7,
     SLEEP_TIMER_OPTION_COUNT = 7,
     AUTO_OFF_OPTION_COUNT = 4,
-    SETTINGS_FILE_SIZE = 43
+    SETTINGS_OPTIONS_CAPACITY = 24,
+    SETTINGS_THEME_NAME_CAPACITY = 24,
+    SETTINGS_EQ_NAME_CAPACITY = 64,
+    SETTINGS_BT_ADDRESS_SIZE = 6,
+    SETTINGS_BT_NAME_CAPACITY = 32,
+    SETTINGS_BT_DEVICES_MAX = 6,
+    SETTINGS_SLOT_SIZE = 1024,
+    SETTINGS_FILE_SIZE = 2 * SETTINGS_SLOT_SIZE
 };
+
+typedef struct SettingsBtDevice {
+    uint8_t address[SETTINGS_BT_ADDRESS_SIZE];
+    char name[SETTINGS_BT_NAME_CAPACITY];
+} SettingsBtDevice;
 
 typedef struct Settings {
     uint8_t brightness;
@@ -213,6 +225,13 @@ typedef struct Settings {
     uint8_t filter;
     uint8_t balance;
     uint8_t options[SETTINGS_OPTION_COUNT];
+    char theme_name[SETTINGS_THEME_NAME_CAPACITY];
+    uint8_t eq_preset;
+    char eq_name[SETTINGS_EQ_NAME_CAPACITY];
+    bool bt_enabled;
+    uint8_t bt_count;
+    SettingsBtDevice bt_devices[SETTINGS_BT_DEVICES_MAX];
+    FolderRoles folder_roles;
 } Settings;
 
 Settings settings_defaults(void);
@@ -223,5 +242,10 @@ uint32_t settings_auto_off_option_minutes(int option);
 uint32_t settings_auto_off_ms(const Settings *settings);
 uint8_t settings_option_count(SettingOption option);
 uint32_t settings_animation_ms(const uint8_t *options, uint32_t normal_ms);
+void settings_encode_slot(const Settings *settings, uint32_t sequence, uint8_t *slot);
+bool settings_decode_slot(const uint8_t *slot, uint32_t length, Settings *settings,
+                          uint32_t *sequence);
+bool settings_decode_ab(const uint8_t *bytes, uint32_t length, Settings *settings,
+                        uint32_t *sequence, uint8_t *slot);
 void settings_encode(const Settings *settings, uint8_t *bytes);
 bool settings_decode(const uint8_t *bytes, uint32_t length, Settings *settings);

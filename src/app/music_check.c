@@ -3,18 +3,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "folders_store.h"
+#include "core/hash.h"
 #include "hal/storage.h"
 #include "hal/system.h"
-
-const char MUSIC_CHECK_PATH[] = "/.rippl/scan.bin";
-
-enum {
-    PRINT_BYTES = 16,
-    VERSION_BYTES = 16,
-    RECORD_BYTES = PRINT_BYTES + VERSION_BYTES,
-    RECORD_MAGIC = 0x4353454D
-};
+#include "library/store_layout.h"
 
 typedef struct MusicWalk {
     HalDir dirs[FINGERPRINT_MAX_DEPTH];
@@ -53,115 +45,55 @@ static void close_dir(void *context, uint32_t level)
     hal_dir_close(&state->dirs[level]);
 }
 
-MusicFingerprint music_check_fingerprint(void)
+MusicFingerprint music_check_fingerprint(const FolderRoles *roles)
 {
-    MusicFolders skip;
-    folders_store_load(&skip);
-    FingerprintFiles files = {open_dir, next_entry, close_dir, &walk, &skip};
+    FingerprintFiles files = {open_dir, next_entry, close_dir, &walk, roles};
     return music_fingerprint(&files, &work);
 }
 
-static void put_word(uint8_t *bytes, uint32_t value)
+bool music_check_unchanged(const SegmentStore *segments, const FolderRoles *roles)
 {
-    for (int index = 0; index < 4; index++) {
-        bytes[index] = (uint8_t)(value >> (8 * index));
-    }
-}
-
-static uint32_t get_word(const uint8_t *bytes)
-{
-    return (uint32_t)bytes[0] | (uint32_t)bytes[1] << 8 | (uint32_t)bytes[2] << 16 |
-           (uint32_t)bytes[3] << 24;
-}
-
-static bool read_bytes(uint8_t *bytes)
-{
-    HalFile file;
-    if (!hal_file_open(&file, MUSIC_CHECK_PATH)) {
+    if (segments == NULL || !segment_store_found(segments)) {
         return false;
     }
-    bool read = file.size >= RECORD_BYTES && hal_file_read(file, 0, bytes, RECORD_BYTES);
-    hal_file_close(&file);
-    return read;
-}
-
-static bool decode_print(const uint8_t *bytes, MusicFingerprint *print)
-{
-    if (get_word(bytes) != RECORD_MAGIC) {
+    MusicFingerprint stored = {
+        .complete = true,
+        .first = segment_store_value(segments, LIBRARY_VALUE_FINGERPRINT_A),
+        .second = segment_store_value(segments, LIBRARY_VALUE_FINGERPRINT_B),
+        .entries = segment_store_value(segments, LIBRARY_VALUE_FINGERPRINT_ENTRIES),
+    };
+    if (stored.first == 0 && stored.second == 0 && stored.entries == 0) {
         return false;
     }
-    *print = (MusicFingerprint){.complete = true,
-                                .first = get_word(bytes + 4),
-                                .second = get_word(bytes + 8),
-                                .entries = get_word(bytes + 12)};
-    return true;
+    return music_fingerprints_match(stored, music_check_fingerprint(roles));
 }
 
-static bool read_record(MusicFingerprint *print)
-{
-    uint8_t bytes[RECORD_BYTES];
-    return read_bytes(bytes) && decode_print(bytes, print);
-}
-
-bool music_check_unchanged(void)
-{
-    MusicFingerprint stored;
-    return read_record(&stored) && music_fingerprints_match(stored, music_check_fingerprint());
-}
-
-static void put_version(uint8_t *bytes)
+uint32_t music_check_firmware_id(void)
 {
     const char *version = hal_system_version();
-    for (size_t index = 0; index < VERSION_BYTES; index++) {
-        bytes[index] = 0;
+    size_t length = 0;
+    while (version != NULL && version[length] != '\0') {
+        length++;
     }
-    for (size_t index = 0; index + 1 < VERSION_BYTES && version[index] != '\0'; index++) {
-        bytes[index] = (uint8_t)version[index];
-    }
+    uint32_t id = hash_update(HASH_START, version != NULL ? version : "", length);
+    return id != 0 ? id : 1u;
 }
 
-static bool version_matches(const uint8_t *bytes)
+bool music_check_firmware_is_new(const SegmentStore *segments)
 {
-    uint8_t current[VERSION_BYTES];
-    put_version(current);
-    for (size_t index = 0; index < VERSION_BYTES; index++) {
-        if (bytes[index] != current[index]) {
-            return false;
-        }
+    if (segments == NULL || !segment_store_found(segments)) {
+        return false;
     }
-    return true;
+    uint32_t stored = segment_store_value(segments, LIBRARY_VALUE_FIRMWARE);
+    return stored != 0 && stored != music_check_firmware_id();
 }
 
-static void write_record(MusicFingerprint print)
+void music_check_note_firmware(SegmentStore *segments)
 {
-    uint8_t bytes[RECORD_BYTES];
-    put_word(bytes, RECORD_MAGIC);
-    put_word(bytes + 4, print.first);
-    put_word(bytes + 8, print.second);
-    put_word(bytes + 12, print.entries);
-    put_version(bytes + PRINT_BYTES);
-    (void)hal_file_write_at(MUSIC_CHECK_PATH, 0, bytes, sizeof bytes);
-}
-
-void music_check_remember(MusicFingerprint print)
-{
-    if (print.complete) {
-        write_record(print);
+    if (!music_check_firmware_is_new(segments)) {
+        return;
     }
-}
-
-bool music_check_firmware_is_new(void)
-{
-    uint8_t bytes[RECORD_BYTES];
-    return read_bytes(bytes) && !version_matches(bytes + PRINT_BYTES);
-}
-
-void music_check_note_firmware(void)
-{
-    uint8_t bytes[RECORD_BYTES];
-    MusicFingerprint stored;
-    if (read_bytes(bytes) && decode_print(bytes, &stored) &&
-        !version_matches(bytes + PRINT_BYTES)) {
-        write_record(stored);
-    }
+    segment_store_begin(segments);
+    segment_store_set_value(segments, LIBRARY_VALUE_FIRMWARE, music_check_firmware_id());
+    (void)segment_store_commit(segments);
 }

@@ -3,13 +3,13 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "core/bytes.h"
 #include "library/library_builder.h"
 
 #define BUILDER_UNSET 0xFFFFFFFFu
+#define BUILDER_NO_INDEX 0xFFFFFFFFu
 
 enum {
-    BUILDER_NONE = 0xFFFF,
-    BUILDER_MAX_INDEX = 0xFFFF,
     BUILDER_FIELDS = 6,
     BUILDER_TITLE = 0,
     BUILDER_ARTIST = 1,
@@ -17,19 +17,18 @@ enum {
     BUILDER_ALBUM = 3,
     BUILDER_GENRE = 4,
     BUILDER_FILE = 5,
-    BUILDER_ROW_SIZE = 48,
-    BUILDER_ROW_SPOKEN_BIT = 1,
-    BUILDER_ROW_GUESSED_BIT = 2,
-    BUILDER_FOLDER_SIZE = 8,
-    BUILDER_FOLDER_HASH_SIZE = 14,
+    BUILDER_ROW_SIZE = 52,
+    BUILDER_ROW_TYPE_MASK = 3,
+    BUILDER_ROW_GUESSED_BIT = 4,
+    BUILDER_FOLDER_SIZE = 12,
     BUILDER_MAX_DEPTH = 64,
     BUILDER_TEXT_CAPACITY = 1024,
     BUILDER_MAX_RECORD = 2 * BUILDER_TEXT_CAPACITY + 64,
     BUILDER_MAX_PLAYLISTS = 1024,
     BUILDER_ALIGNMENT = 8,
     BUILDER_ENTRY_HEADER = 6,
-    BUILDER_ENTRY_VALUES = 32,
-    BUILDER_PAIR_SIZE = BUILDER_ENTRY_HEADER + 2
+    BUILDER_ENTRY_VALUES = 42,
+    BUILDER_PAIR_SIZE = BUILDER_ENTRY_HEADER + 4
 };
 
 typedef struct Arena {
@@ -84,11 +83,12 @@ typedef struct Region {
 typedef struct TrackRow {
     uint32_t text[BUILDER_FIELDS];
     uint16_t length[BUILDER_FIELDS];
-    uint16_t folder;
+    uint32_t folder;
     uint16_t year;
+    uint16_t path_length;
     uint8_t disc;
     uint8_t number;
-    uint8_t spoken;
+    uint8_t type;
     uint8_t guessed;
     uint8_t chapters;
     uint32_t duration_ms;
@@ -97,12 +97,11 @@ typedef struct TrackRow {
 typedef struct FolderRow {
     uint32_t name;
     uint16_t length;
-    uint16_t parent;
+    uint32_t parent;
 } FolderRow;
 
 typedef struct ChainLevel {
-    uint64_t hash;
-    uint16_t node;
+    uint32_t node;
     uint16_t start;
     uint16_t length;
 } ChainLevel;
@@ -111,7 +110,6 @@ typedef struct ScanTime {
     Out rows;
     Out folders;
     Out heap;
-    Out folder_hashes;
     char chain_text[BUILDER_TEXT_CAPACITY];
     ChainLevel chain[BUILDER_MAX_DEPTH];
     uint32_t chain_depth;
@@ -119,7 +117,6 @@ typedef struct ScanTime {
     char previous[BUILDER_FIELDS][BUILDER_TEXT_CAPACITY];
     uint32_t previous_text[BUILDER_FIELDS];
     uint16_t previous_length[BUILDER_FIELDS];
-    uint32_t sibling_depth;
 } ScanTime;
 
 typedef struct GroupTable {
@@ -140,14 +137,12 @@ typedef struct PlaylistRow {
 
 typedef struct Prepared {
     uint32_t album_count;
-    uint32_t folder_rank_count;
     Region columns[BUILDER_FIELDS];
     uint32_t rank_count[BUILDER_FIELDS];
-    uint32_t music_ranks[BUILDER_FIELDS];
-    uint32_t music_albums;
-    uint32_t music_tracks;
+    uint32_t type_ranks[BUILDER_FIELDS][MEDIA_TYPE_COUNT];
+    uint32_t type_albums[MEDIA_TYPE_COUNT];
+    uint32_t type_tracks[MEDIA_TYPE_COUNT];
     Region genre_spelling;
-    Region folder_order;
     Region final_tracks;
     Region track_album;
     Region track_place;
@@ -155,11 +150,6 @@ typedef struct Prepared {
     GroupTable artists;
     GroupTable album_artists;
     GroupTable genres;
-    Region folder_new_index;
-    Region folder_path_length;
-    Region folders_final;
-    Region folder_links;
-    uint32_t folder_link_count;
     Region title_order;
     uint32_t index_mark;
     Region exact;
@@ -190,8 +180,6 @@ typedef struct BuilderState {
     uint32_t text_bytes;
     Region rows;
     Region folders;
-    Region folder_hashes;
-    bool folders_unsorted;
     ScanTime *scan;
     Prepared *prepared;
     bool prepare_done;
@@ -200,6 +188,17 @@ typedef struct BuilderState {
 
 typedef int (*SortCompare)(const uint8_t *left, const uint8_t *right, const void *context);
 
+typedef struct Tail {
+    Out out;
+    uint32_t start;
+} Tail;
+
+typedef struct Stream {
+    In in;
+    uint8_t *record;
+    bool live;
+} Stream;
+
 typedef struct SortJob {
     Store *store;
     Arena *arena;
@@ -207,12 +206,6 @@ typedef struct SortJob {
     SortCompare compare;
     const void *context;
 } SortJob;
-
-uint16_t builder_get16(const uint8_t *bytes);
-uint32_t builder_get32(const uint8_t *bytes);
-void builder_put16(uint8_t *bytes, uint32_t value);
-void builder_put32(uint8_t *bytes, uint32_t value);
-uint32_t builder_text_length(const char *text);
 
 void arena_init(Arena *arena, void *memory, uint32_t size);
 void *arena_take(Arena *arena, uint32_t bytes);
@@ -238,6 +231,11 @@ bool cache_init(Cache *cache, Store *store, Arena *arena, uint32_t block_size, u
 bool cache_read(Cache *cache, uint32_t offset, void *bytes, uint32_t length);
 
 bool sort_records(const SortJob *job, Region *output);
+bool builder_sort(BuilderState *state, Region input, SortCompare compare, Region *sorted);
+bool builder_open_tail(BuilderState *state, Tail *tail, uint8_t *buffer);
+bool builder_close_tail(BuilderState *state, Tail *tail, Region *written);
+bool builder_open_stream(BuilderState *state, Stream *stream, Region region);
+bool builder_pull(Stream *stream);
 bool builder_put_pair(Out *out, uint32_t index, uint32_t value);
 bool builder_put_entry(Out *out, uint32_t index, const uint8_t *values, uint32_t size);
 bool builder_scatter(BuilderState *state, Region pairs, Region column, uint32_t count);
@@ -249,7 +247,6 @@ void builder_row_encode(const TrackRow *row, uint8_t *bytes);
 void builder_folder_decode(const uint8_t *bytes, FolderRow *row);
 void builder_folder_encode(const FolderRow *row, uint8_t *bytes);
 
-bool builder_merge_folders(BuilderState *state);
 bool builder_guess_album_artists(BuilderState *state, Prepared *prepared);
 bool builder_rank(BuilderState *state, Prepared *prepared);
 bool builder_model(BuilderState *state, Prepared *prepared);

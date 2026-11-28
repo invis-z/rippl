@@ -66,6 +66,18 @@ static bool is_album_art(const char *name, uint32_t length)
     return false;
 }
 
+bool music_fingerprint_is_audio(const char *name)
+{
+    uint32_t length = text_length(name);
+    for (size_t index = 0; index + 2 < sizeof LIBRARY_SUFFIXES / sizeof LIBRARY_SUFFIXES[0];
+         index++) {
+        if (has_suffix(name, length, LIBRARY_SUFFIXES[index])) {
+            return true;
+        }
+    }
+    return false;
+}
+
 bool music_fingerprint_counts(const char *name, bool directory)
 {
     uint32_t length = text_length(name);
@@ -166,9 +178,19 @@ MusicFingerprint music_fingerprint(const FingerprintFiles *files, FingerprintWor
             continue;
         }
         const FingerprintEntry *entry = &work->entry;
-        if (entry->name[0] == '.' || !music_fingerprint_counts(entry->name, entry->directory) ||
-            (entry->directory && music_folders_skips(files->skip, work->path, entry->name))) {
+        if (entry->name[0] == '.' || !music_fingerprint_counts(entry->name, entry->directory)) {
             continue;
+        }
+        if (walk.depth == 0) {
+            if (entry->directory) {
+                FolderRole role = folder_roles_for_name(files->roles, entry->name);
+                if (role == FOLDER_ROLE_OFF) {
+                    continue;
+                }
+                mix_word(&walk, (uint32_t)role);
+            } else if (files->roles != NULL && !files->roles->music_all_other) {
+                continue;
+            }
         }
         mix_entry(&walk, entry);
         if (!entry->directory) {

@@ -23,7 +23,7 @@ typedef struct FingerprintFiles {
     bool (*next_entry)(void *context, uint32_t level, FingerprintEntry *entry);
     void (*close_dir)(void *context, uint32_t level);
     void *context;
-    const MusicFolders *skip;
+    const FolderRoles *roles;
 } FingerprintFiles;
 
 typedef struct MusicFingerprint {
@@ -46,3 +46,4 @@ typedef struct FingerprintWork {
 MusicFingerprint music_fingerprint(const FingerprintFiles *files, FingerprintWork *work);
 bool music_fingerprints_match(MusicFingerprint left, MusicFingerprint right);
 bool music_fingerprint_counts(const char *name, bool directory);
+bool music_fingerprint_is_audio(const char *name);

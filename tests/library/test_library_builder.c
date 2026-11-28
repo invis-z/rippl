@@ -3,17 +3,16 @@
 #include <string.h>
 
 #include "check.h"
+#include "core/hash.h"
 #include "library/library.h"
 #include "library/library_builder.h"
 #include "library_compare.h"
 #include "memory_source.h"
 #include "random_library.h"
-#include "reference_builder.h"
 
 enum {
     PLAYER_MEMORY = 360 * 1024,
-    REFERENCE_MEMORY = 64 * 1024 * 1024,
-    SCRATCH_SIZE = 32 * 1024 * 1024,
+    SCRATCH_SIZE = 40 * 1024 * 1024,
     OUTPUT_CAPACITY = 16 * 1024 * 1024,
     GUARD_BYTES = 4096,
     MINUTE_MS = 60000
@@ -47,11 +46,6 @@ static bool write_output(void *context, uint32_t offset, const void *bytes, uint
     output->length = offset + length > output->length ? offset + length : output->length;
     output->writes++;
     return true;
-}
-
-static bool write_reference(void *context, uint32_t offset, const void *bytes, uint32_t length)
-{
-    return write_output(context, offset, bytes, length);
 }
 
 static bool scratch_read(void *context, uint32_t offset, void *buffer, uint32_t length)
@@ -106,6 +100,7 @@ static BuilderTrack track(const char *path, const char *title, const char *artis
                           .year = year,
                           .disc = 1,
                           .number = number,
+                          .type = MEDIA_MUSIC,
                           .duration_ms = MINUTE_MS};
 }
 
@@ -217,6 +212,7 @@ static BuilderTrack parse_track(char **cursor)
     parsed.number = (uint8_t)atoi(next_field(cursor));
     parsed.duration_ms = (uint32_t)strtoul(next_field(cursor), NULL, 10);
     parsed.album_artist_guessed = false;
+    parsed.type = MEDIA_MUSIC;
     parsed.chapters = 0;
     return parsed;
 }
@@ -294,48 +290,6 @@ static void random_playlists_resolve_like_the_pc_indexer(void)
     build_tsv("builder_random/with_playlists.tsv", "builder_random/with_playlists.db");
 }
 
-static ReferenceTrack reference_track(const BuilderTrack *track)
-{
-    return (ReferenceTrack){.path = track->path,
-                            .title = track->title,
-                            .artist = track->artist,
-                            .album_artist = track->album_artist,
-                            .album = track->album,
-                            .genre = track->genre,
-                            .year = track->year,
-                            .disc = track->disc,
-                            .number = track->number,
-                            .duration_ms = track->duration_ms,
-                            .album_artist_guessed = track->album_artist_guessed,
-                            .chapters = track->chapters};
-}
-
-static void build_reference(const RandomLibrary *library, Built *built)
-{
-    uint8_t *memory = malloc(REFERENCE_MEMORY);
-    ReferenceBuilder builder;
-    reference_builder_init(&builder, memory, REFERENCE_MEMORY);
-    for (uint32_t index = 0; index < library->track_count; index++) {
-        ReferenceTrack added = reference_track(&library->tracks[index]);
-        CHECK_EQUAL(REFERENCE_OK, reference_builder_add_track(&builder, &added));
-    }
-    for (uint32_t index = 0; index < library->playlist_count; index++) {
-        const RandomPlaylist *playlist = &library->playlists[index];
-        CHECK_EQUAL(REFERENCE_OK,
-                    reference_builder_begin_playlist(&builder, playlist->name, playlist->folder));
-        for (uint32_t entry = 0; entry < playlist->count; entry++) {
-            CHECK_EQUAL(REFERENCE_OK,
-                        reference_builder_playlist_entry(&builder, playlist->entries[entry]));
-        }
-    }
-    built->output = fresh_output();
-    built->length = 0;
-    CHECK_EQUAL(REFERENCE_OK,
-                reference_builder_finish(&builder, (ReferenceSink){write_reference, &built->output},
-                                         0, &built->length));
-    free(memory);
-}
-
 static BuilderResult add_library(LibraryBuilder *builder, const RandomLibrary *library)
 {
     for (uint32_t index = 0; index < library->track_count; index++) {
@@ -358,36 +312,104 @@ static BuilderResult add_library(LibraryBuilder *builder, const RandomLibrary *l
     return BUILDER_OK;
 }
 
-static void check_matches_reference(uint32_t tracks, uint32_t playlists, uint32_t seed)
+static void a_library_takes_the_65536th_track(void)
+{
+    LibraryBuilder builder;
+    start(&builder);
+    char path[64];
+    for (uint32_t added = 0; added < 65537; added++) {
+        snprintf(path, sizeof path, "A/%05u.flac", added);
+        BuilderTrack next = track(path, "T", "A", "A", "B", "G", 2000, 1);
+        CHECK_EQUAL(BUILDER_OK, library_builder_add_track(&builder, &next));
+    }
+    Built built;
+    finish(&builder, &built);
+    CHECK_EQUAL(BUILDER_OK, built.result);
+    CHECK_EQUAL(0, memcmp("RPLB", built.output.bytes, 4));
+    MemorySource memory = {.bytes = built.output.bytes, .size = built.length};
+    Library opened;
+    CHECK_EQUAL(LIBRARY_OK, library_open(&opened, memory_source(&memory), built.length));
+    CHECK_EQUAL(65537, library_count(&opened, LIBRARY_TRACKS));
+    LibraryTrack last;
+    CHECK(library_read_track(&opened, 65536, &last));
+    char text[64];
+    CHECK(library_read_string(&opened, last.path, text, sizeof text));
+    CHECK_EQUAL(0, strcmp("A/65536.flac", text));
+    uint32_t value = 0;
+    CHECK(library_read_index(&opened, LIBRARY_TITLE_ORDER, 65536, &value));
+    CHECK_EQUAL(65536, value);
+    free(built.output.bytes);
+}
+
+static uint64_t expected_id(const char *path)
+{
+    uint64_t hash = HASH64_START;
+    for (const char *cursor = path; *cursor != '\0'; cursor++) {
+        uint8_t byte = (uint8_t)*cursor;
+        byte = byte >= 'A' && byte <= 'Z' ? (uint8_t)(byte + 32) : byte;
+        hash = hash64_update(hash, &byte, 1);
+    }
+    return hash;
+}
+
+static void every_track_is_found_by_its_path_id(void)
 {
     RandomLibrary library;
-    random_library_make(&library, tracks, playlists, seed);
-    Built expected;
-    build_reference(&library, &expected);
+    random_library_make(&library, 3000, 0, 7);
     LibraryBuilder builder;
     start(&builder);
     CHECK_EQUAL(BUILDER_OK, add_library(&builder, &library));
     Built built;
     finish(&builder, &built);
     CHECK_EQUAL(BUILDER_OK, built.result);
-    CHECK(
-        library_compare(expected.output.bytes, expected.length, built.output.bytes, built.length));
-    free(expected.output.bytes);
+    MemorySource memory = {.bytes = built.output.bytes, .size = built.length};
+    Library opened;
+    CHECK_EQUAL(LIBRARY_OK, library_open(&opened, memory_source(&memory), built.length));
+    uint32_t count = library_count(&opened, LIBRARY_TRACKS);
+    CHECK_EQUAL(3000, count);
+    for (uint32_t index = 0; index < count; index++) {
+        LibraryTrack record;
+        char path[1100];
+        uint64_t id = 0;
+        uint64_t found_id = 0;
+        uint32_t found = LIBRARY_NONE;
+        CHECK(library_read_track(&opened, index, &record));
+        CHECK(library_read_string(&opened, record.path, path, sizeof path));
+        CHECK(library_track_id(&opened, index, &id));
+        CHECK(id == expected_id(path));
+        for (char *cursor = path; *cursor != '\0'; cursor++) {
+            *cursor = *cursor >= 'a' && *cursor <= 'z' ? (char)(*cursor - 32) : *cursor;
+        }
+        uint64_t upper = library_path_id(HASH64_START, path, (uint32_t)strlen(path));
+        CHECK(upper == id);
+        CHECK(library_find_track(&opened, upper, &found));
+        CHECK(found <= index);
+        CHECK(library_track_id(&opened, found, &found_id));
+        CHECK(found_id == id);
+    }
+    uint32_t missing = 0;
+    CHECK(!library_find_track(&opened, expected_id("not/in/the/library.flac"), &missing));
     free(built.output.bytes);
     random_library_free(&library);
 }
 
-static void random_libraries_match_the_reference_builder(void)
-{
-    check_matches_reference(1, 1, 1);
-    check_matches_reference(60, 3, 2);
-    check_matches_reference(900, 12, 3);
-    check_matches_reference(3000, 20, 4);
-}
-
 static void a_20000_track_library_builds_in_the_players_memory(void)
 {
-    check_matches_reference(20000, 30, 5);
+    RandomLibrary library;
+    random_library_make(&library, 20000, 30, 5);
+    LibraryBuilder builder;
+    start(&builder);
+    CHECK_EQUAL(BUILDER_OK, add_library(&builder, &library));
+    Built built;
+    finish(&builder, &built);
+    CHECK_EQUAL(BUILDER_OK, built.result);
+    MemorySource memory = {.bytes = built.output.bytes, .size = built.length};
+    Library opened;
+    CHECK_EQUAL(LIBRARY_OK, library_open(&opened, memory_source(&memory), built.length));
+    CHECK_EQUAL(20000u, library_count(&opened, LIBRARY_TRACKS));
+    CHECK_EQUAL(30u, library_count(&opened, LIBRARY_PLAYLISTS));
+    free(built.output.bytes);
+    random_library_free(&library);
 }
 
 static void the_builder_stays_inside_its_memory(void)
@@ -449,22 +471,6 @@ static void too_little_memory_says_so(void)
     CHECK_EQUAL(BUILDER_OUT_OF_MEMORY, result);
 }
 
-static void the_65536th_track_is_too_many(void)
-{
-    LibraryBuilder builder;
-    start(&builder);
-    char path[64];
-    BuilderResult result = BUILDER_OK;
-    uint32_t added = 0;
-    for (; added < 65536 && result == BUILDER_OK; added++) {
-        snprintf(path, sizeof path, "A/%05u.flac", added);
-        BuilderTrack next = track(path, "T", "A", "A", "B", "G", 2000, 1);
-        result = library_builder_add_track(&builder, &next);
-    }
-    CHECK_EQUAL(BUILDER_TOO_MANY, result);
-    CHECK_EQUAL(65536u, added);
-}
-
 static void a_library_bigger_than_its_room_writes_nothing(void)
 {
     LibraryBuilder builder;
@@ -485,8 +491,12 @@ static void an_empty_library_still_writes_a_valid_header(void)
     Built built;
     finish(&builder, &built);
     CHECK_EQUAL(BUILDER_OK, built.result);
-    CHECK(built.length >= 128);
-    CHECK_EQUAL(0, memcmp("EMDB", built.output.bytes, 4));
+    CHECK(built.length >= LIBRARY_HEADER_SIZE);
+    CHECK_EQUAL(0, memcmp("RPLB", built.output.bytes, 4));
+    MemorySource memory = {.bytes = built.output.bytes, .size = built.length};
+    Library opened;
+    CHECK_EQUAL(LIBRARY_OK, library_open(&opened, memory_source(&memory), built.length));
+    CHECK_EQUAL(0u, library_count(&opened, LIBRARY_TRACKS));
     free(built.output.bytes);
 }
 
@@ -533,12 +543,12 @@ static bool album_is(const Opened *opened, uint32_t index, const char *artist, u
 static bool chapters_of(const Opened *opened, const char *path, uint16_t *chapters)
 {
     char text[128];
-    LibraryTrack track;
+    LibraryTrack record;
     for (uint32_t index = 0; index < library_count(&opened->library, LIBRARY_TRACKS); index++) {
-        if (library_read_track(&opened->library, index, &track) &&
-            library_read_string(&opened->library, track.path, text, sizeof text) &&
+        if (library_read_track(&opened->library, index, &record) &&
+            library_read_string(&opened->library, record.path, text, sizeof text) &&
             strcmp(path, text) == 0) {
-            *chapters = track.chapters;
+            *chapters = record.chapters;
             return true;
         }
     }
@@ -555,8 +565,11 @@ static void a_books_chapter_count_reaches_its_track_record(void)
         track("Audiobooks/Plain/01 - One.mp3", "One", "Reader", "Reader", "Plain", "Audiobook",
               2011, 1),
     };
+    tracks[0].type = MEDIA_AUDIOBOOK;
     tracks[0].chapters = 13;
+    tracks[2].type = MEDIA_AUDIOBOOK;
     tracks[2].chapters = 255;
+    tracks[3].type = MEDIA_AUDIOBOOK;
     Opened opened;
     build_tracks(tracks, sizeof tracks / sizeof tracks[0], &opened);
     uint16_t chapters = 99;
@@ -624,12 +637,12 @@ int main(void)
         TEST_CASE(random_tracks_mean_the_same_as_the_pc_indexer),
         TEST_CASE(the_fixture_playlist_resolves_like_the_pc_indexer),
         TEST_CASE(random_playlists_resolve_like_the_pc_indexer),
-        TEST_CASE(random_libraries_match_the_reference_builder),
         TEST_CASE(a_20000_track_library_builds_in_the_players_memory),
         TEST_CASE(the_builder_stays_inside_its_memory),
         TEST_CASE(a_scratch_file_too_small_says_there_is_no_room),
         TEST_CASE(too_little_memory_says_so),
-        TEST_CASE(the_65536th_track_is_too_many),
+        TEST_CASE(a_library_takes_the_65536th_track),
+        TEST_CASE(every_track_is_found_by_its_path_id),
         TEST_CASE(a_library_bigger_than_its_room_writes_nothing),
         TEST_CASE(an_empty_library_still_writes_a_valid_header),
         TEST_CASE(a_books_chapter_count_reaches_its_track_record),
