@@ -99,13 +99,14 @@ static void a_file_preset_is_loaded_and_applied(void)
 {
     static const char TEXT[] = "Preamp: -1 dB\n"
                                "Filter 1: ON PK Fc 1000 Hz Gain 2 dB Q 1.5\n";
-    EqualizerChoice choice = {.preset = EQUALIZER_PRESET_FILE, .preset_name = "test.txt"};
-    uint8_t bytes[EQUALIZER_FILE_SIZE];
-    equalizer_file_encode(&choice, bytes);
     fake_hal_reset();
-    fake_hal_add_file(EQUALIZER_STORE_PATH, bytes, sizeof bytes);
+    settings_store_load(&settings);
+    settings.settings.eq_preset = EQUALIZER_PRESET_FILE;
+    strcpy(settings.settings.eq_name, "test.txt");
+    CHECK(settings_store_save(&settings));
     fake_hal_add_file("/EQ/test.txt", (const uint8_t *)TEXT, sizeof TEXT - 1);
-    equalizer_store_load(&equalizer);
+    settings_store_load(&settings);
+    equalizer_store_load(&equalizer, &settings);
     CHECK(equalizer_store_apply(&equalizer));
     CHECK_EQUAL(EQUALIZER_PRESET_FILE, equalizer.choice.preset);
     CHECK_EQUAL(1, fake_hal_equalizer().band_count);
@@ -115,12 +116,13 @@ static void a_file_preset_is_loaded_and_applied(void)
 
 static void a_missing_file_preset_falls_back_to_off(void)
 {
-    EqualizerChoice choice = {.preset = EQUALIZER_PRESET_FILE, .preset_name = "missing.txt"};
-    uint8_t bytes[EQUALIZER_FILE_SIZE];
-    equalizer_file_encode(&choice, bytes);
     fake_hal_reset();
-    fake_hal_add_file(EQUALIZER_STORE_PATH, bytes, sizeof bytes);
-    equalizer_store_load(&equalizer);
+    settings_store_load(&settings);
+    settings.settings.eq_preset = EQUALIZER_PRESET_FILE;
+    strcpy(settings.settings.eq_name, "missing.txt");
+    CHECK(settings_store_save(&settings));
+    settings_store_load(&settings);
+    equalizer_store_load(&equalizer, &settings);
     CHECK(!equalizer_store_apply(&equalizer));
     CHECK_EQUAL(EQUALIZER_PRESET_OFF, equalizer.choice.preset);
     CHECK_EQUAL('\0', equalizer.choice.preset_name[0]);

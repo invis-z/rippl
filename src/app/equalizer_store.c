@@ -10,7 +10,6 @@ enum {
     MISSING_NONE = 0
 };
 
-const char EQUALIZER_STORE_PATH[] = "/.rippl/equaliser.bin";
 const char EQUALIZER_FOLDER_PATH[] = "/EQ";
 
 static bool name_valid(const char *name)
@@ -57,36 +56,6 @@ static void copy_name(char *destination, const char *source)
     destination[index] = '\0';
 }
 
-static bool read_choice(uint8_t *bytes, uint32_t *length)
-{
-    HalFile file;
-    if (!hal_file_open(&file, EQUALIZER_STORE_PATH)) {
-        return false;
-    }
-    *length = file.size < EQUALIZER_FILE_SIZE ? file.size : EQUALIZER_FILE_SIZE;
-    bool read = *length >= 20 && hal_file_read(file, 0, bytes, *length);
-    hal_file_close(&file);
-    return read;
-}
-
-static void remember(EqualizerStore *store, const uint8_t *bytes)
-{
-    for (int index = 0; index < EQUALIZER_FILE_SIZE; index++) {
-        store->saved[index] = bytes[index];
-    }
-    store->has_saved = true;
-}
-
-static bool unchanged(const EqualizerStore *store, const uint8_t *bytes)
-{
-    for (int index = 0; index < EQUALIZER_FILE_SIZE; index++) {
-        if (store->saved[index] != bytes[index]) {
-            return false;
-        }
-    }
-    return store->has_saved;
-}
-
 static bool read_preset(void *context, uint32_t offset, char *buffer, uint32_t length)
 {
     const HalFile *file = context;
@@ -99,12 +68,6 @@ bool equalizer_store_file_curve(const char *name, EqualizerCurve *curve, Equaliz
     if (error == NULL) {
         error = &local;
     }
-#ifdef RIPPL_EQ_FILES_HIDDEN
-    (void)name;
-    (void)curve;
-    error->problem = EQUALIZER_TEXT_UNREADABLE;
-    return false;
-#endif
     char path[PATH_CAPACITY];
     if (!make_path(path, name)) {
         error->problem = EQUALIZER_TEXT_UNREADABLE;
@@ -131,40 +94,39 @@ bool equalizer_store_file_curve(const char *name, EqualizerCurve *curve, Equaliz
     return parsed;
 }
 
-void equalizer_store_load(EqualizerStore *store)
+void equalizer_store_load(EqualizerStore *store, SettingsStore *settings)
 {
-    uint8_t bytes[EQUALIZER_FILE_SIZE] = {0};
-    uint32_t length = 0;
-    if (!read_choice(bytes, &length) || !equalizer_file_decode(bytes, length, &store->choice)) {
-        store->choice = equalizer_file_defaults();
-        equalizer_file_encode(&store->choice, bytes);
-        length = EQUALIZER_FILE_SIZE;
+    *store = (EqualizerStore){.choice = {.preset = EQUALIZER_PRESET_OFF}, .settings = settings};
+    if (settings == NULL) {
+        return;
     }
-    for (uint32_t index = length; index < EQUALIZER_FILE_SIZE; index++) {
-        bytes[index] = 0;
+    if (settings->settings.eq_preset == EQUALIZER_PRESET_FILE &&
+        name_valid(settings->settings.eq_name)) {
+        store->choice.preset = EQUALIZER_PRESET_FILE;
+        copy_name(store->choice.preset_name, settings->settings.eq_name);
     }
-    remember(store, bytes);
 }
 
 bool equalizer_store_save(EqualizerStore *store)
 {
-    uint8_t bytes[EQUALIZER_FILE_SIZE];
-    equalizer_file_encode(&store->choice, bytes);
-    if (unchanged(store, bytes)) {
+    if (store->settings == NULL) {
         return true;
     }
-    if (!hal_file_write(EQUALIZER_STORE_PATH, bytes, sizeof bytes)) {
-        return false;
+    store->settings->settings.eq_preset = (uint8_t)store->choice.preset;
+    for (uint32_t index = 0; index < SETTINGS_EQ_NAME_CAPACITY; index++) {
+        store->settings->settings.eq_name[index] = '\0';
     }
-    remember(store, bytes);
-    return true;
+    if (store->choice.preset == EQUALIZER_PRESET_FILE) {
+        copy_name(store->settings->settings.eq_name, store->choice.preset_name);
+    }
+    return settings_store_save(store->settings);
 }
 
 bool equalizer_store_apply(EqualizerStore *store)
 {
     if (store->choice.preset != EQUALIZER_PRESET_FILE) {
-        EqualizerCurve curve = equalizer_file_curve(&store->choice);
-        hal_audio_set_equalizer(&curve);
+        EqualizerCurve flat = {0};
+        hal_audio_set_equalizer(&flat);
         return true;
     }
     EqualizerCurve curve;
