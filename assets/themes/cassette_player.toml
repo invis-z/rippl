@@ -25,3 +25,4 @@ chevron = "#78787c"
 file = "cassette_player.scene"
 whole_screen = true
 smooth = true
+landscape = true
