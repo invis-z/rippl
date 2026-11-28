@@ -278,7 +278,7 @@ Asset kinds:
 
 - `0`: Landscape wallpaper
 - `1`: Portrait wallpaper
-- `2`: Now Playing scene (flags: bit 0 = own header colours)
+- `2`: Now Playing scene (flags: bit 0 = own header colours, bit 1 = whole screen, bit 2 = 50 ms smooth redraw)
 - `3`: Home scene
 - `4`–`7`: Editor-only scene source and design metadata (ignored by the player)
 

@@ -11,13 +11,13 @@ Rippl gives the Echo Mini an iPod-style Cover Flow browser, a music library buil
 
 - **Playback:** FLAC, ALAC, WAV, MP3, AAC, Opus and QOA, gapless, from 8 kHz to 384 kHz, 32-bit FLAC and ALAC up to 96 kHz. Low-rate files are upsampled with a proper filter.
 - **Library:** Cover Flow, Artists, Album Artists, Albums, Genres, Folders, All Songs, M3U playlists and Favourites, built on the player and kept current by incremental rescans.
-- **Now Playing:** the cover with lyrics from `.lrc` files, or one of four animated faces: Cassette, VU meters, Turntable and LCD deck.
+- **Now Playing:** the cover with lyrics from `.lrc` files, or one of three animated faces: Mixtape, Turntable and Cassette Player.
 - **Queue:** shuffle by song or album, repeat, Up Next, and resume after power-off.
 - **Equaliser:** parametric presets from Equalizer APO and AutoEQ files.
 - **Audiobooks and podcasts:** their own shelves, with a bookmark for every book and episode, and `.m4b` chapters.
 - **Bluetooth headphones:** pairing, six remembered devices, automatic reconnection.
 - **USB:** both drives as mass storage, a USB DAC, or a Hi-Res DAC up to 384 kHz.
-- **And more:** portrait mode, nine themes, a clock with daylight saving, 18 languages, CJK names, screen-off controls, and updates by copying a file.
+- **And more:** portrait mode, 12 themes, a clock with daylight saving, 18 languages, CJK names, screen-off controls, and updates by copying a file.
 
 ## Getting started
 

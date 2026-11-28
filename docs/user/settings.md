@@ -21,7 +21,6 @@ Volume has 85 steps of 1 dB.
 | Theme | Dark (default), Light, High contrast, then up to eight theme files from `Themes` on the player's internal drive ([themes](themes.md)) |
 | Accent colour | The selection bar's colour, on Dark and Light |
 | Highlight | Gradient or flat, on themes with a gradient bar |
-| Now Playing | Standard, Cassette, VU meters, Turntable, LCD deck ([playback](playback.md#now-playing)) |
 | Lyrics | On, Off |
 | Brightness, Screen timeout | |
 | Orientation | Landscape, Portrait, Portrait flipped |
@@ -31,7 +30,7 @@ Volume has 85 steps of 1 dB.
 | Shuffle and repeat icons | Show them in the status bar |
 | Clock | Show the time in the status bar |
 
-Cover Flow keeps its black stage on every theme, with the theme's text colours, or the dark look's on light themes such as Light, Paper, Olive and Tape Window. The cover panel on Home takes the theme's background.
+Cover Flow keeps its black stage on every theme, with the theme's text colours, or the dark look's on light themes such as Light, Paper, Olive and Cassette Player. The cover panel on Home takes the theme's background.
 
 ## Library
 

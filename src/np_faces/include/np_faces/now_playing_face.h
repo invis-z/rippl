@@ -8,10 +8,12 @@
 #include "gfx/rect.h"
 #include "playback/player_status.h"
 #include "settings/settings.h"
+#include "ui/list_view.h"
 #include "ui/theme.h"
 
 enum {
-    NP_FACE_TICK_MS = 100
+    NP_FACE_TICK_MS = 100,
+    NP_FACE_SMOOTH_TICK_MS = 50
 };
 
 typedef enum NowPlayingFeedback {
@@ -22,6 +24,23 @@ typedef enum NowPlayingFeedback {
     NOW_PLAYING_FEEDBACK_PAUSE,
     NOW_PLAYING_FEEDBACK_PLAY
 } NowPlayingFeedback;
+
+typedef struct SceneCode {
+    const uint8_t *code;
+    uint32_t code_size;
+    const char *strings;
+    uint32_t strings_size;
+    void *work;
+    uint32_t work_size;
+} SceneCode;
+
+typedef struct SceneMenu {
+    const ListModel *model;
+    int selected;
+    void (*draw)(void *context, Canvas *canvas, Rect area);
+    int (*slot)(void *context, int position);
+    void *context;
+} SceneMenu;
 
 typedef struct NowPlayingFrame {
     const Theme *theme;
@@ -42,15 +61,19 @@ typedef struct NowPlayingFrame {
     uint32_t shown_ms;
     uint32_t tick;
     NowPlayingFeedback feedback;
-    uint8_t face;
+    SceneCode scene;
+    const SceneMenu *menu;
+    void *scratch;
+    uint32_t scratch_size;
+    const uint8_t *(*label_logo)(void);
     bool playing;
     bool scrubbing;
     bool volume_shown;
+    bool flipped;
 } NowPlayingFrame;
 
 typedef struct NowPlayingFaces {
     void (*draw)(const NowPlayingFrame *frame, Canvas *canvas);
-    const ThemeColors *chrome[NP_FACE_COUNT];
 } NowPlayingFaces;
 
 extern const NowPlayingFaces NOW_PLAYING_FACES;

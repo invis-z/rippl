@@ -58,14 +58,6 @@ static void the_faces_carry_their_magic_and_a_draw(void)
     CHECK(NOW_PLAYING_FACES.draw != NULL);
 }
 
-static void every_face_has_chrome_and_standard_has_none(void)
-{
-    CHECK(NOW_PLAYING_FACES.chrome[NP_FACE_STANDARD] == NULL);
-    for (int face = NP_FACE_CASSETTE; face < NP_FACE_COUNT; face++) {
-        CHECK(NOW_PLAYING_FACES.chrome[face] != NULL);
-    }
-}
-
 static void every_face_paints_every_pixel_of_its_area(void)
 {
     CHECK(np_test_for_each_scene(paints_every_area_pixel));
@@ -93,7 +85,7 @@ static void every_badge_kind_paints_cleanly(void)
 
 static void a_face_outside_the_clip_writes_nothing(void)
 {
-    NpTestScene scene = np_test_scene(NP_FACE_CASSETTE, NP_TEST_LAYOUTS[0], NP_TEST_PLAYING);
+    NpTestScene scene = np_test_scene(NP_FACE_MIXTAPE, NP_TEST_LAYOUTS[0], NP_TEST_PLAYING);
     np_test_clear(first);
     Canvas canvas = canvas_make(first, (Rect){0, 0, scene.layout.width, scene.layout.height});
     canvas.clip = (Rect){0, 0, scene.layout.width, scene.layout.area.y};
@@ -115,7 +107,6 @@ int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(the_faces_carry_their_magic_and_a_draw),
-        TEST_CASE(every_face_has_chrome_and_standard_has_none),
         TEST_CASE(every_face_paints_every_pixel_of_its_area),
         TEST_CASE(no_face_writes_outside_its_area),
         TEST_CASE(strip_by_strip_drawing_matches_one_full_draw),

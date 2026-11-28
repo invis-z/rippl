@@ -181,5 +181,9 @@ const uint8_t *hal_system_asset(HalAsset asset)
     if (asset == HAL_ASSET_SPLASH_LOGO && payload >= RIPPL_LOGO_SPLASH_BYTES) {
         return base + OVERLAY_HEADER_BYTES;
     }
+    if (asset == HAL_ASSET_LABEL_LOGO &&
+        payload >= RIPPL_LOGO_SPLASH_BYTES + RIPPL_LOGO_LABEL_BYTES) {
+        return base + OVERLAY_HEADER_BYTES + RIPPL_LOGO_SPLASH_BYTES;
+    }
     return NULL;
 }

@@ -47,7 +47,6 @@ static Settings custom_settings(void)
     settings.options[OPTION_ACCENT] = 3;
     settings.options[OPTION_THEME] = THEME_HIGH_CONTRAST;
     settings.options[OPTION_DRE] = DRE_ON_FIX;
-    settings.options[OPTION_NOW_PLAYING_FACE] = NP_FACE_TURNTABLE;
     strcpy(settings.theme_name, "midnight");
     settings.eq_preset = 1;
     strcpy(settings.eq_name, "warm.txt");

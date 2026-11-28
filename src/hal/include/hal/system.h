@@ -92,7 +92,8 @@ void *hal_system_cover_cache(uint32_t *size);
 uint32_t hal_system_scratch_wipes(void);
 
 typedef enum HalAsset {
-    HAL_ASSET_SPLASH_LOGO
+    HAL_ASSET_SPLASH_LOGO,
+    HAL_ASSET_LABEL_LOGO
 } HalAsset;
 
 const uint8_t *hal_system_asset(HalAsset asset);
