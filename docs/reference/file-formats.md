@@ -3,7 +3,7 @@
 The files Rippl keeps in `/.rippl/` on the microSD card, plus read-only packs in `/:internal/`. Everything is little-endian. Strings are UTF-8 (NFC), NUL-terminated or NUL-padded as noted.
 
 - **Integrity checks:** standard **IEEE CRC-32** (`zlib.crc32`, polynomial `0xEDB88320`, init `0xFFFFFFFF`, final XOR `0xFFFFFFFF`) over the bytes before the checksum unless noted.
-- **Hashes and IDs:** **FNV-1a** (32-bit or 64-bit) is used for lookup keys and IDs (path IDs, album keys, folder keys, cover stamps), not for integrity checks.
+- **Hashes and IDs:** **FNV-1a** (32-bit or 64-bit) is used for lookup keys and IDs (path IDs, album keys, folder keys, EQ curve keys, cover stamps), not for integrity checks.
 - **Damaged or missing files:** any file, slot or sector whose magic, version, bounds or CRC-32 fails reads as empty or default.
 
 How the library is built is in [library internals](../development/library-internals.md).
@@ -31,6 +31,8 @@ Every binary file, A/B slot and shard header sector starts with the same 8-byte 
 | `/.rippl/library/Lnnnn.BIN` | `RPLB` *(stream 0)* | 1 MiB (on demand) | Player | Pool 0 segments: library index, album table, bookmark table, scan cache A/B, scratch |
 | `/.rippl/covers/Cnnnn.BIN` | `RPCV` | 4 MiB (on demand) | Player | Pool 1 segments: 512 B header + 132 sector-aligned covers (`31,744 B` each) |
 | `/.rippl/bookmarks/Bnnnn.BIN` | `RPBK` | 16,896 B (on demand) | Player | 512 B header + 512 × 32 B audiobook and podcast bookmark records |
+| `/.rippl/equaliser/map.bin` | `RPEM` | 512 B | Player | Preset curve key to fit slot map (100 slots) |
+| `/.rippl/equaliser/Enn.BIN` | `RPEF` | 4,096 B (on demand) | Player | Fitted EQ filter stages per sample rate (`E00.BIN`–`E99.BIN`) |
 | `/:internal/Languages/*.bin` | `RPLN` | ≤ 16 KiB (read-only) | `lang_pack.py`, Built-in | Language translation packs |
 
 `/` is strictly the microSD card (media, `/EQ/`, and `/.rippl/`). Internal storage (`/:internal/`) is read-only on the player and holds only system files (`/:internal/Languages/`, and firmware images); it is never scanned or browsed for media.
@@ -228,12 +230,36 @@ Packed stream of variable-length records (max 4,096 B each) written in walk orde
 | 8 | 800 | `u64[100]` | Track path IDs (`0..count-1` active, rest `0`) |
 | 808 | 4 | `u32` | IEEE CRC-32 over bytes `0..807` |
 
+## Equaliser fits (`equaliser/map.bin` and `equaliser/Enn.BIN`)
+
+### `equaliser/map.bin` (`RPEM`)
+
+512 bytes pre-allocated (412 bytes used).
+
+| Offset | Size | Type | Field |
+|---|---|---|---|
+| 0 | 8 | header | `RPEM`, `version = 1`, `flags = 0`, `extra = 100` (slot count) |
+| 8 | 400 | `u32[100]` | Curve keys (FNV-1a), one per slot `E00.BIN`–`E99.BIN` (`0` = empty) |
+| 408 | 4 | `u32` | IEEE CRC-32 over bytes `0..407` |
+
+### `equaliser/E00.BIN`–`E99.BIN` (`RPEF`)
+
+4,096 bytes per slot, allocated on demand.
+
+| Offset | Size | Type | Field |
+|---|---|---|---|
+| 0 | 8 | header | `RPEF`, `version = 1`, `flags = 0`, `extra = entry_count` (`0..11`) |
+| 8 | 4 | `u32` | `curve_key` (FNV-1a over fit method, target rate and filter specs) |
+| 12 | 4 | `u32` | `target_rate` (Hz) |
+| 16 | `178 × n` | entries | Each: `u32 rate`, `u16 worst_error_cB`, `u8 stage_count`, `u8` 0, `10 × 17 B` stages (`i32 g`, `i32 a1`, `i32 m1`, `i32 m2`, `u8 band_and_fine`) |
+| `16 + 178 × n` | 4 | `u32` | IEEE CRC-32 over all preceding bytes |
+
 ## Unified log (`rippl.log`)
 
 Replaces `rescan_times.bin` and `update.bin`.
 
 - **Banner (bytes `0..511`):** 8 lines of 63 ASCII characters + `\n` (`512 B`). Line 0 is `### FFFFFFFF SSSSSSSS CCCCCCCC ################################`, where `FFFFFFFF` is the bitmask of active warnings (bit 0: card full, bit 1: couldn't save bookmark, bit 2: couldn't save settings, bit 3: couldn't save library, bit 4: couldn't save log, bit 5: last update failed), `SSSSSSSS` is the recovery session counter, and `CCCCCCCC` is the IEEE CRC-32 of the 8-byte little-endian pair `(flags, session)`. Lines 1–6 hold human-readable status text (space-padded); line 7 is a `#` border.
-- **Log lines (bytes `512+`):** `[YYYY-MM-DD HH:MM:SS] text\n` (or `[0000-00-00 HH:MM:SS]` uptime when the RTC is unset). Always logs errors (capped at 64 entries per session), card-full events, firmware update outcomes and recovery logs; when **Debug log** is enabled in Diagnostics, also logs rescan timings.
+- **Log lines (bytes `512+`):** `[YYYY-MM-DD HH:MM:SS] text\n` (or `[0000-00-00 HH:MM:SS]` uptime when the RTC is unset). Always logs errors (capped at 64 entries per session), card-full events, firmware update outcomes and recovery logs; when **Debug log** is enabled in Diagnostics, also logs rescan and EQ fit timings.
 
 ## Language packs (`/:internal/Languages/*.bin`, `RPLN`)
 

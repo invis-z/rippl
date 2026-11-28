@@ -25,6 +25,7 @@ void fake_hal_set_microseconds_per_read(uint32_t step_us);
 uint32_t fake_hal_microseconds(void);
 void fake_hal_refuse_clock_switch(void);
 void fake_hal_audio_set_idle(bool idle);
+uint32_t fake_hal_equalizer_fit_slot(void);
 int fake_hal_keep_alive_count(void);
 void fake_hal_set_restart_pending(bool pending);
 void fake_hal_set_np_faces(bool present);

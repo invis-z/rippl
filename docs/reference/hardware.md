@@ -99,7 +99,8 @@ Read through the ADC. Rippl shuts down below 3450 mV, as FiiO's firmware does.
 | `0x038000` | 36 KB | Resident tables (`RRES`, up to 24 KB) |
 | `0x041000` | 96 KB | Rescan overlay (`ROVL`) |
 | `0x059000` | 72 KB | USB overlay (`RUSB`) |
-| `0x075000` | 4 × 132 KB | Core 1 programs: MP3, FLAC, AAC, Opus (`RC1M`) |
+| `0x06B000` | 40 KB | EQ fit overlay (`REQF`) |
+| `0x075000` | 5 × 132 KB | Core 1 programs: MP3, FLAC, AAC, Opus, EQ fit (`RC1M`) |
 | `0x11A000` | 512 B | Glyph table (`RGPT`) |
 | `0x11A200`–`0x74C000` | | Glyph faces and language packs |
 

@@ -341,8 +341,9 @@ static int worst_error_against_a_double_model(EqualizerCurve curve, uint32_t rat
         double x = sample * 16.0 * preamp;
         for (int index = 0; index < chain->stage_count; index++) {
             EqualizerStage stage = chain->stages[index];
-            double g = stage.g / 16384.0;
-            double v1 = stage.a1 / 16384.0 * (band[index] + g * (x - low[index]));
+            double g = stage.fine ? stage.g / 1048576.0 : stage.g / 16384.0;
+            double a1 = stage.fine ? 1.0 - stage.a1 / 262144.0 : stage.a1 / 16384.0;
+            double v1 = a1 * (band[index] + g * (x - low[index]));
             double v2 = low[index] + g * v1;
             band[index] = 2.0 * v1 - band[index];
             low[index] = 2.0 * v2 - low[index];
@@ -545,6 +546,21 @@ static void shelves_at_the_q_cap_hold_a_full_scale_tone(void)
     }
 }
 
+static void a_shelf_near_the_top_of_the_range_keeps_its_frequency(void)
+{
+    EqualizerCurve curve = {.bands = {{.filter = EQUALIZER_HIGH_SHELF,
+                                       .frequency_hz = 21500,
+                                       .gain_tenths = 120,
+                                       .q_hundredths = 71}},
+                            .band_count = 1};
+    Equalizer equalizer;
+    equalizer_init(&equalizer);
+    equalizer_set_rate(&equalizer, 48000);
+    equalizer_set_curve(&equalizer, &curve);
+    CHECK_EQUAL(1, equalizer.current.stage_count);
+    CHECK(equalizer.current.stages[0].g > 0);
+}
+
 static void a_deep_file_preamp_is_honoured(void)
 {
     EqualizerCurve curve = {.band_count = 0, .preamp_set = 1, .preamp_tenths = -240};
@@ -608,6 +624,7 @@ int main(void)
         TEST_CASE(a_preamp_only_curve_is_active),
         TEST_CASE(a_file_preamp_never_removes_automatic_headroom),
         TEST_CASE(a_band_too_high_for_the_rate_is_skipped_alone),
+        TEST_CASE(a_shelf_near_the_top_of_the_range_keeps_its_frequency),
         TEST_CASE(a_deep_file_preamp_is_honoured),
         TEST_CASE(a_reset_clears_the_filter_state),
         TEST_CASE(a_reset_applies_a_pending_curve),
