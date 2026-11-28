@@ -8,7 +8,10 @@ enum {
     START_MS = 1000,
     TEN_MINUTES_MS = 10 * 60 * 1000,
     UNIX_2026_11_05_NOON = 1793880000,
+    UNIX_2026_07_01_NOON = 1782907200,
+    UNIX_2026_03_29_ONE_UTC = 1774746000,
     PLUS_ONE_HOUR = 60,
+    MINUS_FIVE_HOURS = -300,
     SECONDS_PER_HOUR = 3600
 };
 
@@ -160,6 +163,75 @@ static void a_software_clock_keeps_running_when_the_chip_stops_answering(void)
     CHECK_EQUAL(20, now_at(START_MS + 2 * TEN_MINUTES_MS).minute);
 }
 
+static void choosing_daylight_saving_in_summer_keeps_the_time_shown(void)
+{
+    start();
+    settings.options[OPTION_TIME_ZONE] = wall_clock_zone_of(120);
+    fake_hal_set_time(chip_at(2026, 7, 1, 14, 0, 0));
+    clock_store_start(&store, &settings, START_MS);
+    CHECK(clock_store_set_daylight(&store, &settings, DAYLIGHT_CHOICE_EUROPE, START_MS));
+    CHECK_EQUAL(DAYLIGHT_CHOICE_EUROPE, settings.options[OPTION_DAYLIGHT]);
+    CHECK_EQUAL(14, now_at(START_MS).hour);
+    CHECK_EQUAL(13, fake_hal_time().hour);
+    CHECK_EQUAL(wall_clock_zone_of(PLUS_ONE_HOUR), settings.options[OPTION_TIME_ZONE]);
+    CHECK(clock_store_set_daylight(&store, &settings, DAYLIGHT_CHOICE_OFF, START_MS));
+    CHECK_EQUAL(14, now_at(START_MS).hour);
+    CHECK_EQUAL(14, fake_hal_time().hour);
+    CHECK_EQUAL(wall_clock_zone_of(120), settings.options[OPTION_TIME_ZONE]);
+    CHECK(!clock_store_set_daylight(&store, &settings, DAYLIGHT_CHOICE_COUNT, START_MS));
+}
+
+static void choosing_daylight_saving_in_winter_changes_nothing_else(void)
+{
+    start();
+    settings.options[OPTION_TIME_ZONE] = wall_clock_zone_of(PLUS_ONE_HOUR);
+    fake_hal_set_time(chip_at(2026, 1, 15, 9, 0, 0));
+    clock_store_start(&store, &settings, START_MS);
+    CHECK(clock_store_set_daylight(&store, &settings, DAYLIGHT_CHOICE_EUROPE, START_MS));
+    CHECK_EQUAL(0, fake_hal_time_write_count());
+    CHECK_EQUAL(9, now_at(START_MS).hour);
+    CHECK_EQUAL(wall_clock_zone_of(PLUS_ONE_HOUR), settings.options[OPTION_TIME_ZONE]);
+}
+
+static void the_time_set_by_hand_is_the_time_shown(void)
+{
+    start();
+    settings.options[OPTION_DAYLIGHT] = DAYLIGHT_CHOICE_US_CANADA;
+    fake_hal_set_time((HalTime){.present = true, .low_voltage = true});
+    clock_store_start(&store, &settings, START_MS);
+    WallCivil summer = {2026, 7, 1, 8, 0, 0};
+    CHECK(clock_store_set(&store, &settings, &summer, wall_clock_zone_of(MINUS_FIVE_HOURS),
+                          START_MS));
+    CHECK_EQUAL(7, fake_hal_time().hour);
+    CHECK_EQUAL(8, now_at(START_MS).hour);
+    uint32_t unix_time = 0;
+    CHECK(wall_clock_unix(&store.clock, START_MS, &unix_time));
+    CHECK_EQUAL(UNIX_2026_07_01_NOON, unix_time);
+    WallCivil winter = {2026, 12, 1, 8, 0, 0};
+    CHECK(clock_store_set(&store, &settings, &winter, wall_clock_zone_of(MINUS_FIVE_HOURS),
+                          START_MS));
+    CHECK_EQUAL(8, fake_hal_time().hour);
+    CHECK_EQUAL(8, now_at(START_MS).hour);
+}
+
+static void the_clock_springs_forward_by_itself(void)
+{
+    start();
+    settings.options[OPTION_TIME_ZONE] = wall_clock_zone_of(PLUS_ONE_HOUR);
+    settings.options[OPTION_DAYLIGHT] = DAYLIGHT_CHOICE_EUROPE;
+    fake_hal_set_time(chip_at(2026, 3, 29, 1, 59, 59));
+    clock_store_start(&store, &settings, START_MS);
+    WallCivil before = now_at(START_MS);
+    CHECK_EQUAL(1, before.hour);
+    CHECK_EQUAL(59, before.minute);
+    WallCivil after = now_at(START_MS + 1000);
+    CHECK_EQUAL(3, after.hour);
+    CHECK_EQUAL(0, after.minute);
+    uint32_t unix_time = 0;
+    CHECK(wall_clock_unix(&store.clock, START_MS + 1000, &unix_time));
+    CHECK_EQUAL(UNIX_2026_03_29_ONE_UTC, unix_time);
+}
+
 static void setting_the_time_by_hand_writes_the_chip_and_keeps_the_zone(void)
 {
     start();
@@ -213,6 +285,10 @@ int main(void)
         TEST_CASE(setting_the_time_by_hand_wins_over_an_early_chip),
         TEST_CASE(the_chip_is_read_again_every_ten_minutes),
         TEST_CASE(a_software_clock_keeps_running_when_the_chip_stops_answering),
+        TEST_CASE(choosing_daylight_saving_in_summer_keeps_the_time_shown),
+        TEST_CASE(choosing_daylight_saving_in_winter_changes_nothing_else),
+        TEST_CASE(the_time_set_by_hand_is_the_time_shown),
+        TEST_CASE(the_clock_springs_forward_by_itself),
         TEST_CASE(setting_the_time_by_hand_writes_the_chip_and_keeps_the_zone),
         TEST_CASE(setting_the_time_without_a_chip_still_runs_the_clock),
         TEST_CASE(the_zone_setting_is_taken_from_the_settings_at_start),

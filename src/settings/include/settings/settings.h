@@ -84,8 +84,18 @@ typedef enum SettingOption {
     OPTION_NOW_PLAYING_FACE,
     OPTION_PLAY_MODE_ICONS,
     OPTION_DRE,
+    OPTION_DAYLIGHT,
     SETTINGS_OPTION_COUNT
 } SettingOption;
+
+typedef enum DaylightChoice {
+    DAYLIGHT_CHOICE_OFF,
+    DAYLIGHT_CHOICE_EUROPE,
+    DAYLIGHT_CHOICE_US_CANADA,
+    DAYLIGHT_CHOICE_AUSTRALIA,
+    DAYLIGHT_CHOICE_NEW_ZEALAND,
+    DAYLIGHT_CHOICE_COUNT
+} DaylightChoice;
 
 typedef enum DreMode {
     DRE_OFF,
