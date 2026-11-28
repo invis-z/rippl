@@ -442,7 +442,7 @@ static void load_lyrics(NowPlayingScreen *now_playing, const LibraryTrack *track
     }
 }
 
-static void load_texts(NowPlayingScreen *now_playing, uint16_t track_index)
+static void load_texts(NowPlayingScreen *now_playing, uint32_t track_index)
 {
     const Library *library = now_playing->config.library;
     LibraryTrack track;
@@ -451,7 +451,15 @@ static void load_texts(NowPlayingScreen *now_playing, uint16_t track_index)
     now_playing->title[0] = '\0';
     now_playing->artist[0] = '\0';
     now_playing->album[0] = '\0';
+    now_playing->album_index = LIBRARY_NONE;
     now_playing->lyrics.ready = false;
+    if (track_index == LIBRARY_NONE) {
+        (void)player_folder_title(now_playing->config.player, now_playing->title,
+                                  NOW_PLAYING_TEXT_CAPACITY);
+        (void)player_folder_subtitle(now_playing->config.player, now_playing->artist,
+                                     NOW_PLAYING_TEXT_CAPACITY);
+        return;
+    }
     if (!library_read_track(library, track_index, &track)) {
         return;
     }
@@ -470,11 +478,14 @@ static void refresh(NowPlayingScreen *now_playing, uint32_t now_ms)
 {
     now_playing->now_ms = now_ms;
     now_playing->status = player_status(now_playing->config.player);
-    bool changed = !now_playing->has_text || now_playing->text_track != now_playing->status.track;
+    uint32_t token = now_playing->config.player->current_token;
+    bool changed = !now_playing->has_text || now_playing->text_track != now_playing->status.track ||
+                   now_playing->text_token != token;
     if (now_playing->status.has_track && changed) {
         load_texts(now_playing, now_playing->status.track);
         now_playing->has_text = true;
         now_playing->text_track = now_playing->status.track;
+        now_playing->text_token = token;
         now_playing->text_changed_ms = now_ms;
     }
 }
@@ -542,7 +553,8 @@ static void update(void *context, uint32_t now_ms)
     NowPlayingScreen *now_playing = context;
     refresh(now_playing, now_ms);
     follow_lyrics(now_playing, now_ms);
-    if (now_playing->config.covers != NULL && now_playing->status.has_track) {
+    if (now_playing->config.covers != NULL && now_playing->status.has_track &&
+        now_playing->album_index != LIBRARY_NONE) {
         cover_cache_load_full(now_playing->config.covers, now_playing->album_index);
     }
 }
@@ -550,7 +562,7 @@ static void update(void *context, uint32_t now_ms)
 static bool current_cover(const NowPlayingScreen *now_playing, Image *image)
 {
     const CoverCache *covers = now_playing->config.covers;
-    return covers != NULL && now_playing->has_text &&
+    return covers != NULL && now_playing->has_text && now_playing->album_index != LIBRARY_NONE &&
            cover_cache_full(covers, now_playing->album_index, image) == COVER_LOADED;
 }
 

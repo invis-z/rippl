@@ -4,7 +4,9 @@
 #include "check.h"
 #include "default_theme.h"
 #include "fake_hal.h"
+#include "library/bookmarks.h"
 #include "library/library_browse.h"
+#include "library_store.h"
 #include "mp4_book.h"
 #include "player.h"
 #include "screens/now_playing_screen.h"
@@ -24,6 +26,8 @@ enum {
 
 static SpokenLibrary spoken;
 static Library *library;
+static SegmentStore segments;
+static uint8_t bookmark_scratch[4096];
 static Player player;
 static SpokenStore store;
 static BrowsePool pool;
@@ -37,30 +41,34 @@ static bool path_is(const char *actual, const char *expected)
 static void start(void)
 {
     fake_hal_reset();
+    segment_store_open(&segments, library_store_files());
+    segment_store_begin(&segments);
+    CHECK_EQUAL(SCAN_OK, bookmark_table_rebuild(&segments, library, bookmark_scratch,
+                                                sizeof bookmark_scratch));
+    CHECK_EQUAL(SEGMENT_OK, segment_store_commit(&segments));
     player_init(&player, library);
-    spoken_store_load(&store, library);
+    spoken_store_load(&store, library, &segments);
     player_set_resume(&player, spoken_store_resume(&store));
 }
 
-static BrowseQuery folder_of(const char *path, uint32_t *position)
+static BrowseQuery album_of(const char *path, uint32_t *position)
 {
-    uint16_t track = spoken_library_track(library, path);
+    uint32_t track = spoken_library_track(library, path);
     LibraryTrack record;
-    LibraryFolder folder;
-    uint16_t chapter = 0;
-    BrowseQuery query = browse_root_query(BROWSE_FOLDER);
+    uint32_t chapter = 0;
     library_read_track(library, track, &record);
-    library_read_folder(library, record.folder, &folder);
     spoken_chapter_of(library, track, &chapter);
-    browse_child(query, (BrowseItem){.kind = BROWSE_ITEM_FOLDER, .index = record.folder}, &query);
-    *position = (uint32_t)folder.subfolder_count + chapter;
-    return query;
+    *position = chapter;
+    return (BrowseQuery){.kind = BROWSE_ALBUM_TRACKS,
+                         .group = LIBRARY_ALBUMS,
+                         .subject = record.album,
+                         .artist = LIBRARY_NONE};
 }
 
 static void play(const char *path, bool in_order)
 {
     uint32_t position = 0;
-    BrowseQuery source = folder_of(path, &position);
+    BrowseQuery source = album_of(path, &position);
     PlayerListStart list = {
         .source = source, .position = position, .seed = SEED, .in_order = in_order};
     CHECK(player_play_from(&player, list));
@@ -188,12 +196,15 @@ static void the_bookmark_is_saved_to_the_card(void)
     fake_hal_audio_set_position(MIDWAY_MS);
     player_toggle_pause(&player);
     follow(1000);
-    uint32_t size = 0;
-    const uint8_t *bytes = fake_hal_file_bytes(SPOKEN_STORE_PATH, &size);
-    Bookmarks saved;
+    uint32_t track = spoken_library_track(library, SPOKEN_CHAPTER_TWO_PATH);
+    LibraryTrack record;
+    CHECK(library_read_track(library, track, &record));
+    uint32_t row = 0;
+    uint32_t slot = BOOKMARK_NONE;
     Bookmark found;
-    CHECK(bytes != NULL && bookmarks_decode(bytes, size, &saved));
-    CHECK(bookmarks_find(&saved, spoken_bookmark_key(SPOKEN_CHAPTER_TWO_PATH), &found));
+    CHECK(bookmark_table_row_for_album(library, record.album, &row));
+    CHECK(bookmark_table_get(&segments, row, &slot));
+    CHECK(bookmark_read_slot(library_store_files(), slot, &found));
     CHECK_EQUAL(MIDWAY_MS, found.position_ms);
     CHECK_EQUAL(1, found.chapter);
 }

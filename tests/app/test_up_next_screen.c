@@ -93,9 +93,11 @@ static void play_chaptered_book(void)
     uint32_t size = mp4_book_build(book_file, sizeof book_file, CHAPTERS, 3);
     fake_hal_add_file("/Audiobooks/Chaptered Book/Chaptered Book.m4b", book_file, size);
     LibraryTrack record;
-    BrowseQuery query = browse_root_query(BROWSE_FOLDER);
     library_read_track(library, spoken_library_track(library, SPOKEN_CHAPTERED_BOOK_PATH), &record);
-    browse_child(query, (BrowseItem){.kind = BROWSE_ITEM_FOLDER, .index = record.folder}, &query);
+    BrowseQuery query = {.kind = BROWSE_ALBUM_TRACKS,
+                         .group = LIBRARY_ALBUMS,
+                         .subject = record.album,
+                         .artist = LIBRARY_NONE};
     CHECK(player_play_from(&player, (PlayerListStart){.source = query, .in_order = true}));
 }
 

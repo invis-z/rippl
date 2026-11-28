@@ -1,5 +1,4 @@
 add_library(rippl_playback STATIC
-    bookmarks.c
     lyrics.c
     play_queue.c
     resume_state.c

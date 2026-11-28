@@ -1,12 +1,6 @@
 #include "cover_cache.h"
 
-const char COVER_CACHE_PATH[] = "/.rippl/covers.bin";
-
-static bool read_file(void *context, uint32_t offset, void *buffer, uint32_t length)
-{
-    const CoverCache *cache = context;
-    return hal_file_read(cache->file, offset, buffer, length);
-}
+#include "core/i18n.h"
 
 static void clear_slots(CoverCache *cache)
 {
@@ -19,25 +13,15 @@ static void clear_slots(CoverCache *cache)
 
 void cover_cache_close(CoverCache *cache)
 {
-    if (cache->available) {
-        hal_file_close(&cache->file);
-    }
     cache->available = false;
 }
 
-void cover_cache_open(CoverCache *cache, const Library *library)
+void cover_cache_open(CoverCache *cache, const Library *library, SegmentStore *store)
 {
     cache->library = library;
-    cache->available = false;
     clear_slots(cache);
-    if (!hal_file_open(&cache->file, COVER_CACHE_PATH)) {
-        return;
-    }
-    ByteSource source = {.read = read_file, .context = cache};
-    cache->available = covers_open(&cache->covers, source, cache->file.size);
-    if (!cache->available) {
-        hal_file_close(&cache->file);
-    }
+    uint32_t albums = library != NULL ? library_count(library, LIBRARY_ALBUMS) : 0;
+    cache->available = store != NULL && albums > 0 && covers_open(&cache->covers, store, albums);
 }
 
 static int slot_of(int position)
@@ -53,7 +37,7 @@ static CoverState state_of(CoverState state, Image *image, Image loaded)
     return state;
 }
 
-CoverState cover_cache_half(const CoverCache *cache, int position, uint16_t album, Image *image)
+CoverState cover_cache_half(const CoverCache *cache, int position, uint32_t album, Image *image)
 {
     const CoverSlot *slot = &cache->halves[slot_of(position)];
     if (slot->position != position || slot->album != album) {
@@ -63,7 +47,7 @@ CoverState cover_cache_half(const CoverCache *cache, int position, uint16_t albu
     return state_of(slot->state, image, loaded);
 }
 
-CoverState cover_cache_full(const CoverCache *cache, uint16_t album, Image *image)
+CoverState cover_cache_full(const CoverCache *cache, uint32_t album, Image *image)
 {
     if (cache->full_state == COVER_EMPTY || cache->full_album != album) {
         return COVER_EMPTY;
@@ -72,26 +56,23 @@ CoverState cover_cache_full(const CoverCache *cache, uint16_t album, Image *imag
     return state_of(cache->full_state, image, loaded);
 }
 
-static CoverState read_cover(CoverCache *cache, uint16_t album, CoverSize size, Color *pixels)
+static CoverState read_cover(CoverCache *cache, uint32_t album, CoverSize size, Color *pixels)
 {
-    uint32_t record = 0;
-    if (!cache->available) {
-        return COVER_MISSING;
-    }
-    uint32_t key = library_album_key(cache->library, album);
-    bool found = covers_find(&cache->covers, key, &record) &&
-                 covers_read(&cache->covers, record, size, pixels);
+    uint32_t rank = 0;
+    bool found = cache->available && library_album_rank(cache->library, album, &rank) &&
+                 covers_read(&cache->covers, rank, size, pixels);
     return found ? COVER_LOADED : COVER_MISSING;
 }
 
-bool cover_cache_has_cover(CoverCache *cache, uint16_t album)
+bool cover_cache_has_cover(CoverCache *cache, uint32_t album)
 {
-    uint32_t record = 0;
-    return cache->available &&
-           covers_find(&cache->covers, library_album_key(cache->library, album), &record);
+    uint32_t rank = 0;
+    uint32_t slot = 0;
+    return cache->available && library_album_rank(cache->library, album, &rank) &&
+           covers_slot(&cache->covers, rank, &slot);
 }
 
-bool cover_cache_load_half(CoverCache *cache, int position, uint16_t album)
+bool cover_cache_load_half(CoverCache *cache, int position, uint32_t album)
 {
     Image ignored;
     if (cover_cache_half(cache, position, album, &ignored) != COVER_EMPTY) {
@@ -104,7 +85,7 @@ bool cover_cache_load_half(CoverCache *cache, int position, uint16_t album)
     return true;
 }
 
-bool cover_cache_load_full(CoverCache *cache, uint16_t album)
+bool cover_cache_load_full(CoverCache *cache, uint32_t album)
 {
     Image ignored;
     if (cover_cache_full(cache, album, &ignored) != COVER_EMPTY) {
@@ -113,4 +94,50 @@ bool cover_cache_load_full(CoverCache *cache, uint16_t album)
     cache->full_album = album;
     cache->full_state = read_cover(cache, album, COVER_FULL, cache->full);
     return true;
+}
+
+bool cover_cache_is_favorite(CoverCache *cache, uint32_t album)
+{
+    return cache != NULL && cache->available &&
+           covers_album_is_favorite(&cache->covers, cache->library, album);
+}
+
+CoverFavoriteResult cover_cache_toggle_favorite(CoverCache *cache, uint32_t album)
+{
+    bool favorite = false;
+    if (cache == NULL || !cache->available ||
+        !covers_toggle_album_favorite(&cache->covers, cache->library, album, &favorite)) {
+        return COVER_FAVORITE_FAILED;
+    }
+    return favorite ? COVER_FAVORITE_ADDED : COVER_FAVORITE_REMOVED;
+}
+
+uint32_t cover_cache_favorites_revision(const CoverCache *cache)
+{
+    return cache != NULL && cache->available ? cache->covers.revision : 0;
+}
+
+uint32_t cover_cache_favorite_page(CoverCache *cache, uint32_t min_album, uint32_t *albums,
+                                   uint32_t capacity, uint32_t *total)
+{
+    if (cache == NULL || !cache->available) {
+        if (total != NULL) {
+            *total = 0;
+        }
+        return 0;
+    }
+    return covers_favorite_page(&cache->covers, cache->library, min_album, albums, capacity, total);
+}
+
+const char *cover_cache_favorite_message(CoverFavoriteResult result)
+{
+    switch (result) {
+    case COVER_FAVORITE_ADDED:
+        return i18n_text(STR_MENU_FAVORITES_ADDED);
+    case COVER_FAVORITE_REMOVED:
+        return i18n_text(STR_MENU_FAVORITES_REMOVED);
+    case COVER_FAVORITE_FAILED:
+        return i18n_text(STR_MENU_FAVORITES_SAVE_FAILED);
+    }
+    return i18n_text(STR_MENU_FAVORITES_SAVE_FAILED);
 }

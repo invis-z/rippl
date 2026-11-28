@@ -4,7 +4,6 @@
 #include <stdint.h>
 
 #include "gfx/image.h"
-#include "hal/storage.h"
 #include "library/covers.h"
 #include "library/library.h"
 #include "ui/cover_flow.h"
@@ -19,30 +18,39 @@ typedef enum CoverState {
     COVER_MISSING
 } CoverState;
 
+typedef enum CoverFavoriteResult {
+    COVER_FAVORITE_ADDED,
+    COVER_FAVORITE_REMOVED,
+    COVER_FAVORITE_FAILED
+} CoverFavoriteResult;
+
 typedef struct CoverSlot {
     int position;
-    uint16_t album;
+    uint32_t album;
     CoverState state;
     Color pixels[COVER_HALF_PIXELS];
 } CoverSlot;
 
 typedef struct CoverCache {
     const Library *library;
-    HalFile file;
     Covers covers;
     bool available;
     CoverSlot halves[COVER_CACHE_SLOTS];
-    uint16_t full_album;
+    uint32_t full_album;
     CoverState full_state;
     Color full[COVER_FULL_PIXELS];
 } CoverCache;
 
-extern const char COVER_CACHE_PATH[];
-
-void cover_cache_open(CoverCache *cache, const Library *library);
+void cover_cache_open(CoverCache *cache, const Library *library, SegmentStore *store);
 void cover_cache_close(CoverCache *cache);
-CoverState cover_cache_half(const CoverCache *cache, int position, uint16_t album, Image *image);
-CoverState cover_cache_full(const CoverCache *cache, uint16_t album, Image *image);
-bool cover_cache_has_cover(CoverCache *cache, uint16_t album);
-bool cover_cache_load_half(CoverCache *cache, int position, uint16_t album);
-bool cover_cache_load_full(CoverCache *cache, uint16_t album);
+CoverState cover_cache_half(const CoverCache *cache, int position, uint32_t album, Image *image);
+CoverState cover_cache_full(const CoverCache *cache, uint32_t album, Image *image);
+bool cover_cache_has_cover(CoverCache *cache, uint32_t album);
+bool cover_cache_load_half(CoverCache *cache, int position, uint32_t album);
+bool cover_cache_load_full(CoverCache *cache, uint32_t album);
+bool cover_cache_is_favorite(CoverCache *cache, uint32_t album);
+CoverFavoriteResult cover_cache_toggle_favorite(CoverCache *cache, uint32_t album);
+uint32_t cover_cache_favorites_revision(const CoverCache *cache);
+uint32_t cover_cache_favorite_page(CoverCache *cache, uint32_t min_album, uint32_t *albums,
+                                   uint32_t capacity, uint32_t *total);
+const char *cover_cache_favorite_message(CoverFavoriteResult result);

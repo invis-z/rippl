@@ -12,6 +12,7 @@
 typedef enum MusicSource {
     MUSIC_COVER_FLOW,
     MUSIC_LIBRARY,
+    MUSIC_FOLDERS,
     MUSIC_FAVORITES
 } MusicSource;
 
@@ -45,7 +46,7 @@ static const MusicEntry MUSIC_ENTRIES[MUSIC_ITEM_COUNT] = {
     {STR_MENU_ALBUM_ARTISTS, MUSIC_LIBRARY, BROWSE_ALBUM_ARTISTS},
     {STR_MENU_ALBUMS, MUSIC_LIBRARY, BROWSE_ALBUMS},
     {STR_MENU_GENRES, MUSIC_LIBRARY, BROWSE_GENRES},
-    {STR_MENU_FOLDERS, MUSIC_LIBRARY, BROWSE_FOLDER},
+    {STR_MENU_FOLDERS, MUSIC_FOLDERS, BROWSE_ALBUMS},
     {STR_MENU_ALL_SONGS, MUSIC_LIBRARY, BROWSE_ALL_SONGS},
     {STR_MENU_PLAYLISTS, MUSIC_LIBRARY, BROWSE_PLAYLISTS},
     {STR_MENU_FAVORITES, MUSIC_FAVORITES, BROWSE_ALBUMS},
@@ -74,18 +75,14 @@ Screen *app_screens_build_menu(MenuScreen *menu, const char *title, const MenuIt
 
 static Screen *browse_screen_for(BrowseEntry *entry)
 {
+    if (entry->live_folders != NULL) {
+        return live_folders_screen_open(entry->live_folders);
+    }
     if (!entry->store->available) {
         return entry->unavailable;
     }
-    if (entry->flow != NULL && entry->query.kind != BROWSE_FOLDER) {
+    if (entry->flow != NULL) {
         return cover_flow_screen_open_all(entry->flow);
-    }
-    const uint8_t *options = entry->pool->config.options;
-    if (entry->flow != NULL && options != NULL && options[OPTION_FOLDER_VIEW] != 0) {
-        Screen *folders = cover_flow_screen_open_group(entry->flow, LIBRARY_FOLDERS, 0, 0);
-        if (folders != NULL) {
-            return folders;
-        }
     }
     if (entry->favorites) {
         return browse_pool_open_favorites(entry->pool, 0);
@@ -110,9 +107,8 @@ static MenuItem music_item(AppScreens *screens, const LibraryStore *store, int i
         .unavailable = &screens->no_library.screen,
         .query = browse_root_query(entry->kind),
         .favorites = entry->source == MUSIC_FAVORITES,
-        .flow = entry->source == MUSIC_COVER_FLOW || entry->kind == BROWSE_FOLDER
-                    ? &screens->cover_flow
-                    : NULL,
+        .flow = entry->source == MUSIC_COVER_FLOW ? &screens->cover_flow : NULL,
+        .live_folders = entry->source == MUSIC_FOLDERS ? &screens->live_folders : NULL,
         .shelf = SPOKEN_NONE,
         .present = true,
     };
@@ -123,7 +119,7 @@ static MenuItem music_item(AppScreens *screens, const LibraryStore *store, int i
                       .opens = true};
 }
 
-static Screen *open_group_flow(void *context, LibrarySection group, uint16_t subject, int level)
+static Screen *open_group_flow(void *context, LibrarySection group, uint32_t subject, int level)
 {
     return cover_flow_screen_open_group(context, group, subject, level);
 }
@@ -135,7 +131,7 @@ static void build_music(AppScreens *screens, AppScreensContext context)
         .theme = context.theme,
         .player = context.player,
         .now_playing = &screens->now_playing.screen,
-        .favorites = context.favorites,
+        .covers = context.covers,
         .toast = context.toast,
         .spoken = context.spoken,
         .options = context.settings->settings.options,
@@ -143,11 +139,16 @@ static void build_music(AppScreens *screens, AppScreensContext context)
         .flow_context = &screens->cover_flow,
     };
     browse_pool_init(&screens->browse, browse);
+    LiveFoldersConfig live_folders = {
+        .player = context.player,
+        .now_playing = &screens->now_playing.screen,
+        .theme = context.theme,
+    };
+    live_folders_screen_init(&screens->live_folders, live_folders);
     CoverFlowConfig cover_flow = {
         .library = &context.store->library,
         .theme = context.stage_theme != NULL ? context.stage_theme : context.theme,
         .covers = context.covers,
-        .favorites = context.favorites,
         .toast = context.toast,
         .browse = &screens->browse,
         .player = context.player,
@@ -180,7 +181,8 @@ static void build_settings(AppScreens *screens, AppScreensContext context)
                                 .toast = context.toast,
                                 .theme = context.theme};
     date_time_screen_init(&screens->date_time, date_time);
-    FoldersConfig folders = {.toast = context.toast,
+    FoldersConfig folders = {.settings = context.settings,
+                             .toast = context.toast,
                              .rescan_requested = context.rescan_requested,
                              .theme = context.theme};
     folders_screen_init(&screens->folders, folders);
@@ -195,7 +197,7 @@ static bool shelf_present(const void *context)
 
 static MenuItem shelf_item(AppScreens *screens, AppScreensContext context, SpokenKind shelf)
 {
-    uint16_t folder = 0;
+    MediaType media = shelf == SPOKEN_PODCAST ? MEDIA_PODCAST : MEDIA_AUDIOBOOK;
     BrowseEntry *entry = &screens->shelf_entries[shelf == SPOKEN_PODCAST ? 1 : 0];
     *entry = (BrowseEntry){
         .pool = &screens->browse,
@@ -203,7 +205,7 @@ static MenuItem shelf_item(AppScreens *screens, AppScreensContext context, Spoke
         .unavailable = &screens->no_library.screen,
         .shelf = shelf,
         .present = context.store->available &&
-                   spoken_shelf_folder(&context.store->library, shelf, &folder),
+                   library_type_count(&context.store->library, LIBRARY_ALBUMS, media) > 0,
     };
     return (MenuItem){
         .label = i18n_text(shelf == SPOKEN_PODCAST ? STR_MENU_PODCASTS : STR_MENU_AUDIOBOOKS),
@@ -275,7 +277,7 @@ Screen *app_screens_init(AppScreens *screens, AppScreensContext context)
 static int music_path(AppScreens *screens, int entry, Screen **path)
 {
     BrowseEntry *browse = &screens->browse_entries[entry];
-    if (!browse->store->available) {
+    if (browse->live_folders == NULL && !browse->store->available) {
         return 0;
     }
     list_view_select(&screens->music.list, entry, 0);

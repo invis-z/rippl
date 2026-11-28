@@ -1,11 +1,11 @@
 #include <string.h>
 
 #include "bluetooth_link.h"
-#include "bluetooth_store.h"
 #include "check.h"
 #include "default_theme.h"
 #include "fake_hal.h"
 #include "screens/bluetooth_screen.h"
+#include "settings_store.h"
 
 enum {
     START_MS = 1000
@@ -14,6 +14,7 @@ enum {
 static const HalBluetoothDevice BUDS = {.address = {0x5C, 0x17, 0xCF, 1, 2, 3},
                                         .name = "OnePlus Buds 3"};
 
+static SettingsStore settings;
 static BluetoothLink link;
 static Toast toast;
 static BluetoothScreen bluetooth;
@@ -21,13 +22,17 @@ static BluetoothScreen bluetooth;
 static Screen *open_screen(bool enabled, const HalBluetoothDevice *saved, bool details)
 {
     fake_hal_reset();
-    BluetoothSaved stored = {.enabled = enabled, .count = saved != NULL ? 1 : 0};
+    settings_store_load(&settings);
+    settings.settings.bt_enabled = enabled;
+    settings.settings.bt_count = saved != NULL ? 1 : 0;
     if (saved != NULL) {
-        stored.devices[0] = *saved;
+        memcpy(settings.settings.bt_devices[0].address, saved->address, SETTINGS_BT_ADDRESS_SIZE);
+        strncpy(settings.settings.bt_devices[0].name, saved->name, SETTINGS_BT_NAME_CAPACITY - 1);
+        settings.settings.bt_devices[0].name[SETTINGS_BT_NAME_CAPACITY - 1] = '\0';
     }
-    bluetooth_store_save(&stored);
+    CHECK(settings_store_save(&settings));
     toast = (Toast){0};
-    bluetooth_link_start(&link, &toast, START_MS);
+    bluetooth_link_start(&link, &settings, &toast, START_MS);
     Screen *screen = bluetooth_screen_init(&bluetooth, &link, &DEFAULT_THEME);
     ScreenAction open =
         details ? bluetooth_screen_open_details(&bluetooth) : bluetooth_screen_open(&bluetooth);
@@ -186,9 +191,9 @@ static void holding_play_on_the_saved_device_forgets_it(void)
     press(screen, KEY_PLAY, KEY_GESTURE_LONG_PRESS, START_MS + 300);
     CHECK_EQUAL(1, fake_hal_bluetooth_disconnect_count());
     CHECK_EQUAL(2, bluetooth_screen_row_count(&bluetooth));
-    BluetoothSaved saved;
-    bluetooth_store_load(&saved);
-    CHECK_EQUAL(0, saved.count);
+    SettingsStore reloaded;
+    settings_store_load(&reloaded);
+    CHECK_EQUAL(0, reloaded.settings.bt_count);
 }
 
 static void play_on_a_disconnected_saved_device_reconnects(void)
@@ -294,17 +299,6 @@ static void a_connection_is_saved_once(void)
     CHECK_EQUAL(writes, fake_hal_write_count());
 }
 
-static void a_damaged_store_is_ignored(void)
-{
-    fake_hal_reset();
-    static const uint8_t junk[] = {'X', 'Y', 1, 1, 2, 3, 4, 5, 6};
-    fake_hal_add_file(BLUETOOTH_STORE_PATH, junk, sizeof junk);
-    BluetoothSaved saved;
-    bluetooth_store_load(&saved);
-    CHECK(!saved.enabled);
-    CHECK_EQUAL(0, saved.count);
-}
-
 int main(void)
 {
     static const TestCase cases[] = {
@@ -323,7 +317,6 @@ int main(void)
         TEST_CASE(pair_new_device_shows_searching_while_the_module_restarts),
         TEST_CASE(the_settings_row_summarises_the_link),
         TEST_CASE(a_connection_is_saved_once),
-        TEST_CASE(a_damaged_store_is_ignored),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

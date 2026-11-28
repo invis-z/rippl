@@ -64,8 +64,8 @@ static void same_links(Pair *pair, const char *what, uint32_t index, uint32_t ex
                        uint32_t actual_first, uint32_t count)
 {
     for (uint32_t link = 0; link < count; link++) {
-        uint16_t left = 0;
-        uint16_t right = 0;
+        uint32_t left = 0;
+        uint32_t right = 0;
         if (!library_read_index(&pair->expected, LIBRARY_LINKS, expected_first + link, &left) ||
             !library_read_index(&pair->actual, LIBRARY_LINKS, actual_first + link, &right) ||
             left != right) {
@@ -91,10 +91,10 @@ static void compare_tracks(Pair *pair)
         same_number(pair, "track", index, "album", left.album, right.album);
         same_number(pair, "track", index, "artist", left.artist, right.artist);
         same_number(pair, "track", index, "genre", left.genre, right.genre);
-        same_number(pair, "track", index, "folder", left.folder, right.folder);
         same_number(pair, "track", index, "duration", left.duration_ms, right.duration_ms);
         same_number(pair, "track", index, "disc", left.disc, right.disc);
         same_number(pair, "track", index, "number", left.number, right.number);
+        same_number(pair, "track", index, "type", left.type, right.type);
         same_number(pair, "track", index, "chapters", left.chapters, right.chapters);
     }
 }
@@ -115,7 +115,7 @@ static void compare_albums(Pair *pair)
         same_number(pair, "album", index, "year", left.year, right.year);
         same_number(pair, "album", index, "first track", left.first_track, right.first_track);
         same_number(pair, "album", index, "track count", left.track_count, right.track_count);
-        same_number(pair, "album", index, "cover", left.cover, right.cover);
+        same_number(pair, "album", index, "type", left.type, right.type);
     }
 }
 
@@ -135,31 +135,11 @@ static void compare_groups(Pair *pair, LibrarySection section, const char *what)
     }
 }
 
-static void compare_folders(Pair *pair)
-{
-    for (uint32_t index = 0; index < library_count(&pair->expected, LIBRARY_FOLDERS); index++) {
-        LibraryFolder left;
-        LibraryFolder right;
-        if (!library_read_folder(&pair->expected, index, &left) ||
-            !library_read_folder(&pair->actual, index, &right)) {
-            differ(pair, "folder", index, "unreadable");
-            return;
-        }
-        same_text(pair, "folder", index, "name", left.name, right.name);
-        same_number(pair, "folder", index, "parent", left.parent, right.parent);
-        same_number(pair, "folder", index, "subfolders", left.subfolder_count,
-                    right.subfolder_count);
-        same_number(pair, "folder", index, "tracks", left.track_count, right.track_count);
-        same_links(pair, "folder", index, left.first_link, right.first_link,
-                   (uint32_t)left.subfolder_count + left.track_count);
-    }
-}
-
 static void compare_title_order(Pair *pair)
 {
     for (uint32_t index = 0; index < library_count(&pair->expected, LIBRARY_TITLE_ORDER); index++) {
-        uint16_t left = 0;
-        uint16_t right = 0;
+        uint32_t left = 0;
+        uint32_t right = 0;
         if (!library_read_index(&pair->expected, LIBRARY_TITLE_ORDER, index, &left) ||
             !library_read_index(&pair->actual, LIBRARY_TITLE_ORDER, index, &right) ||
             left != right) {
@@ -172,15 +152,18 @@ static void compare_title_order(Pair *pair)
 static void compare_counts(Pair *pair)
 {
     static const char *const NAMES[LIBRARY_SECTION_COUNT] = {
-        "tracks",  "albums",      "artists",   "album artists", "genres",
-        "folders", "title order", "playlists", "links",         "strings"};
+        "tracks",    "albums", "artists", "album artists", "genres",     "title order",
+        "playlists", "links",  "strings", "path ids",      "album keys", "album ranks"};
     for (int section = 0; section < LIBRARY_STRINGS; section++) {
         same_number(pair, "section", (uint32_t)section, NAMES[section],
                     library_count(&pair->expected, (LibrarySection)section),
                     library_count(&pair->actual, (LibrarySection)section));
-        same_number(pair, "music", (uint32_t)section, NAMES[section],
-                    library_music_count(&pair->expected, (LibrarySection)section),
-                    library_music_count(&pair->actual, (LibrarySection)section));
+        for (int type = 0; type < MEDIA_TYPE_COUNT; type++) {
+            same_number(
+                pair, "type count", (uint32_t)section, NAMES[section],
+                library_type_count(&pair->expected, (LibrarySection)section, (MediaType)type),
+                library_type_count(&pair->actual, (LibrarySection)section, (MediaType)type));
+        }
     }
 }
 
@@ -206,7 +189,6 @@ bool library_compare(const uint8_t *expected, uint32_t expected_size, const uint
     compare_groups(&pair, LIBRARY_ALBUM_ARTISTS, "album artist");
     compare_groups(&pair, LIBRARY_GENRES, "genre");
     compare_groups(&pair, LIBRARY_PLAYLISTS, "playlist");
-    compare_folders(&pair);
     compare_title_order(&pair);
     return pair.same;
 }

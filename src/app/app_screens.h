@@ -6,7 +6,6 @@
 #include "core/power_policy.h"
 #include "cover_cache.h"
 #include "diagnostics_values.h"
-#include "favorites_store.h"
 #include "hal/audio.h"
 #include "home_art.h"
 #include "library_store.h"
@@ -15,6 +14,7 @@
 #include "screens/cover_flow_screen.h"
 #include "screens/date_time_screen.h"
 #include "screens/equalizer_screen.h"
+#include "screens/live_folders_screen.h"
 #include "screens/now_playing_screen.h"
 #include "screens/test_pattern_screen.h"
 #include "screens/up_next_screen.h"
@@ -54,6 +54,7 @@ typedef struct BrowseEntry {
     BrowseQuery query;
     bool favorites;
     CoverFlowScreen *flow;
+    LiveFoldersScreen *live_folders;
     SpokenKind shelf;
     bool present;
 } BrowseEntry;
@@ -65,6 +66,7 @@ typedef struct AppScreens {
     MenuScreen diagnostics;
     MessageScreen no_library;
     BrowsePool browse;
+    LiveFoldersScreen live_folders;
     NowPlayingScreen now_playing;
     UpNextScreen up_next;
     CoverFlowScreen cover_flow;
@@ -90,7 +92,6 @@ typedef struct AppScreensContext {
     const LibraryStore *store;
     Player *player;
     SettingsStore *settings;
-    FavoritesStore *favorites;
     PowerPolicy *power;
     Toast *toast;
     CoverCache *covers;

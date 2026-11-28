@@ -48,7 +48,7 @@ A map of the Echo Mini hardware Rippl drives, for reading `platform/device`. Mos
 
 ## Clock
 
-The player has a PCF8563-style clock chip (I2C address `0xA2`) on I2C1 at `0x40050000`: CRU gate `0x84`, soft reset `0x1B`, SDA on GPIO2.12 and SCL on GPIO2.13 with function 3, and GRF `+0xBC` = `0x000C0008` for pin group C, at 100 kHz. Registers follow the PCF8563 map: seconds at `0x02` with bit 7 VL (power was lost), up to the year at `0x08`. Rippl reads it at start, every 10 minutes and after each USB session, and writes it when a computer leaves a clock record or the time is set by hand. It keeps local time. Whether every unit's chip keeps time across power-off isn't confirmed.
+The player has a PCF8563-style clock chip (I2C address `0xA2`) on I2C1 at `0x40050000`: CRU gate `0x84`, soft reset `0x1B`, SDA on GPIO2.12 and SCL on GPIO2.13 with function 3, and GRF `+0xBC` = `0x000C0008` for pin group C, at 100 kHz. Registers follow the PCF8563 map: seconds at `0x02` with bit 7 VL (power was lost), up to the year at `0x08`. Rippl reads it at start, every 10 minutes and after each USB session, and writes it when the time is set by hand. It keeps local time. Whether every unit's chip keeps time across power-off isn't confirmed.
 
 ## USB
 

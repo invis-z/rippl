@@ -37,12 +37,11 @@ Cover Flow and the cover panel on Home stay dark on every theme.
 
 | Setting | Values |
 |---|---|
-| Music folders | Which top-level folders are in the library ([library](library.md#music-folders)) |
+| Folders | What each of the card's top-level folders holds: Off, Music, Audiobooks or Podcasts ([library](library.md#music-folders)) |
 | Rescan library | Rebuild the library now |
 | Cover Flow | 5 or 3 covers |
 | Cover Flow order | By album artist or album title |
 | Artist albums | List or Cover Flow |
-| Folders & playlists | List or Cover Flow |
 
 ## Buttons
 

@@ -73,10 +73,55 @@ static void wake(BluetoothLink *link, uint32_t now_ms)
     reset_session(link, now_ms);
 }
 
-void bluetooth_link_start(BluetoothLink *link, Toast *toast, uint32_t now_ms)
+static void load_saved(BluetoothLink *link)
 {
-    *link = (BluetoothLink){.toast = toast};
-    bluetooth_store_load(&link->saved);
+    link->saved = (BluetoothSaved){.enabled = false, .count = 0};
+    if (link->settings == NULL) {
+        return;
+    }
+    const Settings *settings = &link->settings->settings;
+    link->saved.enabled = settings->bt_enabled;
+    uint8_t count = settings->bt_count <= BLUETOOTH_STORE_DEVICES ? settings->bt_count
+                                                                  : BLUETOOTH_STORE_DEVICES;
+    link->saved.count = count;
+    for (uint8_t index = 0; index < count; index++) {
+        for (size_t byte = 0; byte < HAL_BLUETOOTH_ADDRESS_SIZE; byte++) {
+            link->saved.devices[index].address[byte] = settings->bt_devices[index].address[byte];
+        }
+        for (size_t ch = 0; ch < HAL_BLUETOOTH_NAME_CAPACITY; ch++) {
+            link->saved.devices[index].name[ch] = settings->bt_devices[index].name[ch];
+        }
+        link->saved.devices[index].name[HAL_BLUETOOTH_NAME_CAPACITY - 1] = '\0';
+    }
+}
+
+static void save_saved(BluetoothLink *link)
+{
+    if (link->settings == NULL) {
+        return;
+    }
+    Settings *settings = &link->settings->settings;
+    settings->bt_enabled = link->saved.enabled;
+    uint8_t count =
+        link->saved.count <= SETTINGS_BT_DEVICES_MAX ? link->saved.count : SETTINGS_BT_DEVICES_MAX;
+    settings->bt_count = count;
+    for (uint8_t index = 0; index < count; index++) {
+        for (size_t byte = 0; byte < SETTINGS_BT_ADDRESS_SIZE; byte++) {
+            settings->bt_devices[index].address[byte] = link->saved.devices[index].address[byte];
+        }
+        for (size_t ch = 0; ch < SETTINGS_BT_NAME_CAPACITY; ch++) {
+            settings->bt_devices[index].name[ch] = link->saved.devices[index].name[ch];
+        }
+        settings->bt_devices[index].name[SETTINGS_BT_NAME_CAPACITY - 1] = '\0';
+    }
+    (void)settings_store_save(link->settings);
+}
+
+void bluetooth_link_start(BluetoothLink *link, SettingsStore *settings, Toast *toast,
+                          uint32_t now_ms)
+{
+    *link = (BluetoothLink){.settings = settings, .toast = toast};
+    load_saved(link);
     if (link->saved.enabled) {
         wake(link, now_ms);
     }
@@ -86,7 +131,7 @@ void bluetooth_link_set_enabled(BluetoothLink *link, bool enabled, uint32_t now_
 {
     if (link->saved.enabled != enabled) {
         link->saved.enabled = enabled;
-        bluetooth_store_save(&link->saved);
+        save_saved(link);
     }
     if (enabled) {
         wake(link, now_ms);
@@ -185,7 +230,7 @@ void bluetooth_link_forget(BluetoothLink *link, int index)
         link->saved.devices[next - 1] = link->saved.devices[next];
     }
     link->saved.count--;
-    bluetooth_store_save(&link->saved);
+    save_saved(link);
 }
 
 void bluetooth_link_sleep(BluetoothLink *link)
@@ -218,7 +263,7 @@ static void remember(BluetoothLink *link, const HalBluetoothDevice *device)
     if (known < 0 && link->saved.count < BLUETOOTH_STORE_DEVICES) {
         link->saved.count++;
     }
-    bluetooth_store_save(&link->saved);
+    save_saved(link);
 }
 
 static void follow_connection(BluetoothLink *link, const HalBluetoothStatus *status, Player *player,

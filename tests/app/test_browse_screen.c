@@ -5,19 +5,22 @@
 #include "default_theme.h"
 #include "fake_hal.h"
 #include "fixture_library.h"
+#include "library_store.h"
 
 static FixtureLibrary fixture;
+static SegmentStore segments;
+static CoverCache covers;
 static BrowsePool pool;
-static FavoritesStore favorites;
 
 static BrowseScreen *opened(BrowseQuery query)
 {
     fake_hal_reset();
     Library *library = fixture_library_open(&fixture);
-    favorites = (FavoritesStore){.library = library};
+    segment_store_open(&segments, library_store_files());
+    CHECK(fixture_covers_write(&segments, library));
+    cover_cache_open(&covers, library, &segments);
     browse_pool_init(
-        &pool,
-        (BrowsePoolConfig){.library = library, .theme = &DEFAULT_THEME, .favorites = &favorites});
+        &pool, (BrowsePoolConfig){.library = library, .theme = &DEFAULT_THEME, .covers = &covers});
     Screen *screen = browse_pool_open(&pool, 0, query);
     screen->enter(screen->context, 0);
     return screen->context;
@@ -110,7 +113,7 @@ static void scrolling_one_row_loads_only_the_new_row(void)
     BrowseScreen *albums = opened(browse_root_query(BROWSE_ALBUMS));
     albums->list.visible_rows = 3;
     albums->screen.update(albums, 0);
-    favorites.revision++;
+    covers.covers.revision++;
     fixture.memory.reads = 0;
     albums->screen.update(albums, 0);
     int full_reload = fixture.memory.reads;
@@ -143,7 +146,7 @@ static void a_favorite_added_elsewhere_shows_when_the_list_comes_back(void)
     BrowseItem item;
     CHECK(browse_item(pool.config.library, albums->query, 0, &item));
     CHECK(!row_has_star(albums, 0));
-    favorites_store_toggle_album(&favorites, item.index);
+    CHECK_EQUAL(COVER_FAVORITE_ADDED, cover_cache_toggle_favorite(&covers, item.index));
     albums->screen.enter(albums, 0);
     CHECK(row_has_star(albums, 0));
 }

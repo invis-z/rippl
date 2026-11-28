@@ -4,7 +4,7 @@ The basics: what the player does on its first start, how the buttons work, and w
 
 ## First start
 
-Rippl needs a microSD card (FAT32 or exFAT). The library, settings, favourites and resume points live in a hidden `/.rippl` folder on it: about 110 MB, growing only for very large libraries. Don't delete it unless you want the library rebuilt.
+Rippl needs a microSD card (FAT32 or exFAT). The library, settings, favourites and resume points live in a hidden `/.rippl` folder on it: about 13 MB for a small library, growing with the music and covers. Don't delete it unless you want the library rebuilt.
 
 On the first start with a card, the player creates `/.rippl`, scans the music ("Scanning library", then "Finding covers") and shows "Library: N tracks, M covers". Without a card, Home says "No microSD card" and changed settings aren't kept.
 

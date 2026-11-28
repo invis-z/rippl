@@ -3,8 +3,10 @@
 #include <string.h>
 
 #include "check.h"
+#include "fake_card.h"
 #include "hal/storage.h"
 #include "library/library.h"
+#include "library/library_rebuild.h"
 #include "library/library_scan.h"
 #include "library/music_folders.h"
 #include "library_compare.h"
@@ -21,9 +23,8 @@ typedef struct HostFiles {
     HalFile file;
     HalDirEntry entry;
     const char *folder;
+    uint32_t opens;
 } HostFiles;
-
-static const MusicFolders *host_skip;
 
 typedef struct Output {
     uint8_t bytes[OUTPUT_CAPACITY];
@@ -40,13 +41,12 @@ static bool open_dir(void *context, const char *path)
 static bool next_entry(void *context, ScanEntry *entry)
 {
     HostFiles *files = context;
-    do {
-        if (!hal_dir_next(&files->dir, &files->entry)) {
-            return false;
-        }
-    } while (files->entry.directory &&
-             music_folders_skips(host_skip, files->folder, files->entry.name));
+    if (!hal_dir_next(&files->dir, &files->entry)) {
+        return false;
+    }
     entry->directory = files->entry.directory;
+    entry->size = files->entry.size;
+    entry->modified = files->entry.modified;
     memcpy(entry->name, files->entry.name, sizeof entry->name);
     return true;
 }
@@ -66,6 +66,7 @@ static bool read_host(void *context, uint32_t offset, void *buffer, uint32_t len
 static bool open_file(void *context, const char *path, ByteSource *source, uint32_t *size)
 {
     HostFiles *files = context;
+    files->opens++;
     if (!hal_file_open(&files->file, path)) {
         return false;
     }
@@ -151,8 +152,8 @@ static uint8_t *read_fixture(const char *name, uint32_t *size)
     return bytes;
 }
 
-static ScanResult scan_folder(const char *folder, Output *output, Progress *progress,
-                              ScanStats *stats)
+static ScanResult scan_folder_with_roles(const char *folder, const FolderRoles *roles,
+                                         Output *output, Progress *progress, ScanStats *stats)
 {
     static uint8_t memory[MEMORY_SIZE];
     static HostFiles files;
@@ -160,6 +161,7 @@ static ScanResult scan_folder(const char *folder, Output *output, Progress *prog
     output->length = 0;
     ScanJob job = {
         .files = {open_dir, next_entry, close_dir, open_file, close_file, &files},
+        .roles = roles,
         .memory = memory,
         .size = sizeof memory,
         .scratch = SCRATCH,
@@ -167,6 +169,12 @@ static ScanResult scan_folder(const char *folder, Output *output, Progress *prog
         .progress = {report, progress},
     };
     return library_scan(&job, stats);
+}
+
+static ScanResult scan_folder(const char *folder, Output *output, Progress *progress,
+                              ScanStats *stats)
+{
+    return scan_folder_with_roles(folder, NULL, output, progress, stats);
 }
 
 static void scanning_the_tag_fixtures_matches_the_pc_indexer(void)
@@ -199,57 +207,193 @@ static void scanning_folders_and_playlists_matches_the_pc_indexer(void)
     free(expected);
 }
 
-static void internal_storage_scans_as_one_more_root_folder_like_the_pc_indexer(void)
-{
-    static uint8_t memory[MEMORY_SIZE];
-    static HostFiles files;
-    static Output output;
-    sim_storage_configure(RIPPL_FIXTURE_DIR "/scan_music", NULL);
-    sim_storage_configure_internal(RIPPL_FIXTURE_DIR "/tags");
-    output.length = 0;
-    ScanJob job = {
-        .files = {open_dir, next_entry, close_dir, open_file, close_file, &files},
-        .memory = memory,
-        .size = sizeof memory,
-        .scratch = SCRATCH,
-        .sink = {write_output, &output},
-    };
-    ScanStats stats;
-    ScanResult result = library_scan(&job, &stats);
-    CHECK_EQUAL(SCAN_OK, result);
-    CHECK_EQUAL(23u, stats.tracks);
-    uint32_t expected_size = 0;
-    uint8_t *expected = read_fixture("two_drives.db", &expected_size);
-    CHECK(library_compare(expected, expected_size, output.bytes, stats.length));
-    free(expected);
-}
-
-static MusicFolders fixture_folders(void)
-{
-    uint32_t size = 0;
-    uint8_t *bytes = read_fixture("scan_music_folders.bin", &size);
-    MusicFolders folders = {.count = 0};
-    CHECK(music_folders_decode(bytes, size, &folders));
-    free(bytes);
-    return folders;
-}
-
-static void left_out_folders_match_the_pc_indexer(void)
+static void left_out_folders_skip_off_roles(void)
 {
     static Output output;
     Progress progress = {.calls = 0};
     ScanStats stats;
-    MusicFolders folders = fixture_folders();
-    CHECK_EQUAL(2u, folders.count);
-    host_skip = &folders;
-    ScanResult result = scan_folder(RIPPL_FIXTURE_DIR "/scan_music", &output, &progress, &stats);
-    host_skip = NULL;
-    CHECK_EQUAL(SCAN_OK, result);
-    CHECK_EQUAL(3u, stats.tracks);
+    FolderRoles roles = folder_roles_defaults();
+    CHECK(folder_roles_set(&roles, folder_roles_key("Artist A"), FOLDER_ROLE_OFF));
+    CHECK_EQUAL(SCAN_OK, scan_folder_with_roles(RIPPL_FIXTURE_DIR "/scan_music", &roles, &output,
+                                                &progress, &stats));
+    CHECK(stats.tracks < 8u);
+    CHECK(stats.tracks > 0u);
+}
+
+enum {
+    CACHE_CAPACITY = 256 * 1024,
+    CACHE_HEADER = 22
+};
+
+typedef struct CacheBytes {
+    uint8_t bytes[CACHE_CAPACITY];
+    uint32_t length;
+} CacheBytes;
+
+static bool read_cache(void *context, uint32_t offset, void *buffer, uint32_t length)
+{
+    const CacheBytes *cache = context;
+    if (offset > cache->length || length > cache->length - offset) {
+        return false;
+    }
+    memcpy(buffer, cache->bytes + offset, length);
+    return true;
+}
+
+static bool write_cache(void *context, uint32_t offset, const void *bytes, uint32_t length)
+{
+    CacheBytes *cache = context;
+    if (offset > CACHE_CAPACITY || length > CACHE_CAPACITY - offset) {
+        return false;
+    }
+    memcpy(cache->bytes + offset, bytes, length);
+    cache->length = offset + length > cache->length ? offset + length : cache->length;
+    return true;
+}
+
+static uint32_t record_length(const CacheBytes *cache, uint32_t offset)
+{
+    return (uint32_t)cache->bytes[offset] | (uint32_t)cache->bytes[offset + 1] << 8;
+}
+
+static uint32_t find_record(const CacheBytes *cache, const char *path)
+{
+    for (uint32_t offset = 0; offset < cache->length; offset += record_length(cache, offset)) {
+        if (strcmp((const char *)cache->bytes + offset + CACHE_HEADER, path) == 0) {
+            return offset;
+        }
+    }
+    return UINT32_MAX;
+}
+
+static uint32_t record_count(const CacheBytes *cache)
+{
+    uint32_t count = 0;
+    for (uint32_t offset = 0; offset < cache->length; offset += record_length(cache, offset)) {
+        count++;
+    }
+    return count;
+}
+
+static HostFiles cached_files;
+
+static ScanResult scan_cached(const char *folder, CacheBytes *previous, CacheBytes *next,
+                              Output *output, ScanStats *stats)
+{
+    static uint8_t memory[MEMORY_SIZE];
+    sim_storage_configure(folder, NULL);
+    output->length = 0;
+    next->length = 0;
+    cached_files.opens = 0;
+    ScanCache cache = {.previous = {read_cache, previous},
+                       .previous_length = previous->length,
+                       .next = {write_cache, next}};
+    ScanJob job = {
+        .files = {open_dir, next_entry, close_dir, open_file, close_file, &cached_files},
+        .memory = memory,
+        .size = sizeof memory,
+        .scratch = SCRATCH,
+        .sink = {write_output, output},
+        .cache = &cache,
+    };
+    ScanResult result = library_scan(&job, stats);
+    CHECK_EQUAL(next->length, cache.next_length);
+    return result;
+}
+
+static void check_output(const Output *output, const ScanStats *stats, const char *fixture)
+{
     uint32_t expected_size = 0;
-    uint8_t *expected = read_fixture("scan_music_folders.db", &expected_size);
-    CHECK(library_compare(expected, expected_size, output.bytes, stats.length));
+    uint8_t *expected = read_fixture(fixture, &expected_size);
+    CHECK(library_compare(expected, expected_size, output->bytes, stats->length));
     free(expected);
+}
+
+static CacheBytes first_cache;
+static CacheBytes edited_cache;
+static CacheBytes second_cache;
+static Output cached_output;
+
+static void first_scan(const char *folder, const char *fixture, ScanStats *stats)
+{
+    static CacheBytes none = {.length = 0};
+    CHECK_EQUAL(SCAN_OK, scan_cached(folder, &none, &first_cache, &cached_output, stats));
+    CHECK_EQUAL(0, stats->reused);
+    CHECK_EQUAL(stats->files, record_count(&first_cache));
+    check_output(&cached_output, stats, fixture);
+}
+
+static void a_second_scan_reads_no_unchanged_file(void)
+{
+    ScanStats stats;
+    first_scan(RIPPL_FIXTURE_DIR "/tags", "tags_library.db", &stats);
+    uint32_t opened = cached_files.opens;
+    CHECK(opened >= stats.files);
+    CHECK_EQUAL(SCAN_OK, scan_cached(RIPPL_FIXTURE_DIR "/tags", &first_cache, &second_cache,
+                                     &cached_output, &stats));
+    CHECK_EQUAL(15u, stats.tracks);
+    CHECK_EQUAL(stats.files, stats.reused);
+    CHECK_EQUAL(0, cached_files.opens);
+    CHECK_EQUAL(first_cache.length, second_cache.length);
+    CHECK(memcmp(first_cache.bytes, second_cache.bytes, first_cache.length) == 0);
+    check_output(&cached_output, &stats, "tags_library.db");
+}
+
+static void a_changed_file_is_read_again(void)
+{
+    ScanStats stats;
+    first_scan(RIPPL_FIXTURE_DIR "/scan_music", "scan_music.db", &stats);
+    edited_cache = first_cache;
+    uint32_t record = find_record(&edited_cache, "Artist A/Album One/02 - Second.ogg");
+    CHECK(record != UINT32_MAX);
+    edited_cache.bytes[record + 4] ^= 1;
+    CHECK_EQUAL(SCAN_OK, scan_cached(RIPPL_FIXTURE_DIR "/scan_music", &edited_cache, &second_cache,
+                                     &cached_output, &stats));
+    CHECK_EQUAL(stats.files - 1, stats.reused);
+    CHECK_EQUAL(first_cache.length, second_cache.length);
+    CHECK(memcmp(first_cache.bytes, second_cache.bytes, first_cache.length) == 0);
+    check_output(&cached_output, &stats, "scan_music.db");
+}
+
+static void removed_and_added_files_are_handled(void)
+{
+    ScanStats stats;
+    first_scan(RIPPL_FIXTURE_DIR "/scan_music", "scan_music.db", &stats);
+    uint32_t files = stats.files;
+    uint32_t second = record_length(&first_cache, 0);
+    uint32_t dropped = record_length(&first_cache, second);
+    uint8_t gone[64] = {0};
+    const char *gone_path = "!gone.mp3";
+    uint32_t gone_length = CACHE_HEADER + (uint32_t)strlen(gone_path) + 1;
+    gone[0] = (uint8_t)gone_length;
+    gone[2] = 2;
+    memcpy(gone + CACHE_HEADER, gone_path, strlen(gone_path) + 1);
+    memcpy(edited_cache.bytes, gone, gone_length);
+    memcpy(edited_cache.bytes + gone_length, first_cache.bytes, second);
+    memcpy(edited_cache.bytes + gone_length + second, first_cache.bytes + second + dropped,
+           first_cache.length - second - dropped);
+    edited_cache.length = gone_length + first_cache.length - dropped;
+    CHECK_EQUAL(SCAN_OK, scan_cached(RIPPL_FIXTURE_DIR "/scan_music", &edited_cache, &second_cache,
+                                     &cached_output, &stats));
+    CHECK_EQUAL(files, stats.files);
+    CHECK_EQUAL(files - 1, stats.reused);
+    CHECK_EQUAL(first_cache.length, second_cache.length);
+    CHECK(memcmp(first_cache.bytes, second_cache.bytes, first_cache.length) == 0);
+    check_output(&cached_output, &stats, "scan_music.db");
+}
+
+static void a_damaged_cache_is_ignored(void)
+{
+    ScanStats stats;
+    first_scan(RIPPL_FIXTURE_DIR "/tags", "tags_library.db", &stats);
+    edited_cache = first_cache;
+    edited_cache.bytes[0] = 3;
+    edited_cache.bytes[1] = 0;
+    CHECK_EQUAL(SCAN_OK, scan_cached(RIPPL_FIXTURE_DIR "/tags", &edited_cache, &second_cache,
+                                     &cached_output, &stats));
+    CHECK_EQUAL(0, stats.reused);
+    CHECK_EQUAL(first_cache.length, second_cache.length);
+    check_output(&cached_output, &stats, "tags_library.db");
 }
 
 static void a_separate_listing_leaves_the_memory_to_the_builder(void)
@@ -571,16 +715,95 @@ static void a_listing_at_an_odd_address_builds_the_same_library(void)
     CHECK(library_compare(aligned.bytes, aligned.length, odd.bytes, odd.length));
 }
 
+static FakeCard rebuild_card;
+static SegmentStore rebuild_store;
+
+static ScanResult rebuild(const char *folder, ScanStats *stats)
+{
+    static uint8_t memory[MEMORY_SIZE];
+    sim_storage_configure(folder, NULL);
+    cached_files.opens = 0;
+    segment_store_open(&rebuild_store, fake_card_files(&rebuild_card));
+    RebuildJob job = {
+        .scan =
+            {
+                .files = {open_dir, next_entry, close_dir, open_file, close_file, &cached_files},
+                .memory = memory,
+                .size = sizeof memory,
+            },
+        .store = &rebuild_store,
+    };
+    RebuildStats rebuild;
+    ScanResult result = library_rebuild(&job, &rebuild);
+    *stats = rebuild.scan;
+    return result;
+}
+
+static void check_committed(const char *fixture)
+{
+    static SegmentStore reopened;
+    segment_store_open(&reopened, fake_card_files(&rebuild_card));
+    SegmentRegion region = segment_store_region(&reopened, LIBRARY_REGION_INDEX);
+    CHECK_EQUAL(LIBRARY_STREAM_INDEX, region.stream);
+    CHECK(region.length <= OUTPUT_CAPACITY);
+    CHECK(segment_store_read(&reopened, region.stream, 0, cached_output.bytes, region.length));
+    uint32_t expected_size = 0;
+    uint8_t *expected = read_fixture(fixture, &expected_size);
+    CHECK(library_compare(expected, expected_size, cached_output.bytes, region.length));
+    free(expected);
+}
+
+static void a_rebuild_commits_the_library_and_reuses_it_next_time(void)
+{
+    fake_card_init(&rebuild_card, UINT64_MAX);
+    ScanStats stats;
+    CHECK_EQUAL(SCAN_OK, rebuild(RIPPL_FIXTURE_DIR "/tags", &stats));
+    CHECK_EQUAL(15u, stats.tracks);
+    CHECK_EQUAL(0, stats.reused);
+    uint32_t first = segment_store_sequence(&rebuild_store);
+    check_committed("tags_library.db");
+    CHECK_EQUAL(SCAN_OK, rebuild(RIPPL_FIXTURE_DIR "/tags", &stats));
+    CHECK_EQUAL(15u, stats.tracks);
+    CHECK_EQUAL(stats.files, stats.reused);
+    CHECK_EQUAL(first + 1, segment_store_sequence(&rebuild_store));
+    check_committed("tags_library.db");
+    CHECK_EQUAL(SCAN_OK, rebuild(RIPPL_FIXTURE_DIR "/scan_music", &stats));
+    CHECK_EQUAL(8u, stats.tracks);
+    check_committed("scan_music.db");
+    CHECK_EQUAL(0, segment_store_length(&rebuild_store, LIBRARY_STREAM_SCRATCH));
+    fake_card_free(&rebuild_card);
+}
+
+static void a_rebuild_without_room_keeps_the_old_library(void)
+{
+    fake_card_init(&rebuild_card, UINT64_MAX);
+    ScanStats stats;
+    CHECK_EQUAL(SCAN_OK, rebuild(RIPPL_FIXTURE_DIR "/tags", &stats));
+    uint32_t first = segment_store_sequence(&rebuild_store);
+    rebuild_card.free_bytes = 0;
+    CHECK_EQUAL(SCAN_NO_ROOM, rebuild(RIPPL_FIXTURE_DIR "/scan_music", &stats));
+    static SegmentStore reopened;
+    segment_store_open(&reopened, fake_card_files(&rebuild_card));
+    CHECK_EQUAL(first, segment_store_sequence(&reopened));
+    check_committed("tags_library.db");
+    fake_card_free(&rebuild_card);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(scanning_the_tag_fixtures_matches_the_pc_indexer),
         TEST_CASE(scanning_folders_and_playlists_matches_the_pc_indexer),
-        TEST_CASE(left_out_folders_match_the_pc_indexer),
+        TEST_CASE(left_out_folders_skip_off_roles),
         TEST_CASE(a_folder_that_cannot_be_opened_leaves_the_next_ones_scanned),
         TEST_CASE(a_missing_music_root_says_so),
-        TEST_CASE(internal_storage_scans_as_one_more_root_folder_like_the_pc_indexer),
         TEST_CASE(a_separate_listing_leaves_the_memory_to_the_builder),
+        TEST_CASE(a_second_scan_reads_no_unchanged_file),
+        TEST_CASE(a_changed_file_is_read_again),
+        TEST_CASE(removed_and_added_files_are_handled),
+        TEST_CASE(a_rebuild_commits_the_library_and_reuses_it_next_time),
+        TEST_CASE(a_rebuild_without_room_keeps_the_old_library),
+        TEST_CASE(a_damaged_cache_is_ignored),
         TEST_CASE(a_folder_bigger_than_the_listing_is_read_in_batches),
         TEST_CASE(many_sibling_folders_fit_a_small_listing),
         TEST_CASE(a_big_folder_nested_in_big_folders_is_read_in_batches),

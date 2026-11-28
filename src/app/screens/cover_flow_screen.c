@@ -41,14 +41,13 @@ enum {
     STACK_FLOOR_TOP = 266,
     THREE_FADE_START = COVER_FLOW_ONE,
     THREE_FADE_END = COVER_FLOW_ONE + COVER_FLOW_ONE / 2,
-    FOLDER_DEPTH_LIMIT = 64,
     LINKS_PER_AUDIO_SERVICE = 16
 };
 
 typedef struct PlaylistScan {
-    uint16_t playing_track;
-    uint16_t playing_album;
-    uint16_t previous;
+    uint32_t playing_track;
+    uint32_t playing_album;
+    uint32_t previous;
     uint32_t runs;
     CoverFlowTile playing;
 } PlaylistScan;
@@ -121,19 +120,19 @@ CoverFlowOrder cover_flow_order_make(const Library *library)
 }
 
 bool cover_flow_order_album(const Library *library, CoverFlowOrder order, uint32_t position,
-                            uint16_t *album)
+                            uint32_t *album)
 {
     if (position >= order.count) {
         return false;
     }
     if (!order.linked) {
-        *album = (uint16_t)position;
+        *album = (uint32_t)position;
         return true;
     }
     return library_read_index(library, LIBRARY_LINKS, order.first_link + position, album);
 }
 
-bool cover_flow_order_find(const Library *library, CoverFlowOrder order, uint16_t album,
+bool cover_flow_order_find(const Library *library, CoverFlowOrder order, uint32_t album,
                            uint32_t *position)
 {
     LibraryAlbum record;
@@ -153,7 +152,7 @@ bool cover_flow_order_find(const Library *library, CoverFlowOrder order, uint16_
         end = group.first_link + group.link_count;
     }
     for (uint32_t link = first; link < end; link++) {
-        uint16_t value = 0;
+        uint32_t value = 0;
         if (library_read_index(library, LIBRARY_LINKS, link, &value) && value == album) {
             *position = link - order.first_link;
             return true;
@@ -167,7 +166,7 @@ static bool is_random(const CoverFlowScreen *flow, int position)
     return flow->first > 0 && position == RANDOM_POSITION;
 }
 
-static uint16_t album_of(const CoverFlowScreen *flow, int position)
+static uint32_t album_of(const CoverFlowScreen *flow, int position)
 {
     if (position < flow->first) {
         return LIBRARY_NONE;
@@ -176,9 +175,9 @@ static uint16_t album_of(const CoverFlowScreen *flow, int position)
     return tile->position == position ? tile->album : LIBRARY_NONE;
 }
 
-static uint16_t link_album(const Library *library, uint32_t link)
+static uint32_t link_album(const Library *library, uint32_t link)
 {
-    uint16_t track_index = 0;
+    uint32_t track_index = 0;
     LibraryTrack track;
     if (!library_read_index(library, LIBRARY_LINKS, link, &track_index) ||
         !library_read_track(library, track_index, &track)) {
@@ -187,28 +186,12 @@ static uint16_t link_album(const Library *library, uint32_t link)
     return track.album;
 }
 
-static uint16_t folder_album(const Library *library, uint16_t folder)
-{
-    uint32_t count = library_count(library, LIBRARY_FOLDERS);
-    LibraryFolder record;
-    for (uint32_t index = folder; index < count; index++) {
-        if (!library_read_folder(library, index, &record) ||
-            (index > folder && record.parent < folder)) {
-            break;
-        }
-        if (record.track_count > 0) {
-            return link_album(library, record.first_link + record.subfolder_count);
-        }
-    }
-    return LIBRARY_NONE;
-}
-
 static bool step_run(const CoverFlowScreen *flow, CoverFlowTile *tile, int direction)
 {
     const Library *library = flow->config.library;
     uint32_t first = flow->order.first_link;
     uint32_t link = tile->link;
-    uint16_t album = tile->album;
+    uint32_t album = tile->album;
     if (direction > 0) {
         while (album == tile->album) {
             if (++link >= first + flow->order.links) {
@@ -231,7 +214,7 @@ static bool step_run(const CoverFlowScreen *flow, CoverFlowTile *tile, int direc
 
 static CoverFlowTile first_run(const CoverFlowScreen *flow)
 {
-    uint16_t album = link_album(flow->config.library, flow->order.first_link);
+    uint32_t album = link_album(flow->config.library, flow->order.first_link);
     return (CoverFlowTile){flow->first, album, album, flow->order.first_link};
 }
 
@@ -258,23 +241,11 @@ static bool playlist_tile(const CoverFlowScreen *flow, int position, CoverFlowTi
     return true;
 }
 
-static bool folder_tile(const CoverFlowScreen *flow, int position, CoverFlowTile *tile)
-{
-    uint32_t link = flow->order.first_link + (uint32_t)(position - flow->first);
-    if (!library_read_index(flow->config.library, LIBRARY_LINKS, link, &tile->item)) {
-        return false;
-    }
-    tile->album = folder_album(flow->config.library, tile->item);
-    return true;
-}
-
 static bool find_tile(const CoverFlowScreen *flow, int position, CoverFlowTile *tile)
 {
     switch (flow->order.kind) {
     case COVER_FLOW_PLAYLIST:
         return playlist_tile(flow, position, tile);
-    case COVER_FLOW_FOLDERS:
-        return folder_tile(flow, position, tile);
     case COVER_FLOW_ALBUMS:
         break;
     }
@@ -457,25 +428,18 @@ static void load_text(CoverFlowScreen *flow, const CoverFlowTile *tile)
     const Library *library = flow->config.library;
     LibraryAlbum album;
     LibraryGroup artist;
-    LibraryFolder folder;
     char title[COVER_FLOW_TEXT_CAPACITY];
-    bool folders = flow->order.kind == COVER_FLOW_FOLDERS;
     flow->title[0] = '\0';
     flow->artist[0] = '\0';
-    if (folders && library_read_folder(library, tile->item, &folder)) {
-        browse_folder_name(library, &folder, flow->title, sizeof flow->title);
-    }
     if (!library_read_album(library, tile->album, &album) ||
         !library_read_string(library, album.title, title, sizeof title)) {
         return;
     }
-    if (!folders) {
-        StringBuilder builder = string_builder_make(flow->title, sizeof flow->title);
-        if (favorites_store_contains_album(flow->config.favorites, tile->album)) {
-            string_builder_append(&builder, STAR_PREFIX);
-        }
-        string_builder_append(&builder, title);
+    StringBuilder builder = string_builder_make(flow->title, sizeof flow->title);
+    if (cover_cache_is_favorite(flow->config.covers, tile->album)) {
+        string_builder_append(&builder, STAR_PREFIX);
     }
+    string_builder_append(&builder, title);
     if (library_read_group(library, LIBRARY_ALBUM_ARTISTS, album.album_artist, &artist)) {
         library_read_string(library, artist.name, flow->artist, sizeof flow->artist);
     }
@@ -527,7 +491,7 @@ static void load_covers(CoverFlowScreen *flow)
     }
 }
 
-static int playlist_find(CoverFlowScreen *flow, uint16_t album)
+static int playlist_find(CoverFlowScreen *flow, uint32_t album)
 {
     CoverFlowTile tile = first_run(flow);
     while (tile.album != album) {
@@ -539,7 +503,7 @@ static int playlist_find(CoverFlowScreen *flow, uint16_t album)
     return tile.position;
 }
 
-static int scanned_playlist_find(CoverFlowScreen *flow, uint16_t track, uint16_t album)
+static int scanned_playlist_find(CoverFlowScreen *flow, uint32_t track, uint32_t album)
 {
     const CoverFlowTile *tile = &flow->playing_tile;
     if (track != flow->playing_track) {
@@ -551,50 +515,18 @@ static int scanned_playlist_find(CoverFlowScreen *flow, uint16_t track, uint16_t
     return tile->position;
 }
 
-static bool child_index(const Library *library, CoverFlowOrder order, uint16_t folder,
-                        uint32_t *index)
-{
-    for (uint32_t link = 0; link < order.count; link++) {
-        uint16_t value = LIBRARY_NONE;
-        if (library_read_index(library, LIBRARY_LINKS, order.first_link + link, &value) &&
-            value == folder) {
-            *index = link;
-            return true;
-        }
-    }
-    return false;
-}
-
-static int folder_find(const CoverFlowScreen *flow, uint16_t folder)
-{
-    LibraryFolder record;
-    uint32_t index = 0;
-    for (int depth = 0; depth < FOLDER_DEPTH_LIMIT; depth++) {
-        if (child_index(flow->config.library, flow->order, folder, &index)) {
-            return (int)index + flow->first;
-        }
-        if (folder == flow->order.folder ||
-            !library_read_folder(flow->config.library, folder, &record)) {
-            break;
-        }
-        folder = record.parent;
-    }
-    return NO_POSITION;
-}
-
 static int playing_position(CoverFlowScreen *flow)
 {
     PlayerStatus status = player_status(flow->config.player);
     LibraryTrack track;
     uint32_t position = 0;
-    if (!status.has_track || !library_read_track(flow->config.library, status.track, &track)) {
+    if (!status.has_track || status.track == LIBRARY_NONE ||
+        !library_read_track(flow->config.library, status.track, &track)) {
         return NO_POSITION;
     }
     switch (flow->order.kind) {
     case COVER_FLOW_PLAYLIST:
         return scanned_playlist_find(flow, status.track, track.album);
-    case COVER_FLOW_FOLDERS:
-        return folder_find(flow, track.folder);
     case COVER_FLOW_ALBUMS:
         break;
     }
@@ -633,7 +565,7 @@ static ScreenAction play_random(CoverFlowScreen *flow)
     return screen_action_push(flow->config.browse->config.now_playing);
 }
 
-static void use_order(CoverFlowScreen *flow, CoverFlowOrder order, int32_t key, BrowseQuery parent,
+static void use_order(CoverFlowScreen *flow, CoverFlowOrder order, int64_t key, BrowseQuery parent,
                       int album_level)
 {
     if (key != flow->order_key) {
@@ -643,7 +575,7 @@ static void use_order(CoverFlowScreen *flow, CoverFlowOrder order, int32_t key, 
     flow->order = order;
     flow->parent = parent;
     flow->album_level = album_level;
-    flow->first = order.kind == COVER_FLOW_FOLDERS ? 0 : 1;
+    flow->first = 1;
     flow->count = order.count > 0 ? (int)order.count + flow->first : 0;
     flow->text_position = NO_POSITION;
     flow->playing_track = LIBRARY_NONE;
@@ -651,51 +583,6 @@ static void use_order(CoverFlowScreen *flow, CoverFlowOrder order, int32_t key, 
     for (int slot = 0; slot < COVER_FLOW_TILES; slot++) {
         flow->tiles[slot].position = NO_POSITION;
     }
-}
-
-static int32_t folder_key(uint16_t folder)
-{
-    return (int32_t)LIBRARY_FOLDERS << 16 | folder;
-}
-
-static bool folder_order(const Library *library, uint16_t folder, CoverFlowOrder *order)
-{
-    LibraryFolder record;
-    if (!library_read_folder(library, folder, &record) || record.subfolder_count == 0 ||
-        record.track_count > 0) {
-        return false;
-    }
-    *order = (CoverFlowOrder){.first_link = record.first_link,
-                              .count = record.subfolder_count,
-                              .linked = true,
-                              .kind = COVER_FLOW_FOLDERS,
-                              .links = record.subfolder_count,
-                              .folder = folder};
-    return true;
-}
-
-static bool enter_folder(CoverFlowScreen *flow, uint16_t folder, uint16_t child)
-{
-    CoverFlowOrder order;
-    uint32_t index = 0;
-    if (!folder_order(flow->config.library, folder, &order)) {
-        return false;
-    }
-    use_order(flow, order, folder_key(folder), flow->parent, flow->album_level);
-    flow->target = child_index(flow->config.library, order, child, &index) ? (int)index : 0;
-    flow->positioned = true;
-    flow->position = (int32_t)flow->target * COVER_FLOW_ONE;
-    fill_tiles(flow);
-    refresh_text(flow, true);
-    return true;
-}
-
-static bool leave_folder(CoverFlowScreen *flow)
-{
-    LibraryFolder record;
-    return flow->order.kind == COVER_FLOW_FOLDERS && flow->order.folder != flow->origin &&
-           library_read_folder(flow->config.library, flow->order.folder, &record) &&
-           enter_folder(flow, record.parent, flow->order.folder);
 }
 
 static ScreenAction open_album(CoverFlowScreen *flow)
@@ -709,13 +596,6 @@ static ScreenAction open_album(CoverFlowScreen *flow)
         return screen_action_none();
     }
     BrowseItem item = {.kind = BROWSE_ITEM_ALBUM, .group = LIBRARY_ALBUMS, .index = tile.album};
-    if (flow->order.kind == COVER_FLOW_FOLDERS) {
-        if (enter_folder(flow, tile.item, LIBRARY_NONE)) {
-            return screen_action_none();
-        }
-        item =
-            (BrowseItem){.kind = BROWSE_ITEM_FOLDER, .group = LIBRARY_ARTISTS, .index = tile.item};
-    }
     if (!browse_child(flow->parent, item, &child)) {
         return screen_action_none();
     }
@@ -731,12 +611,11 @@ static ScreenAction open_album(CoverFlowScreen *flow)
 static ScreenAction toggle_favorite(CoverFlowScreen *flow)
 {
     CoverFlowTile tile;
-    if (flow->count == 0 || flow->order.kind == COVER_FLOW_FOLDERS ||
-        !resolve(flow, flow->target, &tile) || tile.album == LIBRARY_NONE) {
+    if (flow->count == 0 || !resolve(flow, flow->target, &tile) || tile.album == LIBRARY_NONE) {
         return screen_action_none();
     }
-    FavoriteResult result = favorites_store_toggle_album(flow->config.favorites, tile.album);
-    toast_show(flow->config.toast, favorites_store_message(result), flow->now_ms);
+    CoverFavoriteResult result = cover_cache_toggle_favorite(flow->config.covers, tile.album);
+    toast_show(flow->config.toast, cover_cache_favorite_message(result), flow->now_ms);
     refresh_text(flow, true);
     return screen_action_none();
 }
@@ -758,7 +637,7 @@ static ScreenAction handle_key(void *context, KeyEvent event, uint32_t now_ms)
     case NAVIGATION_OPTIONS:
         return toggle_favorite(flow);
     case NAVIGATION_BACK:
-        return leave_folder(flow) ? screen_action_none() : screen_action_pop();
+        return screen_action_pop();
     case NAVIGATION_HOME:
         return screen_action_pop_to_root();
     case NAVIGATION_NONE:
@@ -804,7 +683,7 @@ static bool cover_image(const CoverFlowScreen *flow, int position, Image *image)
         *image = shuffle_image();
         return image->pixels != NULL;
     }
-    uint16_t album = album_of(flow, position);
+    uint32_t album = album_of(flow, position);
     return cover_cache_full(flow->config.covers, album, image) == COVER_LOADED ||
            cover_cache_half(flow->config.covers, position, album, image) == COVER_LOADED;
 }
@@ -933,7 +812,7 @@ Screen *cover_flow_screen_open_all(CoverFlowScreen *flow)
     return &flow->screen;
 }
 
-static void scan_link(PlaylistScan *scan, uint32_t link, uint16_t album)
+static void scan_link(PlaylistScan *scan, uint32_t link, uint32_t album)
 {
     if (scan->runs > 0 && album == scan->previous) {
         return;
@@ -975,7 +854,7 @@ static PlaylistScan playlist_scan(const CoverFlowScreen *flow, CoverFlowOrder or
     return scan;
 }
 
-static Screen *open_playlist(CoverFlowScreen *flow, CoverFlowOrder order, uint16_t subject,
+static Screen *open_playlist(CoverFlowScreen *flow, CoverFlowOrder order, uint32_t subject,
                              int album_level)
 {
     PlaylistScan scan = playlist_scan(flow, order);
@@ -985,7 +864,7 @@ static Screen *open_playlist(CoverFlowScreen *flow, CoverFlowOrder order, uint16
                           .artist = LIBRARY_NONE};
     order.kind = COVER_FLOW_PLAYLIST;
     order.count = scan.runs;
-    use_order(flow, order, (int32_t)LIBRARY_PLAYLISTS << 16 | subject, parent, album_level);
+    use_order(flow, order, (int64_t)LIBRARY_PLAYLISTS << 32 | subject, parent, album_level);
     flow->playing_track = scan.playing_track;
     flow->playing_tile = scan.playing;
     if (scan.playing.position != NO_POSITION) {
@@ -994,24 +873,10 @@ static Screen *open_playlist(CoverFlowScreen *flow, CoverFlowOrder order, uint16
     return &flow->screen;
 }
 
-static Screen *open_folder(CoverFlowScreen *flow, uint16_t folder, int album_level)
-{
-    CoverFlowOrder order;
-    if (!folder_order(flow->config.library, folder, &order)) {
-        return NULL;
-    }
-    flow->origin = folder;
-    use_order(flow, order, folder_key(folder), browse_root_query(BROWSE_FOLDER), album_level);
-    return &flow->screen;
-}
-
-Screen *cover_flow_screen_open_group(CoverFlowScreen *flow, LibrarySection group, uint16_t subject,
+Screen *cover_flow_screen_open_group(CoverFlowScreen *flow, LibrarySection group, uint32_t subject,
                                      int album_level)
 {
     LibraryGroup record;
-    if (group == LIBRARY_FOLDERS) {
-        return open_folder(flow, subject, album_level);
-    }
     if (!library_read_group(flow->config.library, group, subject, &record) ||
         record.link_count == 0) {
         return NULL;
@@ -1020,14 +885,13 @@ Screen *cover_flow_screen_open_group(CoverFlowScreen *flow, LibrarySection group
                             .count = record.link_count,
                             .linked = true,
                             .kind = COVER_FLOW_ALBUMS,
-                            .links = record.link_count,
-                            .folder = LIBRARY_NONE};
+                            .links = record.link_count};
     if (group == LIBRARY_PLAYLISTS) {
         return open_playlist(flow, order, subject, album_level);
     }
     BrowseQuery parent = {
         .kind = BROWSE_GROUP_ALBUMS, .group = group, .subject = subject, .artist = LIBRARY_NONE};
-    use_order(flow, order, (int32_t)group << 16 | subject, parent, album_level);
+    use_order(flow, order, (int64_t)group << 32 | subject, parent, album_level);
     return &flow->screen;
 }
 
@@ -1036,7 +900,6 @@ Screen *cover_flow_screen_init(CoverFlowScreen *flow, CoverFlowConfig config)
     flow->config = config;
     flow->artist_order = cover_flow_order_make(config.library);
     flow->order_key = ORDER_BY_ARTIST;
-    flow->origin = 0;
     flow->held_repeats = 0;
     use_order(flow, flow->artist_order, ORDER_BY_ARTIST, browse_root_query(BROWSE_ALBUMS), 0);
     flow->target = 0;

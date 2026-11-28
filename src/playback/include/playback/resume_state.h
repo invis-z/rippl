@@ -6,16 +6,15 @@
 #include "playback/play_queue.h"
 
 enum {
-    RESUME_STATE_SIZE = 44
+    RESUME_STATE_SIZE = 56,
+    RESUME_FILE_SIZE = 512
 };
 
 typedef struct ResumeState {
-    uint32_t library_fingerprint;
+    uint32_t manifest_sequence;
     PlayQueuePlan plan;
-    RepeatMode repeat;
-    uint8_t volume;
     PlayQueueCursor cursor;
-    uint16_t track;
+    uint64_t track_id;
     uint32_t position_ms;
     bool from_up_next;
 } ResumeState;

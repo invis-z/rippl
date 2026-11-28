@@ -3,6 +3,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "library/library.h"
+
 typedef struct BuilderTrack {
     const char *path;
     const char *title;
@@ -13,6 +15,7 @@ typedef struct BuilderTrack {
     uint16_t year;
     uint8_t disc;
     uint8_t number;
+    uint8_t type;
     uint32_t duration_ms;
     bool album_artist_guessed;
     uint8_t chapters;

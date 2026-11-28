@@ -40,7 +40,7 @@ Faces fill the whole screen in their own colours and move only while a track pla
 ## Queue and modes
 
 - **Shuffle:** Off, Songs or Albums. **Repeat:** Off, One or All. Both are at the top of Settings.
-- **Up Next:** hold ▶ on a song for **Play Next** or **Add to Up Next**; ≡ on Now Playing opens the queue. It holds up to 100 songs and survives power-off.
+- **Up Next:** hold ▶ on a song for **Play Next** or **Add to Up Next**; ≡ on Now Playing opens the queue. It holds up to 100 songs and survives power-off and rescans.
 - **Sleep timer** is at the top of Settings.
 
 ## Lyrics

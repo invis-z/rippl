@@ -17,17 +17,20 @@ The first Rippl release.
 
 ### Changed
 
-- **Library:** paths up to 1,024 bytes play.
+- **Library:** stored in segment files that grow with the music, with 32-bit counts. Rescans read only new or changed files; resume, Up Next and covers survive them. Paths up to 1,024 bytes play.
 - **Equaliser:** all formats are equalised on the second processor, which now decodes WAV and FLAC too.
 - **Volume:** 85 steps of exactly 1 dB; Bluetooth gets the 3.5 mm jack's level. Filter names the DAC's five filters.
 - **Faces:** Turntable shows the cover as its label.
 - **Settings:** Start screen moves to System, Lyrics to Display.
-- Folders list tracks by disc, number and file name again.
+- **Folders:** Music → Folders is read live from the card, folders first, sorted by name.
 
 ### Removed
 
 - The listen history and `.scrobbler.log`.
 - Settings → Sound → Bluetooth level.
+- Music on the player's internal storage is no longer read.
+- The Folders & playlists setting.
+- Setting the clock from the computer.
 - echo-sync, which built the library on a computer, and the bookmark lister.
 
 ### Fixed

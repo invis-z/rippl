@@ -3,8 +3,6 @@
 #include <stddef.h>
 
 #include "builder_internal.h"
-#include "core/hash.h"
-#include "library/spoken_path.h"
 
 enum {
     ROW_BUFFER = 64 * BUILDER_ROW_SIZE,
@@ -20,10 +18,18 @@ enum {
     PLAYLIST_LINK_BYTES = 2 * 1024 * 1024,
     LINK_BUFFER = 1024,
     NAME_BUFFER = 1024,
-    FOLDER_ENTRY_BYTES = 14,
     TRACK_SHARE = 8 * BUILDER_ROW_SIZE,
     FOLDER_SHARE = 512
 };
+
+static uint32_t text_length(const char *text)
+{
+    uint32_t length = 0;
+    while (text[length] != '\0') {
+        length++;
+    }
+    return length;
+}
 
 static BuilderResult outcome(const BuilderState *state)
 {
@@ -47,7 +53,7 @@ static BuilderState *state_of(const LibraryBuilder *builder)
 static bool write_folder_row(BuilderState *state, uint32_t name, uint32_t length, uint32_t parent)
 {
     uint8_t bytes[BUILDER_FOLDER_SIZE];
-    FolderRow row = {.name = name, .length = (uint16_t)length, .parent = (uint16_t)parent};
+    FolderRow row = {.name = name, .length = (uint16_t)length, .parent = parent};
     builder_folder_encode(&row, bytes);
     return out_put(&state->scan->folders, bytes, sizeof bytes);
 }
@@ -68,32 +74,28 @@ void library_builder_init(LibraryBuilder *builder, void *memory, uint32_t size,
     uint32_t folder_room = scratch.size / FOLDER_SHARE;
     state->rows = store_take(&state->store, track_room * BUILDER_ROW_SIZE);
     state->folders = store_take(&state->store, folder_room * BUILDER_FOLDER_SIZE);
-    state->folder_hashes = store_take(&state->store, folder_room * BUILDER_FOLDER_HASH_SIZE);
     state->heap_start = state->store.end;
     ScanTime *scan = arena_take(&state->arena, (uint32_t)sizeof(ScanTime));
     uint8_t *row_buffer = arena_take(&state->arena, ROW_BUFFER);
     uint8_t *folder_buffer = arena_take(&state->arena, FOLDER_BUFFER);
     uint8_t *heap_buffer = arena_take(&state->arena, HEAP_BUFFER);
-    uint8_t *hash_buffer = arena_take(&state->arena, FOLDER_BUFFER);
     state->scan = scan;
     if (state->arena.failed || state->store.failed) {
         return;
     }
     out_open(&scan->rows, &state->store, state->rows, row_buffer, ROW_BUFFER);
     out_open(&scan->folders, &state->store, state->folders, folder_buffer, FOLDER_BUFFER);
-    out_open(&scan->folder_hashes, &state->store, state->folder_hashes, hash_buffer, FOLDER_BUFFER);
     uint32_t heap_size = scratch.size > state->heap_start ? scratch.size - state->heap_start : 0;
     out_open(&scan->heap, &state->store, (Region){.offset = state->heap_start, .size = heap_size},
              heap_buffer, HEAP_BUFFER);
     scan->chain_depth = 0;
-    scan->sibling_depth = 0;
     scan->chain_path_length = 0;
     for (int field = 0; field < BUILDER_FIELDS; field++) {
         scan->previous_text[field] = BUILDER_UNSET;
         scan->previous_length[field] = 0;
     }
     state->folder_count = 1;
-    write_folder_row(state, 0, 0, BUILDER_NONE);
+    write_folder_row(state, 0, 0, BUILDER_NO_INDEX);
 }
 
 static bool same_text(const char *left, const char *right, uint32_t length)
@@ -149,28 +151,6 @@ static bool chain_matches(const ScanTime *scan, uint32_t level, const char *name
     return chain->length == length && same_text(scan->chain_text + chain->start, name, length);
 }
 
-static bool name_follows(const char *previous, uint32_t previous_length, const char *name,
-                         uint32_t length)
-{
-    uint32_t shorter = previous_length < length ? previous_length : length;
-    for (uint32_t index = 0; index < shorter; index++) {
-        if (previous[index] != name[index]) {
-            return (unsigned char)previous[index] < (unsigned char)name[index];
-        }
-    }
-    return previous_length < length;
-}
-
-static bool put_folder_hash(ScanTime *scan, uint64_t hash, uint32_t node)
-{
-    uint8_t record[BUILDER_FOLDER_HASH_SIZE];
-    builder_put16(record, BUILDER_FOLDER_HASH_SIZE);
-    builder_put32(record + 2, (uint32_t)hash);
-    builder_put32(record + 6, (uint32_t)(hash >> 32));
-    builder_put32(record + 10, node);
-    return out_put(&scan->folder_hashes, record, sizeof record);
-}
-
 static bool push_folder(BuilderState *state, const char *name, uint32_t length)
 {
     ScanTime *scan = state->scan;
@@ -182,32 +162,17 @@ static bool push_folder(BuilderState *state, const char *name, uint32_t length)
         return false;
     }
     uint32_t parent = scan->chain_depth == 0 ? 0 : scan->chain[scan->chain_depth - 1].node;
-    if (scan->chain_depth < scan->sibling_depth &&
-        !name_follows(scan->chain_text + start, scan->chain[scan->chain_depth].length, name,
-                      length)) {
-        state->folders_unsorted = true;
-    }
-    uint64_t hash = scan->chain_depth == 0 ? HASH64_START : scan->chain[scan->chain_depth - 1].hash;
-    hash = hash64_update(hash64_update(hash, "/", 1), name, length);
-    if (state->folder_count >= BUILDER_MAX_INDEX) {
-        state->error = BUILDER_TOO_MANY;
-        return false;
-    }
     uint32_t offset = length > 0 ? heap_put(state, name, length) : 0;
     if (offset == BUILDER_UNSET || !write_folder_row(state, offset, length, parent)) {
         return false;
     }
     uint32_t node = state->folder_count++;
-    if (!put_folder_hash(scan, hash, node)) {
-        return false;
-    }
     for (uint32_t index = 0; index < length; index++) {
         scan->chain_text[start + index] = name[index];
     }
-    scan->chain[scan->chain_depth++] = (ChainLevel){
-        .hash = hash, .node = (uint16_t)node, .start = (uint16_t)start, .length = (uint16_t)length};
+    scan->chain[scan->chain_depth++] =
+        (ChainLevel){.node = node, .start = (uint16_t)start, .length = (uint16_t)length};
     scan->chain_path_length += length + 1;
-    scan->sibling_depth = scan->chain_depth;
     return true;
 }
 
@@ -232,6 +197,7 @@ static bool place_path(BuilderState *state, const char *path, TrackRow *row)
         if (*cursor == '\0') {
             pop_to(scan, level);
             row->folder = level == 0 ? 0 : scan->chain[level - 1].node;
+            row->path_length = (uint16_t)(scan->chain_path_length + length);
             return store_field(state, BUILDER_FILE, start, length, row);
         }
         if (level < scan->chain_depth && !chain_matches(scan, level, start, length)) {
@@ -257,14 +223,15 @@ BuilderResult library_builder_add_track(LibraryBuilder *builder, const BuilderTr
     if (state->prepare_done) {
         return BUILDER_OUT_OF_MEMORY;
     }
-    if (state->track_count >= BUILDER_MAX_INDEX) {
+    if (state->track_count == BUILDER_UNSET - 1u) {
         return BUILDER_TOO_MANY;
     }
 
+    uint8_t type = track->type < MEDIA_TYPE_COUNT ? track->type : (uint8_t)MEDIA_MUSIC;
     TrackRow row = {.year = track->year,
                     .disc = track->disc,
                     .number = track->number,
-                    .spoken = spoken_kind_of(track->path) != SPOKEN_NONE,
+                    .type = type,
                     .guessed = track->album_artist_guessed ? 1 : 0,
                     .chapters = track->chapters,
                     .duration_ms = track->duration_ms};
@@ -272,7 +239,7 @@ BuilderResult library_builder_add_track(LibraryBuilder *builder, const BuilderTr
                                              track->album, track->genre};
     bool stored = place_path(state, track->path, &row);
     for (int field = 0; stored && field < BUILDER_FIELDS - 1; field++) {
-        stored = store_field(state, field, texts[field], builder_text_length(texts[field]), &row);
+        stored = store_field(state, field, texts[field], text_length(texts[field]), &row);
     }
     uint8_t bytes[BUILDER_ROW_SIZE];
     builder_row_encode(&row, bytes);
@@ -280,8 +247,7 @@ BuilderResult library_builder_add_track(LibraryBuilder *builder, const BuilderTr
         return outcome(state) != BUILDER_OK ? outcome(state) : BUILDER_OUT_OF_MEMORY;
     }
     uint32_t title = row.length[BUILDER_TITLE];
-    state->text_bytes +=
-        (title > 0 ? title + 1 : 0) + state->scan->chain_path_length + row.length[BUILDER_FILE] + 1;
+    state->text_bytes += (title > 0 ? title + 1 : 0) + (uint32_t)row.path_length + 1;
     state->track_count++;
     return BUILDER_OK;
 }
@@ -289,8 +255,7 @@ BuilderResult library_builder_add_track(LibraryBuilder *builder, const BuilderTr
 static bool finish_scan(BuilderState *state, uint32_t scan_mark)
 {
     ScanTime *scan = state->scan;
-    bool closed = out_close(&scan->rows) && out_close(&scan->folders) &&
-                  out_close(&scan->folder_hashes) && out_close(&scan->heap);
+    bool closed = out_close(&scan->rows) && out_close(&scan->folders) && out_close(&scan->heap);
     state->store.end = (out_position(&scan->heap) + 3) & ~3u;
     state->scan = NULL;
     state->arena.used = scan_mark;
@@ -345,11 +310,10 @@ BuilderResult library_builder_prepare(LibraryBuilder *builder)
     bool ready = finish_scan(state, scan_mark);
     Prepared *prepared = arena_take(&state->arena, (uint32_t)sizeof(Prepared));
     state->prepared = prepared;
-    ready = ready && prepared != NULL &&
-            (!state->folders_unsorted || builder_merge_folders(state)) &&
-            open_caches(state, prepared) && builder_guess_album_artists(state, prepared) &&
-            builder_rank(state, prepared) && builder_model(state, prepared) &&
-            open_playlists(state, prepared) && builder_index_paths(state, prepared);
+    ready = ready && prepared != NULL && open_caches(state, prepared) &&
+            builder_guess_album_artists(state, prepared) && builder_rank(state, prepared) &&
+            builder_model(state, prepared) && open_playlists(state, prepared) &&
+            builder_index_paths(state, prepared);
     state->prepare_result = outcome(state);
     if (!ready && state->prepare_result == BUILDER_OK) {
         state->prepare_result = BUILDER_OUT_OF_MEMORY;
@@ -369,8 +333,8 @@ BuilderResult library_builder_begin_playlist(LibraryBuilder *builder, const char
     if (prepared->playlist_count >= BUILDER_MAX_PLAYLISTS) {
         return BUILDER_TOO_MANY;
     }
-    uint32_t length = builder_text_length(name);
-    uint32_t folder_length = builder_text_length(folder);
+    uint32_t length = text_length(name);
+    uint32_t folder_length = text_length(folder);
     if (length >= BUILDER_TEXT_CAPACITY || folder_length >= BUILDER_TEXT_CAPACITY) {
         return BUILDER_OUT_OF_MEMORY;
     }
@@ -405,8 +369,8 @@ BuilderResult library_builder_playlist_entry(LibraryBuilder *builder, const char
     if (position == BUILDER_UNSET) {
         return BUILDER_OK;
     }
-    uint8_t bytes[2];
-    builder_put16(bytes, position);
+    uint8_t bytes[4];
+    bytes_put32(bytes, position);
     if (!out_put(&prepared->playlist_link_out, bytes, sizeof bytes)) {
         return outcome(state);
     }

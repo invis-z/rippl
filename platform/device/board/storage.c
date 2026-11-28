@@ -40,7 +40,6 @@ static uint8_t file_volume[OPEN_FILE_CAPACITY];
 static FatDirCursor dirs[OPEN_DIR_CAPACITY];
 static bool dir_in_use[OPEN_DIR_CAPACITY];
 static uint8_t dir_volume[OPEN_DIR_CAPACITY];
-static bool owes_internal[OPEN_DIR_CAPACITY];
 static FatDirEntry listed;
 
 static bool start_device(int which, BlockDevice *device)
@@ -249,26 +248,7 @@ bool hal_dir_open(HalDir *dir, const char *path)
     }
     dir_in_use[slot] = true;
     dir_volume[slot] = (uint8_t)which;
-    owes_internal[slot] = which == CARD_VOLUME && path[0] == '/' && path[1] == '\0';
     dir->handle = slot;
-    return true;
-}
-
-static bool list_internal_folder(int slot)
-{
-    if (!owes_internal[slot]) {
-        return false;
-    }
-    owes_internal[slot] = false;
-    if (mounted(INTERNAL_VOLUME) == NULL) {
-        return false;
-    }
-    listed.file.directory = true;
-    listed.hidden = false;
-    listed.modified = 0;
-    for (size_t index = 0; index <= VOLUME_INTERNAL_NAME_LENGTH; index++) {
-        listed.name[index] = VOLUME_INTERNAL_NAME[index];
-    }
     return true;
 }
 
@@ -276,8 +256,7 @@ bool hal_dir_next(HalDir *dir, HalDirEntry *entry)
 {
     int slot = dir->handle;
     if (slot < 0 || slot >= OPEN_DIR_CAPACITY || !dir_in_use[slot] ||
-        (!fat_next_entry(&volumes[dir_volume[slot]], &dirs[slot], &listed) &&
-         !list_internal_folder(slot))) {
+        !fat_next_entry(&volumes[dir_volume[slot]], &dirs[slot], &listed)) {
         return false;
     }
     entry->directory = listed.file.directory;

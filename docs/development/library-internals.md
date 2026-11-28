@@ -4,9 +4,13 @@ How the player turns a card into the library described in [file formats](../refe
 
 ## Scanning
 
-`library/library_scan` walks the card through a `ScanFileSystem`: each folder is read whole, names starting with `.` are dropped, the rest are sorted by their UTF-8 bytes, and the walk goes depth first without recursion, one folder open at a time.
+`library/library_scan` walks the card through a `ScanFileSystem`: each folder is read whole, names starting with `.` are dropped, the rest are sorted by their UTF-8 bytes, and the walk goes depth first without recursion, one folder open at a time. Every listing keeps each entry's size and modification stamp.
 
 Files with these extensions are listed: `.flac`, `.ogg`, `.opus`, `.mp3`, `.m4a`, `.m4b`, `.wav`, `.wma`, `.ape`, `.dsf`, `.dff`, `.qoa`. Each is read by `track_tags_read`, given fallbacks by `library/track_fields`, and passed to the builder. A file whose tags can't be read is skipped and counted.
+
+**Scan cache.** A rescan merges the previous scan's records with the walk like a sorted merge: a record with the same path, size and stamp is used instead of opening the file, records whose path sorts before the current file are dropped, and every file found writes a new record.
+
+**On the player**, `library/library_rebuild` runs the rescan as one segment-store transaction inside the rescan overlay, with the cover pass in the same transaction. If it fails, or the card is full ("No room for the library on the card"), the transaction is cancelled and the old library stays. The store's sequence number is mixed into the library fingerprint, so resume notices any rescan.
 
 ## Tags
 
@@ -48,17 +52,17 @@ Tracks without an album-artist tag that share a folder and album title get the a
 
 Sort keys are case- and accent-insensitive (NFKD with combining marks removed), and a leading "The " is ignored.
 
-A track is spoken word when its first folder is `Audiobooks`, `Audiobook`, `Podcasts` or `Podcast` (ASCII case-insensitive). Every key of a spoken track starts with a flag that sorts after music, so spoken word never shares an album or group with music and sits after it in each section; the header's music count marks the boundary. The Music lists read only the music part; folders and playlists show everything.
+A track is spoken word when its top-level folder has the role Audiobooks or Podcasts in `settings.bin`. On a card without settings, folders named `Audiobooks`, `Audiobook`, `Podcasts` or `Podcast` (ASCII case-insensitive) start with that role. Every key of a spoken track starts with a flag that sorts after music, so spoken word never shares an album or group with music and sits after it in each section; the header's music count marks the boundary. The Music lists read only the music part; playlists show everything.
 
 ## Building
 
 `library/library_builder` builds from tracks in scan order with a fixed block of RAM (360 KB on the player) and scratch space on the card. Nothing in RAM grows with the number of tracks, albums or folders: wherever a step needs values by number, they go to the card as (number, value) pairs and come back through an external merge sort.
 
-1. **Scan:** each track becomes a 48-byte row on the card with its texts in a heap; folders become rows with a 64-bit path hash, renumbered after the scan if siblings arrived out of order.
+1. **Scan:** each track becomes a 52-byte row on the card with its texts in a heap; folders become 12-byte rows (name, length, parent) that give each track its path.
 2. **Album artists:** tracks without the tag get their album's shared artist in a sort-and-merge pass.
 3. **Ranking:** every field is ranked by an external merge sort (sorted chunks in RAM, up to 32-way merges), giving a dense key rank per track.
-4. **Views:** albums, track order, group links, folders and All Songs are built from integer tuples with the same sort, in the PC's order. Playlists resolve through tables of casefolded path and file-name hashes, confirmed against the real paths.
-5. **Write:** `library_builder_finish` writes the library and refuses more than 65,535 of anything. The magic goes in last, so an interrupted build reads as no library.
+4. **Views:** albums, track order, group links and All Songs are built from integer tuples with the same sort, in the PC's order. Playlists resolve through tables of casefolded path and file-name hashes, confirmed against the real paths.
+5. **Write:** `library_builder_finish` writes the library. The magic goes in last, so an interrupted build reads as no library.
 
 ## Playlists
 
@@ -74,15 +78,16 @@ On the device, playlists are read after the tracks, once the builder has fixed t
 
 For each album, the cover is the embedded picture of the first of its first four tracks that has one (a front cover, picture type 3 or MP4's `covr`, wins), otherwise a `cover`, `folder`, `front` or `albumart` JPEG or PNG in a folder holding its tracks. It's cropped to a centred square and resized for each size.
 
-A rescan keeps covers whose art hasn't changed: each album's art source is hashed into a stamp, an album whose key and stamp match keeps its record without decoding, changed art is decoded again, a new album takes a free record, and the records of albums that are gone are freed.
+A rescan walks the new and old libraries' album keys side by side: an album whose key and stamp match keeps its slot, new or changed art is decoded and appended, and slots of albums that are gone become garbage. When more than a quarter of the slots are garbage, the next rescan copies the live covers into the other stream without decoding. A full card leaves new albums without art and keeps the rest.
 
 ## Tests
 
 | Test | Checks |
 |---|---|
-| `test_library_builder` | Random libraries of 1 to 20,000 tracks against the in-RAM reference builder, field by field |
-| `test_library_scan` | The fixtures scanned, and with folders left out |
+| `test_library_builder` | Fixture and random libraries against the PC indexer, field by field; 20,000 tracks in the player's memory; every track found by path ID |
+| `test_large_library` | 250,000 tracks through segment scratch into a stream, within 360 KB of RAM |
+| `test_library_scan` | The fixtures scanned twice (the second opens no file), with folders left out, and with a full card |
 | `test_segment_store` | Power cut at every write, with torn writes |
-| `test_cover_build`, `test_covers` | Cover reuse, replacement and removal |
-| `cover_build_matches_reference` | Covers for real art against Pillow, and exported covers kept by the player |
+| `test_cover_build`, `test_covers` | Cover reuse, replacement, removal, compaction and a full card |
+| `cover_build_matches_reference` | Covers for real art against Pillow, and every cover kept by a second build |
 | `tags_library_up_to_date` | `tests/fixtures/tags_library.db` matches a fresh PC index |

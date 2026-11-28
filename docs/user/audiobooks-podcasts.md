@@ -16,11 +16,11 @@ Podcasts/
 
 - **Audiobooks** lists books with "3 chapters", "Chapter 2 of 12" or "Finished". ▶ carries on where you stopped; hold ▶ for the chapter list.
 - **Podcasts** lists shows; each episode shows "23:10 left" or "Played".
-- Every book and episode keeps its own place, even across music and power-off (`/.rippl/bookmarks.bin`, the last 128).
+- Every book and episode keeps its own place, even across music and power-off (in `/.rippl/bookmarks`).
 - They always play in order; your music shuffle setting stays as it was.
 - On Now Playing, holding Vol+ jumps 30 s forward and Vol− 15 s back.
 - An item counts as finished once its last tenth (at most 30 s) has played.
 - An `.m4b` (or `.m4a`) with a chapter list shows "Chapter 3 of 13", and ≡ opens its chapters with their start times. Chapter names aren't shown.
-- Only the top-level folders count: the same names deeper down are music. Tracks on internal storage always play as music.
+- Only the top-level folders count: the same names deeper down are music. On a card the player has already used, set a new folder to Audiobooks or Podcasts in Settings → Library → Folders ([library](library.md#music-folders)).
 
 Playback speed can't be changed yet.

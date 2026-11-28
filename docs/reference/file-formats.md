@@ -2,217 +2,236 @@
 
 The files Rippl keeps in `/.rippl/` on the microSD card. Everything is little-endian. Strings are UTF-8 (NFC), NUL-terminated or NUL-padded as noted.
 
-- **Checksums:** most files end with a 32-bit **FNV-1a** checksum (`hash_update`) over the bytes before it unless noted.
-- **Hashes and keys:** FNV-1a is also used for lookup keys (album keys, folder keys, bookmark keys, cover stamps).
-- **Damaged or missing files:** a zero-filled file, or one whose magic, version or checksum fails, reads as missing or default.
+- **Integrity checks:** standard **IEEE CRC-32** (`zlib.crc32`, polynomial `0xEDB88320`, init `0xFFFFFFFF`, final XOR `0xFFFFFFFF`) over the bytes before the checksum unless noted.
+- **Hashes and IDs:** **FNV-1a** (32-bit or 64-bit) is used for lookup keys and IDs (path IDs, album keys, folder keys, cover stamps), not for integrity checks.
+- **Damaged or missing files:** any file, slot or sector whose magic, version, bounds or CRC-32 fails reads as empty or default.
 
 How the library is built is in [library internals](../development/library-internals.md).
+
+## Common 8-byte header
+
+Every binary file except `equaliser.bin`, `rescan_times.bin` and `update.bin`, A/B slot and shard header sector starts with the same 8-byte header so payloads begin on an 8-byte boundary:
+
+| Offset | Type | Field | Meaning |
+|---|---|---|---|
+| 0 | `char[4]` | `magic` | Four-character `RP**` identifier |
+| 4 | `u8` | `version` | Format version (`1`) |
+| 5 | `u8` | `flags` | File or record flags (`0` when unused) |
+| 6 | `u16` | `extra` | Count, header size or shard/segment index (`0` when unused) |
 
 ## Overview
 
 | Path | Magic | Pre-allocated | Written by | Holds |
 |---|---|---|---|---|
-| `/.rippl/settings.bin` | `EMST` | 4,096 B | Player | Settings |
-| `/.rippl/resume.bin` | `EMRS` | 4,096 B | Player | Playback queue and position |
-| `/.rippl/upnext.bin` | `EMUN` | 4,096 B | Player | Up Next queue (up to 100 tracks) |
-| `/.rippl/favourites.bin` | `EMFV` | 4,096 B | Player | Favourite albums (up to 256 album keys) |
-| `/.rippl/library.db` | `EMDB` | 4 MiB | Player | Library database |
-| `/.rippl/covers.bin` | `EMCV` | 80 MiB (grows at a rescan) | Player | Album covers |
-| `/.rippl/scan.bin` | `MESC` | 4,096 B | Player | Music fingerprint and firmware version |
-| `/.rippl/bookmarks.bin` | `EMBK` | 4,096 B | Player | Audiobook and podcast bookmarks |
-| `/.rippl/build.tmp` | *(none)* | 24 MiB | Player | Rescan builder scratch |
-| `/.rippl/rescan_times.bin` | *(none)* | 4,096 B | Player | Last rescan's timings |
-| `/.rippl/bluetooth.bin` | `BT` | 4,096 B | Player | Bluetooth on or off and pairings |
+| `/.rippl/manifest.bin` | `RPMN` | 8,192 B (A/B 2 × 4 KiB) | Player | Segment store root, stream/region map and music fingerprint |
+| `/.rippl/settings.bin` | `RPST` | 2,048 B (A/B 2 × 1 KiB) | Player | Settings, folder roles, Bluetooth pairings |
+| `/.rippl/queue.bin` | `RPQU` | 1,024 B | Player | Up Next queue (up to 100 path IDs) |
+| `/.rippl/resume.bin` | `RPRS` | 512 B | Player | Active playback queue and position (event-only saves) |
 | `/.rippl/equaliser.bin` | `EMEQ` | 4,096 B | Player | Equaliser choice |
+| `/.rippl/rescan_times.bin` | *(none)* | 4,096 B | Player | Last rescan's timings |
 | `/.rippl/update.bin` | `EUPD` | 4,096 B | Player | Last firmware update result |
-| `/.rippl/folders.bin` | `EMMF` | 4,096 B | Player | Top-level folders left out of the library |
-| `/.rippl/clock.bin` | `ECLK` | 20 B (not reserved) | A computer | The computer's clock |
+| `/.rippl/library/Lnnnn.BIN` | `RPLB` *(stream 0)* | 1 MiB (on demand) | Player | Pool 0 segments: library index, album table, bookmark table, scan cache A/B, scratch |
+| `/.rippl/covers/Cnnnn.BIN` | `RPCV` | 4 MiB (on demand) | Player | Pool 1 segments: 512 B header + 132 sector-aligned covers (`31,744 B` each) |
+| `/.rippl/bookmarks/Bnnnn.BIN` | `RPBK` | 16,896 B (on demand) | Player | 512 B header + 512 × 32 B audiobook and podcast bookmark records |
 
-The player reserves its files on every start, before the first frame (`app/card_files`): a file that exists is left alone, whatever its size, and a missing one is created at its size, along with `/.rippl` if needed.
+`/` is strictly the microSD card (media, `/EQ/`, and `/.rippl/`). Internal storage (`/:internal/`) is read-only on the player and holds only system files (`/:internal/debug` and firmware images); it is never scanned or browsed for media.
 
-`/` is the microSD card. Music on the player's internal storage is scanned too: its library paths start with `:internal/`, a top-level folder no FAT or exFAT card can hold (`:` isn't allowed in names).
+## Segment store (`manifest.bin`, `RPMN`)
 
-## Library database (`library.db`, `EMDB`)
+Data lives in **streams**: chains of fixed-size segment files, 1 MiB in `library/` (Pool 0, `L0000.BIN`–`L0511.BIN`) and 4 MiB in `covers/` (Pool 1, `C0000.BIN`–`C0255.BIN`), reserved when first needed and reused after that.
 
-Written by the player's rescan and by the PC indexer (`tools/library_index.py`). Indices are `u16` (at most 65,535 tracks, albums, groups and folders); `0xFFFF` means none.
+`manifest.bin` is 8,192 bytes: two 4,096-byte A/B slots (`0x0000` and `0x1000`). Each commit writes the inactive slot with `sequence + 1`. On boot, both slots are checked; if both are valid, the newer one wins using wrap-safe serial comparison `(int32_t)(a - b) > 0`.
 
-### Header (128 bytes)
+A change is a transaction: begin, write only to unused segments or past a committed stream's end, then commit by writing the inactive manifest slot. Power lost at any point leaves either the old state or the new one intact.
 
-| Offset | Type | Field |
-|---|---|---|
-| 0 | `char[4]` | magic `EMDB` |
-| 4 | `u16` | version = 3 (the player rebuilds a library of any other version) |
-| 6 | `u16` | section count = 10 |
-| 8 | 10 × 12 B | section directory, in the order below |
+### Manifest slot layout (1,700 bytes used of 4,096)
 
-Each section directory entry is `u32 offset`, `u32 count`, `u16 record size`, `u16 music count`. The music count is set for tracks, albums, artists, album artists, genres and title order (0 elsewhere): those sections hold their music entries first, then the spoken-word ones (audiobooks and podcasts), and the music count says where the music ends.
-
-| # | Section | Record size | Content |
+| Offset | Size | Type | Field |
 |---|---|---|---|
-| 0 | Tracks | 24 | Grouped by album in album order, then disc, track number and title |
-| 1 | Albums | 16 | Sorted by title, then album artist |
-| 2 | Artists | 12 | Track artists, sorted by name |
-| 3 | Album artists | 12 | Sorted by name |
-| 4 | Genres | 12 | Sorted by name |
-| 5 | Folders | 16 | Depth-first; folder 0 is the music root (empty name) |
-| 6 | Title order | 2 | Track indices sorted by title, then artist (All Songs) |
-| 7 | Playlists | 12 | M3U playlists, sorted by name |
-| 8 | Links | 2 | Shared `u16` lists that groups, playlists and folders point into |
-| 9 | Strings | 1 | NUL-terminated UTF-8; offset `0` is `""` |
+| 0 | 8 | header | `RPMN`, `version = 1`, `flags = 0`, `extra = 0` |
+| 8 | 4 | `u32` | `sequence` (monotonic commit counter, wrap-safe) |
+| 12 | 4 | `u16[2]` | `reserved[2]` — reserved segment counts for Pool 0 (`library/`) and Pool 1 (`covers/`) |
+| 16 | 80 | `8 × 10 B` | `streams[8]` — each: `u8 pool`, `u8 pad`, `u16 head` (`0xFFFF` = empty), `u16 count`, `u32 length` |
+| 96 | 30 | `3 × 10 B` | `regions[3]` — each: `u8 stream`, `u8 pad`, `u32 offset`, `u32 length` |
+| 126 | 2 | `u16` | Padding (`0`) |
+| 128 | 32 | `u32[8]` | `values[8]` |
+| 160 | 1,536 | `u16[768]` | `next[768]` — segment linked list (`0..511` Pool 0, `512..767` Pool 1; `0xFFFF` = end) |
+| 1,696 | 4 | `u32` | IEEE CRC-32 over bytes `0..1,695` |
+
+### Streams, regions and values
+
+| Stream | Pool | Region | Content |
+|---|---|---|---|
+| 0 | 0 (`L`) | 0 | Compiled library index (`RPLB`) |
+| 1 | 0 (`L`) | 1 | Album table: cover slot, favourite flag and stamp (CRC-32 sectors) |
+| 2 | 0 (`L`) | 2 | Bookmark table: audiobook and podcast bookmark slot lookup (CRC-32 sectors) |
+| 3, 4 | 0 (`L`) | | Incremental rescan tag cache A/B (`values[0]` names the current one) |
+| 5, 6 | 1 (`C`) | | Decoded cover art slots A/B (`RPCV`; `values[1]` names the current one, `values[2]` counts slots) |
+| 7 | 0 (`L`) | | Rescan builder scratch, freed at commit |
+
+Manifest `values[8]`:
+
+- `0`: active scan cache stream (`3` or `4`)
+- `1`: active cover stream (`5` or `6`)
+- `2`: allocated cover slot count in active cover stream
+- `3`: music fingerprint `first` (`u32`)
+- `4`: music fingerprint `second` (`u32`)
+- `5`: music fingerprint `entries` (`u32`)
+- `6`: firmware build tag (`LIBRARY_VALUE_FIRMWARE`)
+- `7`: reserved (`0`)
+
+## Library index (`RPLB`, Stream 0)
+
+Region 0 holds the compiled library index. Indices are `u32`. Live folder browsing reads the microSD card directly, so the library does not carry a folders section.
+
+### Header (512 bytes)
+
+| Offset | Size | Type | Field |
+|---|---|---|---|
+| 0 | 8 | header | `RPLB`, `version = 1`, `flags = 0`, `extra = 12` (section count) |
+| 8 | 288 | `12 × 24 B` | Section entries |
+| 296 | 212 | `u8[212]` | Reserved zero padding |
+| 508 | 4 | `u32` | IEEE CRC-32 over bytes `0..507` |
+
+Each 24-byte section entry is `u32 offset`, `u32 count`, `u16 record_size`, `u16` 0, `u32 music_count`, `u32 audiobook_count`, `u32 podcast_count`. Type-partitioned sections (Tracks, Albums, Artists, Album artists, Genres, Title order) store records contiguously in order Music → Audiobooks → Podcasts (`music_count + audiobook_count + podcast_count == count`).
+
+| # | Section | Size | Content |
+|---|---|---|---|
+| 0 | Tracks | 28 | Grouped by type, then album, disc, number and title |
+| 1 | Albums / Books / Shows | 24 | Grouped by type, then title and album artist |
+| 2 | Artists | 12 | Grouped by type, then name |
+| 3 | Album artists | 12 | Grouped by type, then name |
+| 4 | Genres | 12 | Grouped by type, then name |
+| 5 | Title order | 4 | Track indices by title, then artist (All Songs) |
+| 6 | Playlists | 12 | Sorted by name |
+| 7 | Links | 4 | Shared `u32` index lists that groups and playlists point into |
+| 8 | Strings | 1 | NUL-terminated UTF-8 (NFC); offset `0` is `""` |
+| 9 | Path IDs | 12 | `u64 id`, `u32 track`, sorted by ID, then track |
+| 10 | Album keys | 12 | `u64 key`, `u32 album`, sorted by key, then album |
+| 11 | Album ranks | 4 | Each album's position among the album keys |
 
 | Record | Layout |
 |---|---|
-| Track (24 B) | `u32 title`, `u32 path`, `u16 album`, `u16 artist`, `u16 genre`, `u16 folder`, `u32 duration_ms`, `u8 disc`, `u8 number`, `u16 chapters` |
-| Album (16 B) | `u32 title`, `u16 album_artist`, `u16 genre`, `u16 year`, `u16 first_track`, `u16 track_count`, `u16 cover` (reserved, always `0xFFFF`) |
-| Group (artist, album artist, genre, playlist, 12 B) | `u32 name`, `u32 first_link`, `u16 link_count`, `u16` reserved |
-| Folder (16 B) | `u32 name`, `u16 parent`, `u16 subfolder_count`, `u32 first_link`, `u16 track_count`, `u16` reserved |
+| Track (28 B) | `u32 title`, `u32 path`, `u32 album`, `u32 artist`, `u32 genre`, `u32 duration_ms`, `u8 disc`, `u8 number`, `u8 type` (`0` music, `1` audiobook, `2` podcast), `u8 chapters` |
+| Album / Book / Show (24 B) | `u32 title`, `u32 album_artist`, `u32 genre`, `u32 first_track`, `u32 track_count`, `u16 year`, `u8 type`, `u8` 0 |
+| Group (artist, album artist, genre, playlist, 12 B) | `u32 name`, `u32 first_link`, `u32 link_count` |
 
-- `u32` string fields are byte offsets into Section 9 (Strings).
-- A track `path` is relative to the music root, using `/`. A track on internal storage has a path under `:internal/`, and its folder record is named `:internal`.
-- A track's `chapters` counts the chapters in its `moov.udta.chpl` atom (Nero chapters), at most 255.
-- An album's tracks are `tracks[first_track ..+ track_count]`. A group's links are album indices (artists and album artists by year then title, genres by title); a playlist's are track indices in playlist order. Within each section the groups' links are consecutive and in group order.
-- A folder's links are first `subfolder_count` folder indices (sorted by name), then `track_count` track indices (sorted by disc, number and file name).
+- String fields are byte offsets into Section 8 (Strings).
+- A track `path` is relative to the microSD card root, using `/`.
+- An album's tracks are `tracks[first_track ..+ track_count]`. A group's links are album indices (artists and album artists by year then title, genres by title); a playlist's are track indices in playlist order.
+- A **path ID** is the 64-bit FNV-1a of the track's relative path with ASCII letters lowercased. An **album key** is the 64-bit FNV-1a of `album_artist`, `0x1F` and `title`.
 
-## Favourites (`favourites.bin`, `EMFV`)
+## Album table (Stream 1) and covers (`RPCV`, Streams 5 & 6)
 
-Favourites outlive a rescan, so they hold album keys, not album indices. An **album key** is the 32-bit FNV-1a of the album artist, `0x1F` and the title (`library_album_key`).
+### Album table (Region 1)
 
-| Offset | Type | Field |
-|---|---|---|
-| 0 | `char[4]` | magic `EMFV` |
-| 4 | `u16` | version = 1 |
-| 6 | `u16` | count (at most 256) |
-| 8 | `u32[count]` | album keys |
-| `8 + 4 × count` | `u32` | FNV-1a checksum of everything before it |
+Indexed by album rank from Section 11. Rewritten atomically on rescan; single 512-byte sectors are rewritten in place when toggling a favourite.
 
-An album that leaves the library just stops showing up.
+Each 512-byte sector holds 63 eight-byte rows (`rank / 63` = sector, `rank % 63` = row), 4 reserved bytes (`0`) at offset 504, and an IEEE CRC-32 over bytes `0..507` at offset 508.
 
-## Covers (`covers.bin`, `EMCV`)
+Each 8-byte row is:
 
-Built by the player after every rescan; `tools/cover_export.py` writes the same format on a PC. It's keyed by album key, so it and `library.db` can be rebuilt on their own.
+- `u32 slot_and_fav`: bit 31 is the favourite flag; bits `0..30` hold the cover slot (`0x7FFFFFFF` = no cover).
+- `u32 stamp`: FNV-1a source/size/modification stamp (`0` = unknown). For embedded art, hashes `/` + track path, then `(file_size, picture_bytes, 1)`; for a cover file, hashes folder + file name, then `(file_size, mtime_stamp, 2)`.
 
-| Offset | Type | Field |
-|---|---|---|
-| 0 | `char[4]` | magic `EMCV` |
-| 4 | `u16` | version = 1 |
-| 6 | `u16` | cover count |
-| 8 | `u16` | full size = 112 |
-| 10 | `u16` | half size = 56 |
-| 12 | `u32` | stamp table offset, or 0 for none |
-| 16 | count × 8 B | index: `u32 album key`, `u32 record offset`, sorted by key |
+### Cover shards (`covers/Cnnnn.BIN`, `RPCV`)
 
-- **Cover record (31,360 B):** `112 × 112` RGB565 LE, then `56 × 56` RGB565 LE, rows top to bottom. Readers follow the record offsets, so records may start after a larger index.
-- **Stamps:** for a file of `capacity` bytes the player has room for `slots = (capacity − 16) / (8 + 4 + 31,360)` covers: the index area holds `slots` entries, the stamp table follows at `16 + slots × 8` with a `u32` stamp for each index entry in the same order, and record `n` starts at `16 + slots × 12 + n × 31,360`.
-- A stamp is an FNV-1a source/size stamp (`0` = unknown, decoded again): for embedded art, from the track's size and the picture's length; for a cover file, from its size and the card's modification stamp.
+Each 4 MiB cover segment holds a 512-byte header sector followed by up to **132** sector-aligned covers (`512 + 132 × 31,744 = 4,190,720 B`):
 
-## Bookmarks (`bookmarks.bin`, `EMBK`)
+- **Sector 0 (512 B):** `RPCV`, `version = 1`, `flags = 0`, `extra = segment_number`, 500 zero bytes, IEEE CRC-32 at offset 508.
+- **Cover record (31,744 B = 62 × 512):** `112 × 112` RGB565 LE (`25,088 B` = 49 exact sectors), then `56 × 56` RGB565 LE (`6,272 B`), then 384 zero pad bytes so both full and half covers begin on 512-byte sector boundaries.
+- Slot `n` sits in segment `n / 132` at byte offset `512 + (n % 132) × 31,744`.
 
-Remembers where each audiobook and podcast episode stopped (`playback/bookmarks`). Keyed by path hashes, so it outlives a rescan.
+## Bookmark table (Stream 2) and shards (`RPBK`)
 
-| Offset | Type | Field |
-|---|---|---|
-| 0 | `char[4]` | magic `EMBK` |
-| 4 | `u16` | version = 1 |
-| 6 | `u16` | count (at most 128) |
-| 8 | `u32` | reserved (0) |
-| 12 | count × 16 B | bookmarks, most recent first |
-| `12 + 16 × count` | `u32` | FNV-1a checksum of everything before it |
+### Bookmark table (Region 2)
 
-Each bookmark is `u32 key`, `u32 track_key`, `u32 position_ms`, `u16 chapter`, `u8 flags` (bit 0: finished), `u8` reserved. The key is the FNV-1a of the book's folder path relative to the music root (`Audiobooks/The Long Road`), or of the track's own path for a single-file book or a podcast episode; the track key hashes the track's path. `chapter` is the track's place among its folder's tracks, checked against the track key before it's used.
+Maps each audiobook (indices `0 .. audiobook_count - 1`) and podcast episode (indices `audiobook_count .. + podcast_track_count - 1`) to its slot in `bookmarks/Bnnnn.BIN`. Rebuilt atomically on rescan; single 512-byte sectors are updated in place on first play.
 
-## Music fingerprint (`scan.bin`)
+Each 512-byte sector holds 127 × `u32 bookmark_slot` (`0xFFFFFFFF` = none) and an IEEE CRC-32 over bytes `0..507` at offset 508.
 
-32 bytes used. The player compares the fingerprint with the card's to decide whether a rescan is needed.
+### Bookmark shards (`bookmarks/Bnnnn.BIN`, `RPBK`)
+
+16,896 bytes (33 sectors) per shard (`B0000.BIN`–`B0511.BIN`), reserved lazily outside the segment store so periodic 30-second saves rewrite only one 512-byte sector:
+
+- **Sector 0 (512 B):** `RPBK`, `version = 1`, `flags = 0`, `extra = shard_number`, 500 zero bytes, IEEE CRC-32 at offset 508.
+- **Sectors 1–32 (16 KiB):** 512 × 32-byte records (16 per sector). Slot `n` sits in `B{n / 512:04d}.BIN` at byte offset `512 + (n % 512) × 32`.
 
 | Offset | Size | Type | Field |
 |---|---|---|---|
-| 0 | 4 | `u32` | magic `0x4353454D` (`MESC`) |
-| 4 | 4 | `u32` | fingerprint `first` |
-| 8 | 4 | `u32` | fingerprint `second` |
-| 12 | 4 | `u32` | fingerprint `entries` |
-| 16 | 16 | `char[16]` | firmware version that wrote it (NUL-padded) |
+| 0 | 8 | `u64` | `item_id` (64-bit FNV-1a path ID of book folder/file or podcast episode) |
+| 8 | 8 | `u64` | `chapter_id` (64-bit FNV-1a path ID of current chapter file) |
+| 16 | 4 | `u32` | `position_ms` |
+| 20 | 2 | `u16` | `chapter` (0-based chapter index) |
+| 22 | 1 | `u8` | `flags` (bit 0 = in use, bit 1 = finished) |
+| 23 | 5 | `u8[5]` | Reserved (`0`) |
+| 28 | 4 | `u32` | IEEE CRC-32 over bytes `0..27` |
 
-## Music folders (`folders.bin`, `EMMF`)
+## Scan cache (Streams 3 & 4)
 
-140 bytes used. Lists the top-level folders Settings → Music folders leaves out of the library; a missing, zeroed or damaged file leaves nothing out.
+Packed stream of variable-length records (max 4,096 B each) written in walk order: `u16 length`, `u8 kind` (`1` track, `2` unreadable), `u8 flags` (bit 0: album artist guessed), `u32 size`, `u32 stamp`, `u32 duration_ms`, `u16 year`, `u8 disc`, `u8 number`, `u8 type` (`0` music, `1` audiobook, `2` podcast), `u8 chapters`, then NUL-terminated UTF-8 strings: `path` and, for a track, `title`, `artist`, `album_artist`, `album` and `genre`.
 
-| Offset | Size | Field |
-|---|---|---|
-| 0 | 4 | `EMMF` |
-| 4 | 1 | version, 1 |
-| 5 | 1 | count, at most 32 |
-| 6 | 2 | reserved, 0 |
-| 8 | 128 | 32 folder keys (`u32`), the first `count` used, the rest 0 |
-| 136 | 4 | FNV-1a of bytes 0–135 |
+## Settings (`settings.bin`, `RPST`)
 
-A folder key is the FNV-1a of the folder's library path: its name as the file system lists it (UTF-8, case kept) for a folder in the card's root, `:internal/` followed by the name for a folder in the internal storage's root.
-
-## Settings (`settings.bin`, `bluetooth.bin`, `equaliser.bin`)
-
-### `settings.bin` (`EMST`)
-
-Any other version, a value out of range or a file too short means defaults.
+2,048 bytes: two 1,024-byte A/B slots (`0x0000` and `0x0400`). Each save writes the inactive slot with `sequence + 1`; on boot, the newer valid slot wins via `(int32_t)(a - b) > 0`.
 
 | Offset | Size | Type | Field |
 |---|---|---|---|
-| 0 | 4 | `char[4]` | `EMST` |
-| 4 | 1 | `u8` | `version = 1` |
-| 5 | 13 | `u8[13]` | `brightness`, `screen_timeout`, `gain`, `output`, `start_screen`, `shuffle`, `repeat`, `volume`, `auto_off`, `usb_mode`, `dac_volume`, `orientation`, `language` |
-| 18 | 1 | `u8` | `filter` (top 3 bits) and `balance` (low 5 bits) |
-| 19 | 1 each | `u8[]` | `options[]`, one byte per `OPTION_*` in `SettingOption` order (`0` = the default) |
-| last 4 | 4 | `u32` | FNV-1a checksum of everything before it |
+| 0 | 8 | header | `RPST`, `version = 1`, `flags = 0`, `extra = 0` |
+| 8 | 4 | `u32` | `sequence` (monotonic, wrap-safe) |
+| 12 | 16 | `u8[16]` | Core settings: `brightness`, `screen_timeout`, `gain`, `output`, `start_screen`, `shuffle`, `repeat`, `volume`, `auto_off`, `usb_mode`, `dac_volume`, `orientation`, `language`, `filter`, `balance`, `pad` |
+| 28 | 24 | `u8[24]` | `options[]` (`OPTION_*` scalar bytes including `OPTION_THEME`; trailing bytes `0`) |
+| 52 | 24 | `char[24]` | `theme_name` (unused, `0`) |
+| 76 | 1 | `u8` | `eq_preset` (unused, `0`) |
+| 77 | 3 | `u8[3]` | Padding (`0`) |
+| 80 | 64 | `char[64]` | `eq_name` (unused, `0`) |
+| 144 | 1 | `u8` | `bt_enabled` (`0` or `1`) |
+| 145 | 1 | `u8` | `bt_count` (`0..6`) |
+| 146 | 2 | `u8[2]` | Padding (`0`) |
+| 148 | 228 | `6 × 38 B` | `bt_devices[6]` — each: `u8 address[6]`, `char name[32]` |
+| 376 | 1 | `u8` | `music_all_other` (`1` = unlisted folders scan as Music, `0` = strict whitelist) |
+| 377 | 1 | `u8` | `folder_role_count` (`0..32`) |
+| 378 | 6 | `u8[6]` | Padding (`0`) |
+| 384 | 384 | `32 × 12 B` | `folder_roles[32]` — each: `u64 fnv1a_folder_hash`, `u8 role` (`0` Off, `1` Music, `2` Audiobooks, `3` Podcasts), `u8 pad[3]` |
+| 768 | 252 | `u8[252]` | Reserved zero padding |
+| 1,020 | 4 | `u32` | IEEE CRC-32 over bytes `0..1,019` |
 
-### `bluetooth.bin`
-
-233 bytes, no checksum: `BT`, `u8 version` (`1`), `u8 enabled` (`0` or `1`), `u8 count` (`0..6`), then 6 × 38 B devices, each `u8 address[6]`, `char name[32]`.
-
-### `equaliser.bin` (`EMEQ`)
+## Equaliser (`equaliser.bin`, `EMEQ`)
 
 84 bytes: `EMEQ`, `u8 version` (`1`), `u8` 0, `u8 preset` (`0` Off, `1`–`6` built-in presets, `7` Custom, `8` file), 7 × `u8` Custom band gains (dB + 12), `u8 name_length`, `u8` 0, `char preset_name[64]` (the `/EQ` preset file for `8`), and an FNV-1a checksum of bytes `0..79` at offset 80.
 
-## Playback (`resume.bin` and `upnext.bin`)
+## Playback (`resume.bin` and `queue.bin`)
 
-Both are tied to the library they were written for: a `u32` library fingerprint (FNV-1a over the section offsets and counts of `library.db`) that no longer matches means no resume and an empty Up Next.
+### `resume.bin` (`RPRS`)
 
-### `resume.bin` (`EMRS`)
-
-44 bytes used.
+512 bytes pre-allocated (1 atomic sector; 56 bytes used). Written only on events (track change, pause, seek, queue change, audio output loss, USB, power-off).
 
 | Offset | Size | Type | Field |
 |---|---|---|---|
-| 0 | 4 | `char[4]` | `EMRS` |
-| 4 | 2 | `u16` | `version = 1` |
-| 6 | 1 | `u8` | `shuffle` |
-| 7 | 1 | `u8` | `repeat` |
-| 8 | 4 | `u32` | library fingerprint |
+| 0 | 8 | header | `RPRS`, `version = 1`, `flags` (bit 0 = `from_up_next`), `extra = 0` |
+| 8 | 4 | `u32` | `manifest_sequence` |
 | 12 | 4 | `u32` | `seed` (shuffle permutation seed) |
 | 16 | 1 | `u8` | `source_kind` (`BrowseKind`) |
 | 17 | 1 | `u8` | `source_group` (`LibrarySection`) |
-| 18 | 2 | `u16` | `source_subject` |
-| 20 | 2 | `u16` | `source_artist` |
-| 22 | 2 | `u16` | `anchor_track` |
-| 24 | 2 | `u16` | `cursor_position` |
-| 26 | 2 | `u16` | `cursor_album_track` |
-| 28 | 2 | `u16` | `track` |
-| 30 | 1 | `u8` | `volume` |
-| 31 | 1 | `u8` | Padding (`0`) |
-| 32 | 4 | `u32` | `position_ms` |
-| 36 | 1 | `u8` | `from_up_next` |
-| 37 | 3 | `u8[3]` | Padding (`0`) |
-| 40 | 4 | `u32` | FNV-1a checksum of bytes `0..39` |
+| 18 | 2 | `u16` | Padding (`0`) |
+| 20 | 4 | `u32` | `source_subject` |
+| 24 | 4 | `u32` | `source_artist` |
+| 28 | 4 | `u32` | `anchor_track` |
+| 32 | 4 | `u32` | `cursor_position` |
+| 36 | 4 | `u32` | `cursor_album_track` |
+| 40 | 8 | `u64` | `track_id` (64-bit FNV-1a path ID) |
+| 48 | 4 | `u32` | `position_ms` |
+| 52 | 4 | `u32` | IEEE CRC-32 over bytes `0..51` |
 
-### `upnext.bin` (`EMUN`)
+### `queue.bin` (`RPQU`)
 
-216 bytes used.
+1,024 bytes pre-allocated (812 bytes used). Replaces `upnext.bin`.
 
 | Offset | Size | Type | Field |
 |---|---|---|---|
-| 0 | 4 | `char[4]` | `EMUN` |
-| 4 | 2 | `u16` | `version = 1` |
-| 6 | 2 | `u16` | `count` (`0..100`) |
-| 8 | 4 | `u32` | library fingerprint |
-| 12 | 200 | `u16[100]` | Track indices (`0..count-1` used, rest `0`) |
-| 212 | 4 | `u32` | FNV-1a checksum of bytes `0..211` |
+| 0 | 8 | header | `RPQU`, `version = 1`, `flags = 0`, `extra = count` (`0..100`) |
+| 8 | 800 | `u64[100]` | Track path IDs (`0..count-1` active, rest `0`) |
+| 808 | 4 | `u32` | IEEE CRC-32 over bytes `0..807` |
 
 ## Update record (`update.bin`, `EUPD`)
 
@@ -228,19 +247,4 @@ Keeps what the firmware installer last did, so Diagnostics → Last update can s
 | 8 | `u32` | the eMMC status word that CMD13 returned (card state in bits 12:9, ready-for-data in bit 8) |
 | 12 | `u32` | checksum: the bitwise complement of a 31-multiplier sum over the first 12 bytes |
 
-## Clock record (`clock.bin`, `ECLK`)
-
-20 bytes. A tool on the computer can write it, so the player can set its clock chip from the computer's when the USB session ends. The player never writes it.
-
-| Offset | Size | Field |
-|---|---|---|
-| 0 | 4 | `ECLK` |
-| 4 | 1 | version, 1 |
-| 5 | 1 | flags, 0 |
-| 6 | 2 | reserved, 0 |
-| 8 | 4 | the computer's time as Unix seconds (UTC) |
-| 12 | 2 | the computer's UTC offset in minutes, signed |
-| 14 | 2 | reserved, 0 |
-| 16 | 4 | FNV-1a of bytes 0–15 |
-
-The player accepts a record whose magic, version and checksum agree and whose time falls in 2024–2099, and only when its time differs from the record it saw when it started: it sets the chip to the time plus the offset (the chip keeps local time) and stores the offset as its time zone setting.
+`rescan_times.bin` holds the last rescan's time spent (microseconds) and call counts for each pass and step (`u32` each).

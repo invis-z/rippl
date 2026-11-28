@@ -1,15 +1,15 @@
 #include <string.h>
 
 #include "check.h"
+#include "core/crc32.h"
 #include "fixture_library.h"
 
 enum {
     STRING_CAPACITY = 64,
     VERSION_OFFSET = 4,
     TRACKS_OFFSET_FIELD = 8,
+    HEADER_CRC_OFFSET = LIBRARY_HEADER_SIZE - 4,
     BJORK_ARTIST = 3,
-    HOMOGENIC_FOLDER = 7,
-    BACK_IN_BLACK_FOLDER = 2,
     BEST_OF_ALBUM = 1,
     VARIOUS_ARTISTS = 3,
     POP = 2
@@ -24,6 +24,14 @@ static bool string_is(Library *library, uint32_t offset, const char *expected)
            strcmp(expected, buffer) == 0;
 }
 
+static void rewrite_header_crc(uint8_t *bytes)
+{
+    uint32_t crc = crc32_ieee(bytes, HEADER_CRC_OFFSET);
+    for (int index = 0; index < 4; index++) {
+        bytes[HEADER_CRC_OFFSET + index] = (uint8_t)(crc >> (8 * index));
+    }
+}
+
 static uint32_t fixture_size(void)
 {
     uint32_t size = 0;
@@ -31,10 +39,13 @@ static uint32_t fixture_size(void)
     return size;
 }
 
-static LibraryStatus open_modified(uint32_t offset, uint8_t value, uint32_t size)
+static LibraryStatus open_modified(uint32_t offset, uint8_t value, uint32_t size, bool fix_crc)
 {
     fixture_library_open(&fixture);
     fixture.bytes[offset] = value;
+    if (fix_crc) {
+        rewrite_header_crc(fixture.bytes);
+    }
     fixture.memory.size = size;
     Library library;
     return library_open(&library, memory_source(&fixture.memory), size);
@@ -49,7 +60,6 @@ static void the_fixture_opens_with_its_counts(void)
     CHECK_EQUAL(FIXTURE_GROUPS, library_count(library, LIBRARY_ARTISTS));
     CHECK_EQUAL(FIXTURE_GROUPS, library_count(library, LIBRARY_ALBUM_ARTISTS));
     CHECK_EQUAL(FIXTURE_GROUPS, library_count(library, LIBRARY_GENRES));
-    CHECK_EQUAL(FIXTURE_FOLDERS, library_count(library, LIBRARY_FOLDERS));
     CHECK_EQUAL(FIXTURE_TRACKS, library_count(library, LIBRARY_TITLE_ORDER));
     CHECK_EQUAL(2, library_count(library, LIBRARY_PLAYLISTS));
 }
@@ -67,39 +77,41 @@ static void records_reaching_past_their_section_are_refused(void)
 {
     LibraryAlbum album;
     LibraryGroup group;
-    LibraryFolder folder;
     CHECK(library_read_album(fixture_library_open(&fixture), 0, &album));
-    CHECK(!library_read_album(with_record_byte(LIBRARY_ALBUMS, 0, 13, 0xFF), 0, &album));
-    CHECK(!library_read_album(with_record_byte(LIBRARY_ALBUMS, 0, 11, 0xFF), 0, &album));
+    CHECK(!library_read_album(with_record_byte(LIBRARY_ALBUMS, 0, 15, 0xFF), 0, &album));
+    CHECK(!library_read_album(with_record_byte(LIBRARY_ALBUMS, 0, 19, 0xFF), 0, &album));
     CHECK(library_read_group(fixture_library_open(&fixture), LIBRARY_ARTISTS, 0, &group));
-    CHECK(!library_read_group(with_record_byte(LIBRARY_ARTISTS, 0, 9, 0xFF), LIBRARY_ARTISTS, 0,
+    CHECK(!library_read_group(with_record_byte(LIBRARY_ARTISTS, 0, 7, 0xFF), LIBRARY_ARTISTS, 0,
                               &group));
-    CHECK(!library_read_group(with_record_byte(LIBRARY_GENRES, 0, 7, 0xFF), LIBRARY_GENRES, 0,
+    CHECK(!library_read_group(with_record_byte(LIBRARY_GENRES, 0, 11, 0xFF), LIBRARY_GENRES, 0,
                               &group));
-    CHECK(library_read_folder(fixture_library_open(&fixture), 0, &folder));
-    CHECK(!library_read_folder(with_record_byte(LIBRARY_FOLDERS, 0, 13, 0xFF), 0, &folder));
-    CHECK(!library_read_folder(with_record_byte(LIBRARY_FOLDERS, 0, 7, 0xFF), 0, &folder));
 }
 
 static void a_wrong_magic_is_rejected(void)
 {
-    CHECK_EQUAL(LIBRARY_BAD_MAGIC, open_modified(0, 'X', fixture_size()));
+    CHECK_EQUAL(LIBRARY_BAD_MAGIC, open_modified(0, 'X', fixture_size(), false));
 }
 
 static void a_newer_version_is_rejected(void)
 {
-    CHECK_EQUAL(LIBRARY_BAD_VERSION, open_modified(VERSION_OFFSET, 4, fixture_size()));
-    CHECK_EQUAL(LIBRARY_BAD_VERSION, open_modified(VERSION_OFFSET, 2, fixture_size()));
+    CHECK_EQUAL(LIBRARY_BAD_VERSION, open_modified(VERSION_OFFSET, 2, fixture_size(), false));
+    CHECK_EQUAL(LIBRARY_BAD_VERSION, open_modified(VERSION_OFFSET, 0, fixture_size(), false));
+}
+
+static void a_corrupted_header_crc_is_rejected(void)
+{
+    CHECK_EQUAL(LIBRARY_BAD_LAYOUT, open_modified(HEADER_CRC_OFFSET, 0xFF, fixture_size(), false));
 }
 
 static void a_truncated_file_is_rejected(void)
 {
-    CHECK_EQUAL(LIBRARY_BAD_LAYOUT, open_modified(0, 'E', fixture_size() - 10));
+    CHECK_EQUAL(LIBRARY_BAD_LAYOUT, open_modified(0, 'R', fixture_size() - 10, false));
 }
 
 static void a_section_inside_the_header_is_rejected(void)
 {
-    CHECK_EQUAL(LIBRARY_BAD_LAYOUT, open_modified(TRACKS_OFFSET_FIELD, 16, fixture_size()));
+    CHECK_EQUAL(LIBRARY_BAD_LAYOUT,
+                open_modified(TRACKS_OFFSET_FIELD + 1, 0, fixture_size(), true));
 }
 
 static void an_unreadable_source_is_reported(void)
@@ -121,7 +133,6 @@ static void tracks_decode_every_field(void)
     CHECK_EQUAL(0, track.album);
     CHECK_EQUAL(0, track.artist);
     CHECK_EQUAL(1, track.genre);
-    CHECK_EQUAL(BACK_IN_BLACK_FOLDER, track.folder);
     CHECK_EQUAL(60000, track.duration_ms);
     CHECK_EQUAL(1, track.disc);
     CHECK_EQUAL(1, track.number);
@@ -138,15 +149,14 @@ static void albums_decode_every_field(void)
     CHECK_EQUAL(2001, album.year);
     CHECK_EQUAL(2, album.first_track);
     CHECK_EQUAL(2, album.track_count);
-    CHECK_EQUAL(LIBRARY_NONE, album.cover);
 }
 
 static void groups_link_to_their_albums(void)
 {
     Library *library = fixture_library_open(&fixture);
     LibraryGroup bjork;
-    uint16_t first = 0;
-    uint16_t second = 0;
+    uint32_t first = 0;
+    uint32_t second = 0;
     CHECK(library_read_group(library, LIBRARY_ARTISTS, BJORK_ARTIST, &bjork));
     CHECK(string_is(library, bjork.name, "Björk"));
     CHECK_EQUAL(2, bjork.link_count);
@@ -156,28 +166,10 @@ static void groups_link_to_their_albums(void)
     CHECK_EQUAL(BEST_OF_ALBUM, second);
 }
 
-static void folders_list_subfolders_then_tracks(void)
-{
-    Library *library = fixture_library_open(&fixture);
-    LibraryFolder root;
-    LibraryFolder homogenic;
-    uint16_t first_track = 0;
-    CHECK(library_read_folder(library, 0, &root));
-    CHECK(string_is(library, root.name, ""));
-    CHECK_EQUAL(LIBRARY_NONE, root.parent);
-    CHECK_EQUAL(4, root.subfolder_count);
-    CHECK_EQUAL(0, root.track_count);
-    CHECK(library_read_folder(library, HOMOGENIC_FOLDER, &homogenic));
-    CHECK(string_is(library, homogenic.name, "Homogenic"));
-    CHECK_EQUAL(2, homogenic.track_count);
-    CHECK(library_read_index(library, LIBRARY_LINKS, homogenic.first_link, &first_track));
-    CHECK_EQUAL(5, first_track);
-}
-
 static void the_title_order_starts_with_the_first_title(void)
 {
     Library *library = fixture_library_open(&fixture);
-    uint16_t first = 0;
+    uint32_t first = 0;
     LibraryTrack track;
     CHECK(library_read_index(library, LIBRARY_TITLE_ORDER, 0, &first));
     CHECK(library_read_track(library, first, &track));
@@ -199,40 +191,18 @@ static void indices_out_of_range_are_refused(void)
     Library *library = fixture_library_open(&fixture);
     LibraryTrack track;
     LibraryAlbum album;
-    uint16_t value;
+    uint32_t value;
     CHECK(!library_read_track(library, FIXTURE_TRACKS, &track));
     CHECK(!library_read_album(library, FIXTURE_ALBUMS, &album));
     CHECK(!library_read_index(library, LIBRARY_TITLE_ORDER, FIXTURE_TRACKS, &value));
     CHECK(!library_read_index(library, LIBRARY_TRACKS, 0, &value));
 }
 
-static uint32_t fingerprint_with_track_count(uint8_t track_count)
-{
-    fixture_library_open(&fixture);
-    fixture.bytes[TRACKS_OFFSET_FIELD + 4] = track_count;
-    Library library;
-    library_open(&library, memory_source(&fixture.memory), fixture.size);
-    return library_fingerprint(&library);
-}
-
-static void the_fingerprint_is_stable_for_the_same_library(void)
-{
-    uint32_t first = fingerprint_with_track_count(FIXTURE_TRACKS);
-    CHECK(first != 0);
-    CHECK_EQUAL(first, fingerprint_with_track_count(FIXTURE_TRACKS));
-}
-
-static void the_fingerprint_changes_when_the_library_changes(void)
-{
-    uint32_t original = fingerprint_with_track_count(FIXTURE_TRACKS);
-    CHECK(original != fingerprint_with_track_count(FIXTURE_TRACKS - 1));
-}
-
 static void playlists_link_to_their_tracks_in_order(void)
 {
     Library *library = fixture_library_open(&fixture);
     LibraryGroup road_trip;
-    uint16_t tracks[3] = {0};
+    uint32_t tracks[3] = {0};
     CHECK(library_read_group(library, LIBRARY_PLAYLISTS, 0, &road_trip));
     CHECK(string_is(library, road_trip.name, "Road Trip"));
     CHECK_EQUAL(3, road_trip.link_count);
@@ -248,7 +218,7 @@ static void playlists_link_to_their_tracks_in_order(void)
 static void album_keys_are_stable_and_distinct(void)
 {
     Library *library = fixture_library_open(&fixture);
-    uint32_t first = library_album_key(library, 0);
+    uint64_t first = library_album_key(library, 0);
     CHECK(first != 0);
     CHECK_EQUAL(first, library_album_key(library, 0));
     for (uint32_t album = 1; album < FIXTURE_ALBUMS; album++) {
@@ -264,20 +234,18 @@ int main(void)
         TEST_CASE(records_reaching_past_their_section_are_refused),
         TEST_CASE(a_wrong_magic_is_rejected),
         TEST_CASE(a_newer_version_is_rejected),
+        TEST_CASE(a_corrupted_header_crc_is_rejected),
         TEST_CASE(a_truncated_file_is_rejected),
         TEST_CASE(a_section_inside_the_header_is_rejected),
         TEST_CASE(an_unreadable_source_is_reported),
         TEST_CASE(tracks_decode_every_field),
         TEST_CASE(albums_decode_every_field),
         TEST_CASE(groups_link_to_their_albums),
-        TEST_CASE(folders_list_subfolders_then_tracks),
         TEST_CASE(the_title_order_starts_with_the_first_title),
         TEST_CASE(short_buffers_cut_strings_at_a_character_boundary),
         TEST_CASE(indices_out_of_range_are_refused),
         TEST_CASE(playlists_link_to_their_tracks_in_order),
         TEST_CASE(album_keys_are_stable_and_distinct),
-        TEST_CASE(the_fingerprint_is_stable_for_the_same_library),
-        TEST_CASE(the_fingerprint_changes_when_the_library_changes),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

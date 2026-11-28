@@ -113,11 +113,6 @@ uint32_t wall_clock_local(const WallClock *clock, uint32_t now_ms)
     return clock->anchor_seconds + (now_ms - clock->anchor_ms) / MILLISECONDS_PER_SECOND;
 }
 
-uint32_t wall_clock_local_of_unix(uint32_t unix_time, uint8_t zone)
-{
-    return unix_time + (uint32_t)(wall_clock_zone_minutes(zone) * SECONDS_PER_MINUTE);
-}
-
 static void append_two_digits(StringBuilder *builder, uint32_t value)
 {
     string_builder_append_char(builder, (char)('0' + value / 10 % 10));

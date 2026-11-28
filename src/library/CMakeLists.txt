@@ -1,13 +1,14 @@
 add_library(rippl_library STATIC
     block_cache.c
+    bookmarks.c
     covers.c
-    favorites.c
     library.c
     library_browse.c
     mp4_chapters.c
     music_fingerprint.c
     music_folders.c
     segment_store.c
+    segment_stream.c
     sort_initial.c
     spoken_path.c
 )
@@ -27,10 +28,10 @@ add_library(rippl_library_scan STATIC
     library_builder.c
     library_builder_albums.c
     library_builder_encode.c
-    library_builder_folders.c
     library_builder_model.c
     library_builder_paths.c
     library_builder_rank.c
+    library_rebuild.c
     library_scan.c
     library_scan_entry.c
     segment_scratch.c

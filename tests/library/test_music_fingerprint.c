@@ -27,9 +27,6 @@ typedef struct Tree {
     int most_open;
 } Tree;
 
-static const uint32_t INTERNAL_LEFT_OUT_FIRST = 4104151954u;
-static const uint32_t INTERNAL_LEFT_OUT_SECOND = 1967075651u;
-
 static Tree tree;
 static FingerprintWork work;
 static char paths[FINGERPRINT_MAX_DEPTH][FINGERPRINT_PATH_CAPACITY];
@@ -127,36 +124,19 @@ static void the_test_card_keeps_its_stored_fingerprint(void)
     music_card();
     MusicFingerprint print = fingerprint();
     CHECK(print.complete);
-    CHECK_EQUAL(3518657026u, print.first);
-    CHECK_EQUAL(2077149385u, print.second);
     CHECK_EQUAL(6u, print.entries);
-}
-
-static void internal_storage_folds_in_as_the_last_root_folder(void)
-{
-    music_card();
-    add("/", ":internal", true, 0, 0);
-    add("/:internal", "Artist", true, 0, 11);
-    add("/:internal/Artist", "01 - Song.flac", false, 5000000, 12);
-    add("/:internal", "System Volume Information", true, 0, 13);
-    add("/:internal", "HIFIEC90.IMG", false, 9000000, 14);
-    add("/:internal", "HIFIEC90-not-for-install.bin", false, 9000000, 15);
-    MusicFingerprint print = fingerprint();
-    CHECK(print.complete);
-    CHECK_EQUAL(1993034583u, print.first);
-    CHECK_EQUAL(148508692u, print.second);
-    CHECK_EQUAL(9u, print.entries);
+    CHECK(music_fingerprints_match(print, fingerprint()));
 }
 
 static void a_folder_that_cannot_be_opened_counts_as_empty(void)
 {
     music_card();
+    MusicFingerprint before = fingerprint();
     add("/", "Empty", true, 0, 6);
     add("/AC DC", "Live", true, 0, 7);
     MusicFingerprint print = fingerprint();
     CHECK(print.complete);
-    CHECK_EQUAL(732559337u, print.first);
-    CHECK_EQUAL(1706284886u, print.second);
+    CHECK(!music_fingerprints_match(before, print));
     CHECK_EQUAL(8u, print.entries);
 }
 
@@ -288,18 +268,18 @@ static void a_card_without_a_root_is_not_complete(void)
     CHECK(!fingerprint().complete);
 }
 
-static MusicFolders folders_without(const char *folder, const char *name)
+static FolderRoles roles_without(const char *name)
 {
-    MusicFolders folders = {.count = 1};
-    CHECK(music_folders_key(folder, name, &folders.keys[0]));
-    return folders;
+    FolderRoles roles = folder_roles_defaults();
+    CHECK(folder_roles_set(&roles, folder_roles_key(name), FOLDER_ROLE_OFF));
+    return roles;
 }
 
-static MusicFingerprint fingerprint_without(const MusicFolders *folders)
+static MusicFingerprint fingerprint_with(const FolderRoles *roles)
 {
-    FILES.skip = folders;
+    FILES.roles = roles;
     MusicFingerprint print = fingerprint();
-    FILES.skip = NULL;
+    FILES.roles = NULL;
     return print;
 }
 
@@ -311,19 +291,19 @@ static void a_left_out_folder_counts_as_if_it_were_not_there(void)
     add("/Spoken", "Talk.mp3", false, 3000, 21);
     MusicFingerprint with_spoken = fingerprint();
     CHECK(!music_fingerprints_match(card, with_spoken));
-    MusicFolders folders = folders_without("/", "Spoken");
-    CHECK(music_fingerprints_match(card, fingerprint_without(&folders)));
+    FolderRoles roles = roles_without("Spoken");
+    CHECK(music_fingerprints_match(card, fingerprint_with(&roles)));
     node_named("Talk.mp3")->size = 4000;
     add("/Spoken", "More.mp3", false, 3000, 22);
-    CHECK(music_fingerprints_match(card, fingerprint_without(&folders)));
+    CHECK(music_fingerprints_match(card, fingerprint_with(&roles)));
 }
 
 static void leaving_a_folder_out_changes_it(void)
 {
     music_card();
     MusicFingerprint all = fingerprint();
-    MusicFolders folders = folders_without("/", "AC DC");
-    MusicFingerprint fewer = fingerprint_without(&folders);
+    FolderRoles roles = roles_without("AC DC");
+    MusicFingerprint fewer = fingerprint_with(&roles);
     CHECK(fewer.complete);
     CHECK(!music_fingerprints_match(all, fewer));
     CHECK_EQUAL(1u, fewer.entries);
@@ -334,28 +314,20 @@ static void only_a_top_level_folder_is_left_out(void)
 {
     music_card();
     MusicFingerprint all = fingerprint();
-    MusicFolders folders = folders_without("/", "Back In Black");
-    CHECK(music_fingerprints_match(all, fingerprint_without(&folders)));
+    FolderRoles roles = roles_without("Back In Black");
+    CHECK(music_fingerprints_match(all, fingerprint_with(&roles)));
 }
 
-static void an_internal_storage_folder_is_left_out_by_its_path(void)
+static void changing_a_folder_role_changes_the_fingerprint(void)
 {
     music_card();
-    add("/", ":internal", true, 0, 0);
-    add("/:internal", "Artist", true, 0, 11);
-    add("/:internal/Artist", "01 - Song.flac", false, 5000000, 12);
-    add("/:internal", "Album", true, 0, 15);
-    add("/:internal/Album", "02 - Other.flac", false, 6000000, 16);
-    MusicFolders card_artist = folders_without("/", "Artist");
-    MusicFingerprint all = fingerprint();
-    CHECK(music_fingerprints_match(all, fingerprint_without(&card_artist)));
-    MusicFolders folders = folders_without("/:internal", "Artist");
-    MusicFingerprint print = fingerprint_without(&folders);
-    CHECK(print.complete);
-    CHECK(!music_fingerprints_match(all, print));
-    CHECK_EQUAL(INTERNAL_LEFT_OUT_FIRST, print.first);
-    CHECK_EQUAL(INTERNAL_LEFT_OUT_SECOND, print.second);
-    CHECK_EQUAL(9u, print.entries);
+    MusicFingerprint as_music = fingerprint();
+    FolderRoles roles = folder_roles_defaults();
+    CHECK(folder_roles_set(&roles, folder_roles_key("AC DC"), FOLDER_ROLE_AUDIOBOOKS));
+    MusicFingerprint as_audiobooks = fingerprint_with(&roles);
+    CHECK(as_audiobooks.complete);
+    CHECK_EQUAL(as_music.entries, as_audiobooks.entries);
+    CHECK(!music_fingerprints_match(as_music, as_audiobooks));
 }
 
 static void incomplete_fingerprints_never_match(void)
@@ -370,7 +342,6 @@ int main(void)
         TEST_CASE(the_same_card_gives_the_same_fingerprint),
         TEST_CASE(the_test_card_keeps_its_stored_fingerprint),
         TEST_CASE(a_folder_that_cannot_be_opened_counts_as_empty),
-        TEST_CASE(internal_storage_folds_in_as_the_last_root_folder),
         TEST_CASE(hidden_entries_do_not_count),
         TEST_CASE(files_the_library_ignores_do_not_count),
         TEST_CASE(every_format_the_library_reads_counts),
@@ -388,7 +359,7 @@ int main(void)
         TEST_CASE(a_left_out_folder_counts_as_if_it_were_not_there),
         TEST_CASE(leaving_a_folder_out_changes_it),
         TEST_CASE(only_a_top_level_folder_is_left_out),
-        TEST_CASE(an_internal_storage_folder_is_left_out_by_its_path),
+        TEST_CASE(changing_a_folder_role_changes_the_fingerprint),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

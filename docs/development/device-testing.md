@@ -43,7 +43,7 @@ Before writing, the updater checks the image's shape, load rows, entry vector, h
 | Diagnostics → Key test | Every key registers |
 | Power | A tap toggles the screen; holding 2 s switches off (with a cable, the charge screen) |
 | USB | "Computer found", and the drives mount within about 10 s |
-| Card | `/.rippl` with its save files, `library.db`, `covers.bin` and `build.tmp`, then the library and the covers written into them |
+| Card | `/.rippl` with its save files, then the library in `/.rippl/library` and the covers in `/.rippl/covers`, committed with `/.rippl/manifest.bin` |
 
 ## Diagnostics
 

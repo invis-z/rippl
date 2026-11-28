@@ -14,7 +14,8 @@ typedef enum BrowseKind {
     BROWSE_ALL_SONGS,
     BROWSE_GROUP_ALBUMS,
     BROWSE_ALBUM_TRACKS,
-    BROWSE_FOLDER,
+    BROWSE_AUDIOBOOKS,
+    BROWSE_PODCASTS,
     BROWSE_PLAYLISTS,
     BROWSE_PLAYLIST_TRACKS,
     BROWSE_GROUP_TRACKS
@@ -23,21 +24,20 @@ typedef enum BrowseKind {
 typedef struct BrowseQuery {
     BrowseKind kind;
     LibrarySection group;
-    uint16_t subject;
-    uint16_t artist;
+    uint32_t subject;
+    uint32_t artist;
 } BrowseQuery;
 
 typedef enum BrowseItemKind {
     BROWSE_ITEM_GROUP,
     BROWSE_ITEM_ALBUM,
-    BROWSE_ITEM_TRACK,
-    BROWSE_ITEM_FOLDER
+    BROWSE_ITEM_TRACK
 } BrowseItemKind;
 
 typedef struct BrowseItem {
     BrowseItemKind kind;
     LibrarySection group;
-    uint16_t index;
+    uint32_t index;
 } BrowseItem;
 
 typedef struct BrowseText {
@@ -54,5 +54,3 @@ bool browse_child(BrowseQuery parent, BrowseItem item, BrowseQuery *child);
 BrowseQuery browse_group_tracks(BrowseQuery albums);
 bool browse_item_text(const Library *library, BrowseQuery query, BrowseItem item, BrowseText text);
 bool browse_title(const Library *library, BrowseQuery query, char *buffer, size_t capacity);
-bool browse_folder_name(const Library *library, const LibraryFolder *folder, char *buffer,
-                        size_t capacity);

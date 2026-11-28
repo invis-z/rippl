@@ -22,7 +22,7 @@ Rippl is early firmware made by one person and tested on one player. Read this b
 
 ## Music and library
 
-- **Library size:** tested on the player with about 2,200 songs. The host tests build libraries of up to 20,000 tracks; a library holds at most 65,535.
+- **Library size:** tested on the player with about 2,200 songs. The host tests build libraries of up to 250,000 tracks.
 - **Characters:** Latin (with Latin Extended-A, Romanian and Vietnamese), Greek, Cyrillic, Korean (the 2,350 common syllables), Simplified Chinese (GB 2312), common Traditional Chinese (Big5 level 1) and Japanese (JIS X 0208) draw. Rarer characters, emoji and other scripts show as `?`. Han characters shared with Japanese use their Chinese style.
 - **Covers:** a full card leaves new albums without art.
 - **Chapters** come from the `chpl` list only (up to 255 per file, to the second, without names).

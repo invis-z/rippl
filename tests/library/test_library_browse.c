@@ -73,7 +73,6 @@ static void top_level_views_count_their_tables(void)
     CHECK_EQUAL(4, browse_count(library, browse_root_query(BROWSE_GENRES)));
     CHECK_EQUAL(5, browse_count(library, browse_root_query(BROWSE_ALBUMS)));
     CHECK_EQUAL(8, browse_count(library, browse_root_query(BROWSE_ALL_SONGS)));
-    CHECK_EQUAL(4, browse_count(library, browse_root_query(BROWSE_FOLDER)));
 }
 
 static void top_level_items_point_at_their_records(void)
@@ -137,22 +136,6 @@ static void album_artists_and_genres_open_their_albums(void)
     CHECK_EQUAL(HIGH_VOLTAGE, item_at(library, metal, 1).index);
 }
 
-static void folders_list_subfolders_before_tracks(void)
-{
-    Library *library = open_fixture();
-    BrowseQuery root = browse_root_query(BROWSE_FOLDER);
-    BrowseItem bjork = item_at(library, root, 2);
-    CHECK_EQUAL(BROWSE_ITEM_FOLDER, bjork.kind);
-    CHECK_EQUAL(BJORK_FOLDER, bjork.index);
-    BrowseQuery bjork_folder = child_of(root, bjork);
-    BrowseQuery homogenic = child_of(bjork_folder, item_at(library, bjork_folder, 0));
-    CHECK_EQUAL(HOMOGENIC_FOLDER, homogenic.subject);
-    CHECK_EQUAL(2, browse_count(library, homogenic));
-    CHECK_EQUAL(BROWSE_ITEM_TRACK, item_at(library, homogenic, 0).kind);
-    CHECK_EQUAL(HUNTER, item_at(library, homogenic, 0).index);
-    CHECK_EQUAL(JOGA, item_at(library, homogenic, 1).index);
-}
-
 static void tracks_open_nothing(void)
 {
     BrowseQuery child;
@@ -165,7 +148,6 @@ static void positions_past_the_end_are_refused(void)
     Library *library = open_fixture();
     BrowseItem item;
     CHECK(!browse_item(library, browse_root_query(BROWSE_ALBUMS), 5, &item));
-    CHECK(!browse_item(library, browse_root_query(BROWSE_FOLDER), 4, &item));
 }
 
 static void items_show_names_years_and_durations(void)
@@ -182,18 +164,6 @@ static void items_show_names_years_and_durations(void)
     CHECK(detail_is(library, songs, item_at(library, songs, 1), "1:00"));
 }
 
-static void folder_views_show_folder_names_and_file_names(void)
-{
-    Library *library = open_fixture();
-    BrowseQuery root = browse_root_query(BROWSE_FOLDER);
-    CHECK(label_is(library, root, item_at(library, root, 0), "AC DC"));
-    BrowseQuery folder = {
-        .kind = BROWSE_FOLDER, .group = LIBRARY_ARTISTS, .subject = 2, .artist = LIBRARY_NONE};
-    BrowseItem hells_bells = item_at(library, folder, 0);
-    CHECK_EQUAL(HELLS_BELLS, hells_bells.index);
-    CHECK(label_is(library, folder, hells_bells, "1-01 - Hells Bells"));
-}
-
 static void views_have_titles(void)
 {
     Library *library = open_fixture();
@@ -204,7 +174,6 @@ static void views_have_titles(void)
     CHECK(title_is(library, browse_root_query(BROWSE_GENRES), "Genres"));
     CHECK(title_is(library, albums, "Albums"));
     CHECK(title_is(library, browse_root_query(BROWSE_ALL_SONGS), "All Songs"));
-    CHECK(title_is(library, browse_root_query(BROWSE_FOLDER), "Folders"));
     CHECK(title_is(library, child_of(artists, item_at(library, artists, BJORK)), "Björk"));
     CHECK(title_is(library, child_of(albums, item_at(library, albums, HOMOGENIC)), "Homogenic"));
 }
@@ -227,7 +196,7 @@ static void playlists_list_their_tracks_in_order(void)
     CHECK(label_is(library, tracks, item_at(library, tracks, 2), "Jóga"));
 }
 
-static uint32_t expected_tracks(Library *library, BrowseQuery albums, uint16_t *tracks)
+static uint32_t expected_tracks(Library *library, BrowseQuery albums, uint32_t *tracks)
 {
     uint32_t count = 0;
     for (uint32_t album = 0; album < browse_count(library, albums); album++) {
@@ -241,7 +210,7 @@ static uint32_t expected_tracks(Library *library, BrowseQuery albums, uint16_t *
 
 static void check_group_tracks(Library *library, BrowseQuery albums)
 {
-    uint16_t expected[16];
+    uint32_t expected[16];
     uint32_t count = expected_tracks(library, albums, expected);
     BrowseQuery all = browse_group_tracks(albums);
     CHECK_EQUAL(BROWSE_GROUP_TRACKS, all.kind);
@@ -283,11 +252,9 @@ int main(void)
         TEST_CASE(an_album_reached_through_an_artist_lists_only_their_tracks),
         TEST_CASE(an_album_reached_directly_lists_every_track),
         TEST_CASE(album_artists_and_genres_open_their_albums),
-        TEST_CASE(folders_list_subfolders_before_tracks),
         TEST_CASE(tracks_open_nothing),
         TEST_CASE(positions_past_the_end_are_refused),
         TEST_CASE(items_show_names_years_and_durations),
-        TEST_CASE(folder_views_show_folder_names_and_file_names),
         TEST_CASE(views_have_titles),
         TEST_CASE(playlists_list_their_tracks_in_order),
     };

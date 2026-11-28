@@ -96,25 +96,19 @@ static void use_both_drives(void)
     sim_storage_configure_internal(RIPPL_FIXTURE_DIR "/tags");
 }
 
-static void internal_storage_is_the_last_folder_of_the_card_root(void)
+static void internal_storage_is_not_listed_in_card_root(void)
 {
     use_both_drives();
     HalDir dir;
     static HalDirEntry entry;
-    static char last[HAL_NAME_CAPACITY];
     int internal_folders = 0;
     CHECK(hal_dir_open(&dir, "/"));
     while (hal_dir_next(&dir, &entry)) {
         internal_folders += strcmp(entry.name, VOLUME_INTERNAL_NAME) == 0;
-        strcpy(last, entry.name);
     }
     hal_dir_close(&dir);
-    CHECK_EQUAL(1, internal_folders);
-    CHECK(strcmp(last, VOLUME_INTERNAL_NAME) == 0);
-    Found internal = find("/", VOLUME_INTERNAL_NAME);
-    CHECK(internal.entry.directory);
-    CHECK_EQUAL(0u, internal.entry.size);
-    CHECK_EQUAL(0u, internal.entry.modified);
+    CHECK_EQUAL(0, internal_folders);
+    CHECK(!find("/", VOLUME_INTERNAL_NAME).found);
     CHECK(!find("/Artist A", VOLUME_INTERNAL_NAME).found);
     CHECK(!find("/:internal", VOLUME_INTERNAL_NAME).found);
 }
@@ -160,7 +154,7 @@ int main(void)
         TEST_CASE(a_missing_folder_does_not_open),
         TEST_CASE(a_read_after_an_overwrite_sees_the_new_bytes),
         TEST_CASE(a_file_grows_and_keeps_its_bytes),
-        TEST_CASE(internal_storage_is_the_last_folder_of_the_card_root),
+        TEST_CASE(internal_storage_is_not_listed_in_card_root),
         TEST_CASE(internal_paths_read_the_internal_drive),
         TEST_CASE(the_player_never_writes_to_internal_storage),
         TEST_CASE(without_internal_storage_nothing_is_listed),
