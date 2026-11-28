@@ -90,6 +90,7 @@ VALUE_FINGERPRINT_ENTRIES = store.VALUE_FINGERPRINT_ENTRIES
 class SyncOptions:
     covers: bool = True
     fingerprint: bool = True
+    equaliser: bool = True
     dry_run: bool = False
     verbose: bool = False
 
@@ -558,7 +559,24 @@ def sync(card, volume, options, roles=None):
     library = stage_library(card_store, model, files, bookmark_table, verified)
     tide_covers.stage(card_store, old, covers)
     commit_store(card_store, library, covers, options)
+    if options.equaliser:
+        fit_presets(card, rippl, options)
     return verified is not None
+
+
+def fit_presets(card, rippl, options):
+    if importlib.util.find_spec("numpy") is None:
+        print("EQ presets: numpy is missing, so the player fits them itself.")
+        return None
+    from tide import eq_files
+
+    def progress(number, total, name):
+        print(f"Fitting EQ preset {number} of {total}: {name}", flush=True)
+
+    report = eq_files.refresh(card, rippl, options.dry_run, progress=progress)
+    if report.presets:
+        print(f"EQ presets: {report.fitted} fitted, {report.kept} kept, {report.deleted} removed")
+    return report
 
 
 def print_next_steps(options, recorded, volume, seconds):
@@ -612,6 +630,7 @@ def describe(fingerprint):
 def options_from(arguments):
     return SyncOptions(covers=not arguments.no_covers,
                        fingerprint=not arguments.no_fingerprint,
+                       equaliser=not arguments.no_eq,
                        dry_run=arguments.dry_run, verbose=arguments.verbose)
 
 
@@ -629,6 +648,8 @@ def parse_arguments(argv):
     parser.add_argument("--no-fingerprint", action="store_true",
                         help="don't store the music fingerprint in manifest.bin, so the player "
                              "rescans after USB")
+    parser.add_argument("--no-eq", action="store_true",
+                        help="don't fit the EQ presets, so the player fits them itself")
     parser.add_argument("--check", action="store_true",
                         help="only compare this computer's music fingerprint with the player's")
     parser.add_argument("--dry-run", action="store_true",
