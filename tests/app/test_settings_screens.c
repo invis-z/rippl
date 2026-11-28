@@ -35,8 +35,9 @@ static const char *const LIBRARY[] = {"Folders", "Rescan library", "Cover Flow",
                                       "Artist albums"};
 static const char *const BUTTONS[] = {"Volume buttons", "Swap volume buttons", "Menu button",
                                       "Power on"};
-static const char *const SYSTEM[] = {"Language", "Date & time", "Daylight saving",   "Start screen",
-                                     "Auto off", "USB mode",    "Ask when connected"};
+static const char *const SYSTEM[] = {"Language",           "Date & time", "Daylight saving",
+                                     "Start screen",       "Auto off",    "USB mode",
+                                     "Ask when connected", "Diagnostics"};
 
 typedef struct GroupRows {
     const char *title;
@@ -98,14 +99,15 @@ static void each_group_lists_its_rows_in_order(void)
     }
 }
 
-static void every_row_but_rescan_opens_a_screen(void)
+static void every_row_but_rescan_and_diagnostics_opens_a_screen(void)
 {
     start();
     for (int group = 0; group < SETTINGS_GROUP_COUNT; group++) {
         open_group((SettingsGroup)group);
         for (int row = 0; row < GROUPS[group].count; row++) {
-            bool rescan = strcmp("Rescan library", screens.rows[row].label) == 0;
-            CHECK_EQUAL(!rescan, screens.rows[row].opens);
+            bool inline_row = strcmp("Rescan library", screens.rows[row].label) == 0 ||
+                              strcmp("Diagnostics", screens.rows[row].label) == 0;
+            CHECK_EQUAL(!inline_row, screens.rows[row].opens);
         }
     }
 }
@@ -270,12 +272,37 @@ static void every_face_name_fits_the_value_column(void)
     }
 }
 
+static void diagnostics_toggles_inline_and_saves(void)
+{
+    static Player player;
+    static Toast toast;
+    default_store = (SettingsStore){.settings = settings_defaults()};
+    player = (Player){0};
+    toast = (Toast){0};
+    fake_hal_reset();
+    settings_screens_init(
+        &screens, (SettingsContext){.store = &default_store, .player = &player, .toast = &toast},
+        &DEFAULT_THEME);
+    open_group(SETTINGS_SYSTEM);
+    const MenuItem *row = &screens.rows[7];
+    CHECK_EQUAL(0, strcmp("Diagnostics", row->label));
+    CHECK(!row->opens);
+    CHECK_EQUAL(0, strcmp("Off", row->value(row->context)));
+    CHECK_EQUAL(SCREEN_ACTION_NONE, row->select(row->context).type);
+    CHECK_EQUAL(1, default_store.settings.options[OPTION_DIAGNOSTICS]);
+    CHECK_EQUAL(0, strcmp("On", row->value(row->context)));
+    CHECK_EQUAL(SCREEN_ACTION_NONE, row->select(row->context).type);
+    CHECK_EQUAL(0, default_store.settings.options[OPTION_DIAGNOSTICS]);
+    CHECK_EQUAL(0, strcmp("Off", row->value(row->context)));
+}
+
 int main(void)
 {
     const TestCase cases[] = {
         TEST_CASE(the_top_level_lists_the_quick_settings_then_the_groups),
         TEST_CASE(each_group_lists_its_rows_in_order),
-        TEST_CASE(every_row_but_rescan_opens_a_screen),
+        TEST_CASE(every_row_but_rescan_and_diagnostics_opens_a_screen),
+        TEST_CASE(diagnostics_toggles_inline_and_saves),
         TEST_CASE(a_group_remembers_its_selected_row),
         TEST_CASE(starting_again_forgets_the_selected_rows),
         TEST_CASE(the_theme_choice_lists_every_theme_in_stored_order),

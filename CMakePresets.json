@@ -2,9 +2,9 @@
   "version": 6,
   "configurePresets": [
     {
-      "name": "dev",
-      "displayName": "Development (Debug, sanitizers)",
-      "binaryDir": "${sourceDir}/build/dev",
+      "name": "host",
+      "displayName": "Host (simulator and tests, Debug, sanitizers)",
+      "binaryDir": "${sourceDir}/build/host",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
         "RIPPL_SANITIZE": "ON"
@@ -22,35 +22,22 @@
         "RIPPL_BUILD_TESTS": "OFF",
         "RIPPL_BUILD_DEVICE": "ON"
       }
-    },
-    {
-      "name": "release",
-      "displayName": "Release firmware (device build without developer Diagnostics)",
-      "inherits": "device",
-      "binaryDir": "${sourceDir}/build/release",
-      "cacheVariables": {
-        "RIPPL_RELEASE": "ON"
-      }
     }
   ],
   "buildPresets": [
     {
-      "name": "dev",
-      "configurePreset": "dev"
+      "name": "host",
+      "configurePreset": "host"
     },
     {
       "name": "device",
       "configurePreset": "device"
-    },
-    {
-      "name": "release",
-      "configurePreset": "release"
     }
   ],
   "testPresets": [
     {
-      "name": "dev",
-      "configurePreset": "dev",
+      "name": "host",
+      "configurePreset": "host",
       "output": {
         "outputOnFailure": true
       }

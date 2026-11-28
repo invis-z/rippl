@@ -31,20 +31,19 @@ Install CMake, Clang or GCC, SDL2's development package, `clang-format`, and Arm
 
 | Preset | Output | Purpose |
 |---|---|---|
-| `dev` | `build/dev` | Simulator and host tests, Debug with sanitisers |
-| `device` | `build/device` | Firmware with the developer Diagnostics rows |
-| `release` | `build/release` | Firmware as released |
+| `host` | `build/host` | Simulator and host tests, Debug with sanitisers |
+| `device` | `build/device` | Firmware |
 
 ```sh
-cmake --preset dev && cmake --build --preset dev && ctest --preset dev
-cmake --preset release && cmake --build --preset release
+cmake --preset host && cmake --build --preset host && ctest --preset host
+cmake --preset device && cmake --build --preset device
 ```
 
 A firmware build writes `RIPPL.IMG` (8 MiB) and prints how full each memory region is. [Device testing](device-testing.md) covers installing it.
 
 ## Tests
 
-`ctest --preset dev` runs the host tests: unit and app tests against a fake HAL, the formatting check, the firmware build and its memory audit, and checks that checked-in generated files (glyph packs) are up to date. Language packs and theme packs are built automatically by CMake. To regenerate glyph packs:
+`ctest --preset host` runs the host tests: unit and app tests against a fake HAL, the formatting check, the firmware build and its memory audit, and checks that checked-in generated files (glyph packs) are up to date. Language packs and theme packs are built automatically by CMake. To regenerate glyph packs:
 
 ```sh
 python3 tools/glyph_pack.py --config assets/fonts/glyph_pack.json --output src/fonts/packs
@@ -54,7 +53,7 @@ python3 tools/glyph_pack.py --config assets/fonts/glyph_pack.json --output src/f
 
 ```sh
 mkdir -p build/system
-./build/dev/platform/sim/rippl_sim --card /path/to/music --system-dir build/system
+./build/host/platform/sim/rippl_sim --card /path/to/music --system-dir build/system
 ```
 
 The simulator behaves like the player: on the first start it creates the save files in the system folder, scans the music folder and builds the covers. The music folder is only read.

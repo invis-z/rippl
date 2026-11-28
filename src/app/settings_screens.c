@@ -506,6 +506,21 @@ static ScreenAction request_rescan(void *context)
     return screen_action_none();
 }
 
+static ScreenAction toggle_diagnostics(void *context)
+{
+    SettingsContext *settings = context;
+    uint8_t *slot = &settings->store->settings.options[OPTION_DIAGNOSTICS];
+    *slot = *slot == 0 ? 1 : 0;
+    save(settings);
+    return screen_action_none();
+}
+
+static const char *diagnostics_value(const void *context)
+{
+    const SettingsContext *settings = context;
+    return i18n_text(settings_of(settings)->options[OPTION_DIAGNOSTICS] != 0 ? STR_ON : STR_OFF);
+}
+
 enum {
     CHOICE_SHUFFLE,
     CHOICE_REPEAT,
@@ -546,6 +561,7 @@ enum {
     ROW_DATE_TIME,
     ROW_FOLDERS,
     ROW_RESCAN,
+    ROW_DIAGNOSTICS,
     ROW_GROUP
 };
 
@@ -567,6 +583,7 @@ RIPPL_RESIDENT static const SettingsLink LINKS[ROW_GROUP - ROW_BLUETOOTH] = {
     {STR_SETTINGS_DATE_TIME, date_time_screen_open, date_time_screen_summary},
     {STR_MENU_FOLDERS, folders_screen_open, folders_screen_summary},
     {STR_SETTINGS_RESCAN, request_rescan, NULL},
+    {STR_DIAG_TITLE, toggle_diagnostics, diagnostics_value},
 };
 
 RIPPL_RESIDENT static const uint8_t ROWS[] = {CHOICE_SHUFFLE,
@@ -612,7 +629,8 @@ RIPPL_RESIDENT static const uint8_t ROWS[] = {CHOICE_SHUFFLE,
                                               CHOICE_START,
                                               CHOICE_AUTO_OFF,
                                               CHOICE_USB_MODE,
-                                              CHOICE_USB_PROMPT};
+                                              CHOICE_USB_PROMPT,
+                                              ROW_DIAGNOSTICS};
 
 enum {
     SOUND_ROWS = 5,
@@ -623,7 +641,7 @@ enum {
     BUTTONS_FIRST = LIBRARY_FIRST + LIBRARY_ROWS,
     BUTTONS_ROWS = 4,
     SYSTEM_FIRST = BUTTONS_FIRST + BUTTONS_ROWS,
-    SYSTEM_ROWS = 7
+    SYSTEM_ROWS = 8
 };
 
 RIPPL_RESIDENT static const SettingsGroupRows GROUPS[SETTINGS_GROUP_COUNT] = {
@@ -670,15 +688,19 @@ static MenuItem row_item(SettingsScreens *screens, int row)
                           .opens = true};
     }
     SettingsContext *settings = &screens->context;
-    void *contexts[] = {settings->bluetooth, settings->equalizer, settings->date_time,
-                        settings->folders, settings};
+    void *contexts[] = {settings->bluetooth,
+                        settings->equalizer,
+                        settings->date_time,
+                        settings->folders,
+                        settings,
+                        settings};
     const SettingsLink *link = &LINKS[row - ROW_BLUETOOTH];
     bool equalizer = row == ROW_EQUALIZER;
     return (MenuItem){.label = i18n_text(link->label),
                       .select = link->select,
                       .context = contexts[row - ROW_BLUETOOTH],
                       .value = link->value,
-                      .opens = link->value != NULL,
+                      .opens = link->value != NULL && row != ROW_DIAGNOSTICS,
                       .shown = equalizer ? equalizer_screen_has_presets : NULL,
                       .shown_context = equalizer ? settings->equalizer : NULL};
 }

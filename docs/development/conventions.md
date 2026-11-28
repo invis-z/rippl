@@ -15,7 +15,7 @@ Follow [building](building.md) to build the simulator and firmware and run the t
 
 ## Tests
 
-`ctest --preset dev` must pass before a change is committed. Add host tests for new behaviour; app-level tests drive the whole UI through a fake HAL (`tests/app`).
+`ctest --preset host` must pass before a change is committed. Add host tests for new behaviour; app-level tests drive the whole UI through a fake HAL (`tests/app`).
 
 Checked-in generated files (glyph packs, fonts, tables) are verified by `*_up_to_date` tests; language and theme packs are generated automatically at build time. When a `*_up_to_date` test fails, run the tool it names and commit the result with the change that needed it.
 
