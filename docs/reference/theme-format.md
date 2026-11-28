@@ -65,6 +65,7 @@ A scene too big for the player doesn't load, and Now Playing or Home shows the s
 | `selection` | The box that draws the selected row: `selection`, `selection_flat`, `selection_outline` or any other box |
 | `cover_flow` | Cover Flow's stage is always black. `"theme"` (default) puts the theme's text colours on it; `"dark"` the dark look's, for light themes |
 | `home_art` | `true` (default) shows album art beside the Home menu, or below it upright; `false` gives the menu the whole screen |
+| `now_playing_first` | `false` (default) keeps Now Playing at the bottom of Home; `true` moves it to the top when a track is loaded |
 
 ## Colours
 
@@ -134,6 +135,7 @@ Box colours are names from `[colors]`, not `#rrggbb`.
 | `scrollbar_width` | 1 to 8 | Scrollbar width |
 | `scrollbar_inset` | 0 to 6 | Scrollbar distance from the edge |
 | `detail_gap` | 2 to 16 | Space between a row's label and value |
+| `row_padding` | 4 to 32 | Left and right margins inside list rows (defaults to `padding`) |
 
 ## Now Playing layout
 
@@ -241,6 +243,7 @@ repeat mark from 0 to 48 {
 | `present(text)`, `width(text, font)` | 1 when the text is there; its width in px |
 | `segments(digit)` | A digit's seven-segment pattern |
 | `items()`, `selected()`, `item(n)` | On Home: the menu's length, the highlighted item, item `n` as text |
+| `selection_slide()` | On Home: eased selection offset from `selected()` in 256ths of a row (`0` when settled) |
 | `item_icon(n, x, y, w, h, colour)` | On Home: item `n`'s icon from the theme, centred |
 
 ### Drawing

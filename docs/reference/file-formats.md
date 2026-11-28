@@ -271,7 +271,7 @@ Theme files live on internal storage (`/:internal/Themes/`, read-only on the pla
 | 0 | 8 | header | `RPTH`, `version = 1`, `flags = 0`, `extra = header_bytes` (`48` or `56`) |
 | 8 | 4 | `u32` | `head_bytes` (size of checked head: header, tables and icons; ≤ 3,072) |
 | 12 | 4 | `u32` | IEEE CRC-32 over checked head bytes `16 .. head_bytes - 1` |
-| 16 | … | head | Colour, box, spacing, accent, icon and asset counts, selection box, 24 B name, theme flags (bit 0: dark Cover Flow, bit 1: no Home art), RGB565 colours, 12 B boxes, spacings, layouts, accents, asset table and icon masks |
+| 16 | … | head | Colour, box, spacing, accent, icon and asset counts, selection box, 24 B name, theme flags (bit 0: dark Cover Flow, bit 1: no Home art, bit 2: Now Playing first), RGB565 colours, 12 B boxes, spacings, layouts, accents, asset table and icon masks |
 | `head_bytes` | … | assets | Wallpapers (16-colour, 4 bpp) and compiled scenes, each carrying its own IEEE CRC-32 |
 
 Asset kinds:
