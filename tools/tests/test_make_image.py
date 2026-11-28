@@ -512,12 +512,12 @@ class OverlayTest(unittest.TestCase):
         self.assertEqual(b"ROVL", image[make_image.OVERLAY_OFFSET:make_image.OVERLAY_OFFSET + 4])
         self.assertEqual([], make_image.validate_image(image))
 
-    def test_the_usb_overlay_sits_between_the_rescan_and_core1_slots(self):
+    def test_the_usb_overlay_sits_between_the_rescan_and_fit_overlays(self):
         self.assertEqual(0, make_image.USB_OVERLAY_OFFSET % 512)
         self.assertLessEqual(make_image.OVERLAY_OFFSET + make_image.OVERLAY_CAPACITY,
                              make_image.USB_OVERLAY_OFFSET)
         self.assertLessEqual(make_image.USB_OVERLAY_OFFSET + make_image.USB_OVERLAY_CAPACITY,
-                             make_image.CORE1_MP3_OFFSET)
+                             make_image.FIT_OVERLAY_OFFSET)
 
     def test_a_usb_overlay_bigger_than_its_space_is_refused(self):
         with self.assertRaises(make_image.ImageError):
@@ -601,10 +601,12 @@ class ResidentTablesTest(unittest.TestCase):
                  (make_image.RESIDENT_OFFSET, make_image.RESIDENT_CAPACITY),
                  (make_image.OVERLAY_OFFSET, make_image.OVERLAY_CAPACITY),
                  (make_image.USB_OVERLAY_OFFSET, make_image.USB_OVERLAY_CAPACITY),
+                 (make_image.FIT_OVERLAY_OFFSET, make_image.FIT_OVERLAY_CAPACITY),
                  (make_image.CORE1_MP3_OFFSET, 512 + make_image.CORE1_MODULE_CAPACITY),
                  (make_image.CORE1_FLAC_OFFSET, 512 + make_image.CORE1_MODULE_CAPACITY),
                  (make_image.CORE1_AAC_OFFSET, 512 + make_image.CORE1_AAC_CAPACITY),
                  (make_image.CORE1_OPUS_OFFSET, 512 + make_image.CORE1_MODULE_CAPACITY),
+                 (make_image.CORE1_FIT_OFFSET, 512 + make_image.CORE1_FIT_CAPACITY),
                  (make_image.GLYPH_TABLE_OFFSET, make_image.GLYPH_TABLE_SIZE)]
         self.assertLessEqual(make_image.GLYPH_PAYLOAD_LIMIT, slots[0][0])
         for (offset, capacity), (following, _) in zip(slots, slots[1:]):
@@ -714,8 +716,8 @@ class NpFacesTest(unittest.TestCase):
             make_image.firmware_from_elf(firmware_elf(parts, [section]))
 
     def test_the_new_fields_come_last_in_the_image_parts(self):
-        self.assertEqual(["usb_overlay", "np_faces"],
-                         list(make_image.ImageParts.__dataclass_fields__)[-2:])
+        self.assertEqual(["usb_overlay", "np_faces", "fit_overlay", "core1_fit"],
+                         list(make_image.ImageParts.__dataclass_fields__)[-4:])
 
 
 class WindowReferenceTest(unittest.TestCase):
@@ -913,14 +915,14 @@ class Core1ModuleTest(unittest.TestCase):
         with self.assertRaises(make_image.ImageError):
             build(core1_aac=bytes(make_image.CORE1_AAC_CAPACITY + 1))
 
-    def test_the_opus_program_sits_between_the_aac_and_glyph_slots(self):
+    def test_the_opus_program_sits_between_the_aac_and_fit_slots(self):
         program = bytes(range(240)) * 9
         image = build(core1_opus=program, core1_mp3=bytes(300))
         offset = make_image.CORE1_OPUS_OFFSET
         self.assertGreaterEqual(offset, make_image.CORE1_AAC_OFFSET + make_image.CORE1_MODULE_HEADER_SIZE +
                                 make_image.CORE1_AAC_CAPACITY)
         self.assertLessEqual(offset + make_image.CORE1_MODULE_HEADER_SIZE +
-                             make_image.CORE1_MODULE_CAPACITY, make_image.GLYPH_TABLE_OFFSET)
+                             make_image.CORE1_MODULE_CAPACITY, make_image.CORE1_FIT_OFFSET)
         self.assertEqual(0, offset % 512)
         self.assertEqual(b"RC1M", image[offset:offset + 4])
         self.assertEqual(len(program), word(image, offset + 4))

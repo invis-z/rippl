@@ -22,6 +22,12 @@ OVERLAY_MAGIC = b"ROVL"
 USB_OVERLAY_OFFSET = 0x059000
 USB_OVERLAY_CAPACITY = 0x10000
 USB_OVERLAY_MAGIC = b"RUSB"
+FIT_OVERLAY_OFFSET = 0x06B000
+FIT_OVERLAY_CAPACITY = 0x8000
+FIT_OVERLAY_MAGIC = b"REQF"
+CORE1_FIT_OFFSET = 0x0F9000
+CORE1_FIT_CAPACITY = 0x10000
+CORE1_FIT_END = CORE1_FIT_OFFSET + 512 + CORE1_FIT_CAPACITY
 CORE1_MP3_OFFSET = 0x075000
 CORE1_FLAC_OFFSET = 0x096000
 CORE1_AAC_OFFSET = 0x0B7000
@@ -137,6 +143,8 @@ class ImageParts:
     resident: bytes = b""
     usb_overlay: bytes = b""
     np_faces: bytes = b""
+    fit_overlay: bytes = b""
+    core1_fit: bytes = b""
 
 
 def crc_table():
@@ -229,6 +237,13 @@ def assemble(parts, shape=SHAPES[8]):
     place_overlay(image, parts, parts.overlay, OVERLAY_OFFSET, OVERLAY_CAPACITY, OVERLAY_MAGIC)
     place_overlay(image, parts, parts.usb_overlay, USB_OVERLAY_OFFSET, USB_OVERLAY_CAPACITY,
                   USB_OVERLAY_MAGIC)
+    if parts.fit_overlay and shape.fw_size < FIT_OVERLAY_OFFSET + FIT_OVERLAY_CAPACITY:
+        raise ImageError("the equaliser fit overlay needs the 8 MiB image")
+    place_overlay(image, parts, parts.fit_overlay, FIT_OVERLAY_OFFSET, FIT_OVERLAY_CAPACITY,
+                  FIT_OVERLAY_MAGIC)
+    if parts.core1_fit and shape.fw_size < CORE1_FIT_END:
+        raise ImageError("the core 1 fit program needs the 8 MiB image")
+    place_core1_module(image, parts.core1_fit, CORE1_FIT_OFFSET, CORE1_FIT_CAPACITY)
     place_resident(image, parts)
     place_np_faces(image, parts)
     place_core1_module(image, parts.core1_mp3, CORE1_MP3_OFFSET)
@@ -485,7 +500,7 @@ def generated_header(version, fw_size=LARGE_FW_SIZE):
 
 def build_image(firmware, brand, build_tag, date, overlay=b"", core1_mp3=b"", core1_flac=b"",
                 version=DEFAULT_VERSION, glyph_faces=(), core1_aac=b"", core1_opus=b"",
-                usb_overlay=b"", shape=SHAPES[8]):
+                usb_overlay=b"", shape=SHAPES[8], fit_overlay=b"", core1_fit=b""):
     check_firmware(firmware)
     code_size, data_size = len(firmware.code), len(firmware.data)
     header = generated_header(version, shape.fw_size)
@@ -501,7 +516,8 @@ def build_image(firmware, brand, build_tag, date, overlay=b"", core1_mp3=b"", co
     rows += [(0, 0, 0, 0)] * (TABLE_CAPACITY - len(rows))
     return assemble(ImageParts(bytes(header), tuple(rows), payload, bytes(MARKER_SIZE), overlay,
                                core1_mp3, core1_flac, tuple(glyph_faces), core1_aac, core1_opus,
-                               firmware.resident, usb_overlay, firmware.np_faces),
+                               firmware.resident, usb_overlay, firmware.np_faces, fit_overlay,
+                               core1_fit),
                     shape)
 
 
@@ -750,7 +766,9 @@ def parse_arguments(argv):
                         help="USB and update overlay ELF linked at 0x0307A000")
     parser.add_argument("--core1-mp3", type=Path, help="core 1 MP3 program, a raw binary")
     parser.add_argument("--core1-flac", type=Path, help="core 1 FLAC program, a raw binary")
+    parser.add_argument("--fit-overlay", type=Path, help="equaliser fit overlay ELF")
     parser.add_argument("--core1-aac", type=Path, help="core 1 AAC program, a raw binary")
+    parser.add_argument("--core1-fit", type=Path, help="core 1 equaliser fit program, a raw binary")
     parser.add_argument("--core1-opus", type=Path, help="core 1 Opus program, a raw binary")
     parser.add_argument("--glyph-face", type=Path, action="append", default=[],
                         help="glyph pack face, in face order; a missing file is an empty face")
@@ -775,7 +793,7 @@ def main(argv=None):
     try:
         main_elf = arguments.elf.read_bytes()
         firmware = with_symbol_checks(firmware_from_elf(main_elf), arguments.elf, arguments.nm)
-        overlay = usb_overlay = b""
+        overlay = usb_overlay = fit_overlay = b""
         if arguments.overlay:
             overlay_elf = arguments.overlay.read_bytes()
             check_overlay_copies(main_elf, overlay_elf, "rescan overlay")
@@ -784,16 +802,21 @@ def main(argv=None):
             usb_overlay_elf = arguments.usb_overlay.read_bytes()
             check_overlay_copies(main_elf, usb_overlay_elf, "USB overlay")
             usb_overlay = overlay_from_elf(usb_overlay_elf, zeroed=True)
+        if arguments.fit_overlay:
+            fit_overlay_elf = arguments.fit_overlay.read_bytes()
+            check_overlay_copies(main_elf, fit_overlay_elf, "equaliser fit overlay")
+            fit_overlay = overlay_from_elf(fit_overlay_elf)
         core1_mp3 = arguments.core1_mp3.read_bytes() if arguments.core1_mp3 else b""
         core1_flac = arguments.core1_flac.read_bytes() if arguments.core1_flac else b""
         core1_aac = arguments.core1_aac.read_bytes() if arguments.core1_aac else b""
         core1_opus = arguments.core1_opus.read_bytes() if arguments.core1_opus else b""
+        core1_fit = arguments.core1_fit.read_bytes() if arguments.core1_fit else b""
         glyph_faces = [path.read_bytes() if path.exists() else b""
                        for path in arguments.glyph_face]
         shape = SHAPES[arguments.image_mib]
         image = build_image(firmware, arguments.brand, build_tag, date, overlay, core1_mp3,
                             core1_flac, arguments.version, glyph_faces, core1_aac, core1_opus,
-                            usb_overlay, shape)
+                            usb_overlay, shape, fit_overlay, core1_fit)
     except ImageError as error:
         print(f"error: {error}", file=sys.stderr)
         return 1

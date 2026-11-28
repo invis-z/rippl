@@ -31,6 +31,8 @@ Every binary file, A/B slot and shard header sector starts with the same 8-byte 
 | `/.rippl/library/Lnnnn.BIN` | `RPLB` *(stream 0)* | 1 MiB (on demand) | Player, Tide | Pool 0 segments: library index, album table, bookmark table, scan cache A/B, scratch |
 | `/.rippl/covers/Cnnnn.BIN` | `RPCV` | 4 MiB (on demand) | Player, Tide | Pool 1 segments: 512 B header + 132 sector-aligned covers (`31,744 B` each) |
 | `/.rippl/bookmarks/Bnnnn.BIN` | `RPBK` | 16,896 B (on demand) | Player | 512 B header + 512 × 32 B audiobook and podcast bookmark records |
+| `/.rippl/equaliser/map.bin` | `RPEM` | 512 B | Player, Tide | Preset curve key to fit slot map (100 slots) |
+| `/.rippl/equaliser/Enn.BIN` | `RPEF` | 4,096 B (on demand) | Player, Tide | Fitted EQ filter stages per sample rate (`E00.BIN`–`E99.BIN`) |
 | `/:internal/Languages/*.bin` | `RPLN` | ≤ 16 KiB (read-only) | `lang_pack.py`, Built-in | Language translation packs |
 
 `/` is strictly the microSD card (media, `/EQ/`, and `/.rippl/`). Internal storage (`/:internal/`) is read-only on the player and holds only system files (`/:internal/Languages/`, `/:internal/debug`, and firmware images); it is never scanned or browsed for media.
@@ -227,6 +229,30 @@ Packed stream of variable-length records (max 4,096 B each) written in walk orde
 | 0 | 8 | header | `RPQU`, `version = 1`, `flags = 0`, `extra = count` (`0..100`) |
 | 8 | 800 | `u64[100]` | Track path IDs (`0..count-1` active, rest `0`) |
 | 808 | 4 | `u32` | IEEE CRC-32 over bytes `0..807` |
+
+## Equaliser fits (`equaliser/map.bin` and `equaliser/Enn.BIN`)
+
+### `equaliser/map.bin` (`RPEM`)
+
+512 bytes pre-allocated (412 bytes used).
+
+| Offset | Size | Type | Field |
+|---|---|---|---|
+| 0 | 8 | header | `RPEM`, `version = 1`, `flags = 0`, `extra = 100` (slot count) |
+| 8 | 400 | `u32[100]` | Curve keys (FNV-1a), one per slot `E00.BIN`–`E99.BIN` (`0` = empty) |
+| 408 | 4 | `u32` | IEEE CRC-32 over bytes `0..407` |
+
+### `equaliser/E00.BIN`–`E99.BIN` (`RPEF`)
+
+4,096 bytes per slot, allocated on demand.
+
+| Offset | Size | Type | Field |
+|---|---|---|---|
+| 0 | 8 | header | `RPEF`, `version = 1`, `flags = 0`, `extra = entry_count` (`0..11`) |
+| 8 | 4 | `u32` | `curve_key` (FNV-1a over fit method, target rate and filter specs) |
+| 12 | 4 | `u32` | `target_rate` (Hz) |
+| 16 | `178 × n` | entries | Each: `u32 rate`, `u16 worst_error_cB`, `u8 stage_count`, `u8` 0, `10 × 17 B` stages (`i32 g`, `i32 a1`, `i32 m1`, `i32 m2`, `u8 band_and_fine`) |
+| `16 + 178 × n` | 4 | `u32` | IEEE CRC-32 over all preceding bytes |
 
 ## Unified log (`rippl.log`)
 
