@@ -390,7 +390,6 @@ STR_USB_BATTERY_CHARGING = Baterai {0}%, mengisi daya
 STR_USB_BATTERY_UNKNOWN = Level baterai tidak diketahui
 STR_USB_NO_MODULE = Kode USB tidak ada: mulai ulang pemutar
 STR_DIAG_USB_ERRORS = Galat USB
-STR_DIAG_LAST_UPDATE = Pembaruan terakhir
 STR_DIAG_UPDATE_INSTALLED = Terpasang, eMMC {0}
 STR_DIAG_UPDATE_FAILED = Gagal di {0}%, eMMC {1}
 STR_DIAG_UPDATE_REFUSED = Ditolak E{0}

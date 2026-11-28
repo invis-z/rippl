@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "app/app.h"
+#include "app/rippl_log.h"
 #include "app_internal.h"
 #include "check.h"
 #include "clock_store.h"
@@ -1520,11 +1521,10 @@ static void start_on_a_fresh_card(HalReserveResult result)
 static void a_fresh_card_gets_the_player_files_and_a_first_scan(void)
 {
     start_on_a_fresh_card(HAL_RESERVE_CREATED);
+    CHECK_EQUAL(RIPPL_LOG_BANNER_BYTES, fake_hal_reserved_size("/.rippl/rippl.log"));
     CHECK_EQUAL(SETTINGS_FILE_SIZE, fake_hal_reserved_size("/.rippl/settings.bin"));
     CHECK_EQUAL(RESUME_FILE_SIZE, fake_hal_reserved_size("/.rippl/resume.bin"));
     CHECK_EQUAL(UP_NEXT_FILE_SIZE, fake_hal_reserved_size("/.rippl/queue.bin"));
-    CHECK_EQUAL(4096, fake_hal_reserved_size("/.rippl/rescan_times.bin"));
-    CHECK_EQUAL(4096, fake_hal_reserved_size("/.rippl/update.bin"));
     step();
     CHECK_EQUAL(1, fake_hal_scratch_borrow_count());
     CHECK(toast_is("Library: 0 tracks"));
@@ -1533,7 +1533,7 @@ static void a_fresh_card_gets_the_player_files_and_a_first_scan(void)
 static void a_card_that_has_the_files_is_not_rescanned(void)
 {
     start_on_a_fresh_card(HAL_RESERVE_EXISTS);
-    CHECK_EQUAL(5, fake_hal_reserve_count());
+    CHECK_EQUAL(4, fake_hal_reserve_count());
     step();
     CHECK_EQUAL(0, fake_hal_scratch_borrow_count());
 }

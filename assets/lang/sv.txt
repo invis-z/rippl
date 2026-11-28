@@ -390,7 +390,6 @@ STR_USB_NO_MODULE = USB-kod saknas: starta om spelaren
 STR_DIAG_USB_ERRORS = USB-fel
 STR_DIAG_STALL_AT = Stopp {0} {1}
 STR_DIAG_CLOCK = Klocka
-STR_DIAG_LAST_UPDATE = Senaste uppdatering
 STR_DIAG_UPDATE_INSTALLED = Installerad, eMMC {0}
 STR_DIAG_UPDATE_FAILED = Misslyckades vid {0}%, eMMC {1}
 STR_DIAG_UPDATE_REFUSED = Nekad E{0}

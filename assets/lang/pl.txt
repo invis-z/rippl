@@ -279,7 +279,6 @@ STR_DIAG_RAM_UNAVAILABLE = Niedostępne w tym modelu
 STR_DIAG_RAM_BAD_AT = Błąd przy {0}
 STR_DIAG_RAM_CALL_GAVE = Wywołanie zwróciło {0}
 STR_DIAG_CLOCK = Zegar
-STR_DIAG_LAST_UPDATE = Ostatnia aktualizacja
 STR_DIAG_UPDATE_INSTALLED = Zainstalowano, eMMC {0}
 STR_DIAG_UPDATE_FAILED = Błąd przy {0}%, eMMC {1}
 STR_DIAG_UPDATE_REFUSED = Odrzucono E{0}

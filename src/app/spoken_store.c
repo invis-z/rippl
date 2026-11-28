@@ -1,5 +1,6 @@
 #include "spoken_store.h"
 
+#include "app/rippl_log.h"
 #include "core/format.h"
 #include "core/i18n.h"
 #include "core/string_builder.h"
@@ -44,21 +45,20 @@ static void save(SpokenStore *store, uint32_t now_ms)
     to_write.flags |= BOOKMARK_IN_USE;
     if (store->follow.slot == BOOKMARK_NONE) {
         uint32_t slot = BOOKMARK_NONE;
-        if (!bookmark_alloc_slot(store->segments->files, &slot)) {
-            return;
-        }
-        if (!bookmark_write_slot(store->segments->files, slot, to_write)) {
-            return;
-        }
-        if (!bookmark_table_set(store->segments, store->follow.row, slot)) {
+        if (!bookmark_alloc_slot(store->segments->files, &slot) ||
+            !bookmark_write_slot(store->segments->files, slot, to_write) ||
+            !bookmark_table_set(store->segments, store->follow.row, slot)) {
+            rippl_log_mark_save_failed(RIPPL_LOG_FLAG_SAVE_BOOKMARK);
             return;
         }
         store->follow.slot = slot;
     } else if (!bookmark_write_slot(store->segments->files, store->follow.slot, to_write)) {
+        rippl_log_mark_save_failed(RIPPL_LOG_FLAG_SAVE_BOOKMARK);
         return;
     }
     store->dirty = false;
     store->last_save_ms = now_ms;
+    rippl_log_clear_save_failed(RIPPL_LOG_FLAG_SAVE_BOOKMARK);
 }
 
 static void put(SpokenStore *store, Bookmark bookmark, uint32_t now_ms)

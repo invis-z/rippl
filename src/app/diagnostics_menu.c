@@ -3,6 +3,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 
+#include "app/rippl_log.h"
 #include "core/i18n.h"
 #include "diagnostics_rows.h"
 #include "diagnostics_values.h"
@@ -79,6 +80,24 @@ static const char *boot_hold_value(const void *context)
     return boot_hold_text;
 }
 
+static ScreenAction toggle_debug_log(void *context)
+{
+    AppOptions *options = context;
+    bool next = !rippl_log_debug_enabled();
+    rippl_log_set_debug(next);
+    if (options->settings != NULL) {
+        options->settings->settings.options[OPTION_DEBUG_LOG] = next ? 1 : 0;
+        (void)settings_store_save(options->settings);
+    }
+    return screen_action_none();
+}
+
+static const char *debug_log_value(const void *context)
+{
+    (void)context;
+    return i18n_text(rippl_log_debug_enabled() ? STR_ON : STR_OFF);
+}
+
 static MenuItem value_item(StringId label, const char *(*value)(const void *context))
 {
     return (MenuItem){.label = i18n_text(label), .select = NULL, .context = NULL, .value = value};
@@ -121,7 +140,7 @@ void diagnostics_menu_build(AppScreens *screens, AppOptions *options, const Them
     items[count++] = value_item(STR_DIAG_USB_ERRORS, diagnostics_row_usb_errors);
     items[count++] =
         action_item(STR_DIAG_CLOCK, diagnostics_row_clock_read, NULL, diagnostics_row_clock);
-    items[count++] = value_item(STR_DIAG_LAST_UPDATE, diagnostics_row_last_update);
+    items[count++] = action_item(STR_DIAG_DEBUG_LOG, toggle_debug_log, options, debug_log_value);
     items[count++] = value_item(STR_DIAG_LAST_STACK, diagnostics_row_last_stack);
     items[count++] = value_item(STR_DIAG_STACK, diagnostics_row_stack);
     items[count++] = value_item(STR_DIAG_POWER, diagnostics_row_power);

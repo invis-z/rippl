@@ -390,7 +390,6 @@ STR_USB_NO_MODULE = Falta código USB: reinicia el reproductor
 STR_DIAG_USB_ERRORS = Errores USB
 STR_DIAG_STALL_AT = Bloqueo {0} {1}
 STR_DIAG_CLOCK = Reloj
-STR_DIAG_LAST_UPDATE = Última actualización
 STR_DIAG_UPDATE_INSTALLED = Instalada, eMMC {0}
 STR_DIAG_UPDATE_FAILED = Falló al {0}%, eMMC {1}
 STR_DIAG_UPDATE_REFUSED = Rechazada E{0}

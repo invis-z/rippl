@@ -2,6 +2,7 @@
 
 #include <stddef.h>
 
+#include "app/rippl_log.h"
 #include "core/i18n.h"
 #include "core/string_builder.h"
 #include "cover_cache.h"
@@ -15,7 +16,6 @@
 #include "music_check.h"
 
 static const char MUSIC_ROOT[] = "/";
-const char RESCAN_TIMES_PATH[] = "/.rippl/rescan_times.bin";
 
 enum {
     NUMBER_CAPACITY = 12
@@ -157,7 +157,29 @@ static void run_passes(const LibraryScanEntry *entry, const RebuildJob *job, Res
     outcome->stats = stats.scan;
     outcome->cover_result = stats.cover_result;
     outcome->covers = stats.covers;
-    (void)hal_file_write(RESCAN_TIMES_PATH, spent, sizeof spent);
+    if (outcome->result == SCAN_NO_ROOM || outcome->cover_result == SCAN_NO_ROOM) {
+        rippl_log_set_card_full(true);
+    } else if (outcome->result == SCAN_OK) {
+        rippl_log_clear_save_failed(RIPPL_LOG_FLAG_SAVE_LIBRARY);
+    } else if (outcome->result == SCAN_WRITE_FAILED) {
+        rippl_log_mark_save_failed(RIPPL_LOG_FLAG_SAVE_LIBRARY);
+    }
+    if (rippl_log_debug_enabled()) {
+        char text[128];
+        StringBuilder builder = string_builder_make(text, sizeof text);
+        string_builder_append(&builder, "rescan: ");
+        string_builder_append_unsigned(&builder, outcome->stats.tracks);
+        string_builder_append(&builder, " tracks, ");
+        string_builder_append_unsigned(&builder, spent[TIME_TOTAL] / 1000u);
+        string_builder_append(&builder, " ms (list ");
+        string_builder_append_unsigned(&builder, spent[TIME_LIST] / 1000u);
+        string_builder_append(&builder, ", open ");
+        string_builder_append_unsigned(&builder, spent[TIME_OPEN] / 1000u);
+        string_builder_append(&builder, ", read ");
+        string_builder_append_unsigned(&builder, spent[TIME_READ] / 1000u);
+        string_builder_append(&builder, " ms)");
+        rippl_log_debug(text);
+    }
 }
 
 RescanOutcome library_rescan_run(LibraryStore *store, const FolderRoles *roles,

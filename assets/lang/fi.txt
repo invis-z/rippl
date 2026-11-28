@@ -390,7 +390,6 @@ STR_USB_NO_MODULE = USB-koodi puuttuu: käynnistä soitin uudelleen
 STR_DIAG_USB_ERRORS = USB-virheet
 STR_DIAG_STALL_AT = Jumi {0} {1}
 STR_DIAG_CLOCK = Kello
-STR_DIAG_LAST_UPDATE = Edell. päivitys
 STR_DIAG_UPDATE_INSTALLED = Asennettu, eMMC {0}
 STR_DIAG_UPDATE_FAILED = Epäonnistui {0}%:ssa, eMMC {1}
 STR_DIAG_UPDATE_REFUSED = Hylätty E{0}

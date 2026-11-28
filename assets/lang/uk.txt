@@ -390,7 +390,6 @@ STR_USB_NO_MODULE = Немає коду USB: перезапустіть плеє
 STR_DIAG_USB_ERRORS = Помилки USB
 STR_DIAG_STALL_AT = Зависання {0} {1}
 STR_DIAG_CLOCK = Годинник
-STR_DIAG_LAST_UPDATE = Останнє оновлення
 STR_DIAG_UPDATE_INSTALLED = Встановлено, eMMC {0}
 STR_DIAG_UPDATE_FAILED = Збій на {0}%, eMMC {1}
 STR_DIAG_UPDATE_REFUSED = Відхилено E{0}

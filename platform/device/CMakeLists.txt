@@ -209,7 +209,7 @@ set(RIPPL_OVERLAY_IMPORTS
     string_builder_append_char
     string_builder_append_unsigned
     string_builder_make
-    update_record_save
+    rippl_log_update
     usb_connect
     usb_flush_fifos
     usb_power_down

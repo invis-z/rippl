@@ -36,6 +36,7 @@ enum {
 typedef struct AppOptions {
     bool show_frame_time;
     bool ignore_power_taps;
+    SettingsStore *settings;
 } AppOptions;
 
 typedef struct ClockOption {

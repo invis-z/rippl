@@ -85,6 +85,7 @@ typedef enum SettingOption {
     OPTION_PLAY_MODE_ICONS,
     OPTION_DRE,
     OPTION_DAYLIGHT,
+    OPTION_DEBUG_LOG,
     SETTINGS_OPTION_COUNT
 } SettingOption;
 

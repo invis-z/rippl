@@ -19,8 +19,6 @@ typedef struct RescanProgress {
     void (*covers)(uint32_t done, uint32_t total);
 } RescanProgress;
 
-extern const char RESCAN_TIMES_PATH[];
-
 RescanOutcome library_rescan_run(LibraryStore *store, const FolderRoles *roles,
                                  RescanProgress progress);
 const char *library_rescan_message(RescanOutcome outcome, char *text, uint32_t capacity);

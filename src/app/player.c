@@ -2,6 +2,7 @@
 
 #include <stddef.h>
 
+#include "app/rippl_log.h"
 #include "core/format.h"
 #include "core/hash.h"
 #include "core/i18n.h"
@@ -127,7 +128,11 @@ static bool track_path(const Player *player, uint32_t track, char *buffer, size_
     while (buffer[length] != '\0') {
         length++;
     }
-    return length + 1 < capacity;
+    if (length + 1 == capacity) {
+        rippl_log_add("path too long", buffer);
+        return false;
+    }
+    return true;
 }
 
 static uint32_t new_token(Player *player)
@@ -304,6 +309,20 @@ static void resolve_folder_track(Player *player, const char *full_path)
     player->chapters.count = 0;
 }
 
+static const char *refusal_reason(HalAudioProblem problem)
+{
+    switch (problem) {
+    case HAL_AUDIO_PROBLEM_FORMAT:
+        return "can't play this format";
+    case HAL_AUDIO_PROBLEM_RATE:
+        return "can't play this sample rate";
+    case HAL_AUDIO_PROBLEM_UNREADABLE:
+    case HAL_AUDIO_PROBLEM_NONE:
+        break;
+    }
+    return "can't open the track";
+}
+
 static bool start_folder_current(Player *player, uint32_t start_ms)
 {
     char path[PLAYER_PATH_CAPACITY];
@@ -321,6 +340,7 @@ static bool start_folder_current(Player *player, uint32_t start_ms)
     if (!player->loaded) {
         player->refusal = hal_audio_refusal();
         player->refusal_count++;
+        rippl_log_add(refusal_reason(player->refusal.problem), path);
         become_idle(player);
         return false;
     }
@@ -357,6 +377,7 @@ static bool start_current(Player *player, uint32_t start_ms)
     if (!player->loaded) {
         player->refusal = hal_audio_refusal();
         player->refusal_count++;
+        rippl_log_add(refusal_reason(player->refusal.problem), path);
         become_idle(player);
         return false;
     }
