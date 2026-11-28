@@ -748,6 +748,47 @@ static void a_scattered_file_streams_with_one_walk_of_its_chain(void)
     check_scattered_stream("fat16_superfloppy");
 }
 
+typedef struct FlakyCard {
+    SparseCard sparse;
+    uint32_t fail_write_call;
+    uint32_t write_calls;
+} FlakyCard;
+
+static bool flaky_read(void *context, uint32_t lba, uint32_t count, void *buffer)
+{
+    FlakyCard *flaky = context;
+    BlockDevice base = sparse_card_device(&flaky->sparse);
+    return base.read(base.context, lba, count, buffer);
+}
+
+static bool flaky_write(void *context, uint32_t lba, uint32_t count, const void *buffer)
+{
+    FlakyCard *flaky = context;
+    flaky->write_calls++;
+    if (flaky->fail_write_call != 0 && flaky->write_calls == flaky->fail_write_call) {
+        return false;
+    }
+    BlockDevice base = sparse_card_device(&flaky->sparse);
+    return base.write(base.context, lba, count, buffer);
+}
+
+static void a_failed_reserve_unlinks_its_empty_file(void)
+{
+    static FlakyCard flaky;
+    static FatVolume volume;
+    memset(&flaky, 0, sizeof flaky);
+    CHECK(sparse_card_load(&flaky.sparse, "fat32_mbr"));
+    BlockDevice device = {.read = flaky_read, .context = &flaky, .write = flaky_write};
+    CHECK(fat_mount(&volume, device));
+    flaky.fail_write_call = 2;
+    CHECK_EQUAL(FAT_RESERVE_FAILED, fat_reserve(&volume, "/.echo/partial.bin", LARGE_SIZE));
+    flaky.fail_write_call = 0;
+    CHECK(fat_mount(&volume, device));
+    FatFile file;
+    CHECK(!fat_open(&volume, "/.echo/partial.bin", &file));
+    sparse_card_free(&flaky.sparse);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -768,6 +809,7 @@ int main(void)
         TEST_CASE(an_empty_file_grows_from_nothing),
         TEST_CASE(a_reserved_file_streams_without_walking_its_chain_again),
         TEST_CASE(a_scattered_file_streams_with_one_walk_of_its_chain),
+        TEST_CASE(a_failed_reserve_unlinks_its_empty_file),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

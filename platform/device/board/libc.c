@@ -45,3 +45,26 @@ int memcmp(const void *left, const void *right, size_t count)
     }
     return 0;
 }
+
+size_t strlen(const char *text)
+{
+    size_t length = 0;
+    while (text[length] != '\0') {
+        length++;
+    }
+    return length;
+}
+
+char *strchr(const char *text, int target)
+{
+    char needle = (char)target;
+    for (;;) {
+        if (*text == needle) {
+            return (char *)(uintptr_t)text;
+        }
+        if (*text == '\0') {
+            return NULL;
+        }
+        text++;
+    }
+}

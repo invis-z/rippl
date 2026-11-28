@@ -4,15 +4,14 @@
 #include <stdint.h>
 
 #include "device/block_device.h"
+#include "ff.h"
 
 enum {
     FAT_SECTOR_SIZE = 512,
     FAT_CACHE_SECTORS = 8,
-    FAT_LONG_NAME_CAPACITY = 260,
     FAT_NAME_CAPACITY = 768,
     FAT_RESERVE_CLEARED_BYTES = 4096,
-    FAT_RESERVE_NAME_LIMIT = 64,
-    FAT_PARENT_CAPACITY = 256
+    FAT_RESERVE_NAME_LIMIT = 64
 };
 
 typedef enum FatReserveResult {
@@ -40,6 +39,9 @@ typedef struct FatFile {
 
 typedef struct FatVolume {
     BlockDevice device;
+    FATFS fs;
+    uint8_t slot;
+    bool mounted;
     FatType type;
     uint32_t volume_start;
     uint32_t fat_start;
@@ -52,26 +54,20 @@ typedef struct FatVolume {
     uint32_t data_start;
     uint32_t cluster_count;
     uint32_t cluster_shift;
-    uint32_t free_hint;
     uint32_t cache_lba;
     uint32_t cache_count;
-    uint32_t cache_index;
+    uint32_t cache[FAT_CACHE_SECTORS * FAT_SECTOR_SIZE / 4];
     uint32_t fat_sector_lba;
     bool fat_sector_valid;
-    uint32_t cache[FAT_CACHE_SECTORS * FAT_SECTOR_SIZE / 4];
     uint32_t fat_sector[FAT_SECTOR_SIZE / 4];
-    uint16_t long_name[FAT_LONG_NAME_CAPACITY];
-    FatFile parent;
-    uint32_t parent_length;
     bool parent_valid;
-    uint32_t found_entry;
-    bool parent_named;
-    char parent_path[FAT_PARENT_CAPACITY];
+    char parent_path[256];
 } FatVolume;
 
 typedef struct FatDirCursor {
     FatFile directory;
-    uint32_t index;
+    DIR dir;
+    bool open;
 } FatDirCursor;
 
 typedef struct FatDirEntry {

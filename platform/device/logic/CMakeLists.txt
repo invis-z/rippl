@@ -71,6 +71,21 @@ if(CMAKE_CROSSCOMPILING)
     target_include_directories(echo_opus SYSTEM PRIVATE ${PROJECT_SOURCE_DIR}/third_party/libmad_libc)
 endif()
 
+set(ECHO_FATFS_DIR ${PROJECT_SOURCE_DIR}/third_party/fatfs)
+add_library(echo_fatfs STATIC
+    ${ECHO_FATFS_DIR}/ff.c
+    ${ECHO_FATFS_DIR}/ffunicode.c
+)
+target_include_directories(echo_fatfs SYSTEM
+    PUBLIC ${ECHO_FATFS_DIR} ${CMAKE_CURRENT_SOURCE_DIR}
+)
+target_compile_options(echo_fatfs PRIVATE -w)
+if(CMAKE_CROSSCOMPILING)
+    target_compile_options(echo_fatfs PRIVATE -Os -ffunction-sections -fdata-sections)
+    target_include_directories(echo_fatfs SYSTEM PRIVATE ${PROJECT_SOURCE_DIR}/third_party/libmad_libc)
+    target_link_libraries(echo_fatfs PRIVATE echo_lto)
+endif()
+
 set(ECHO_DEVICE_LOGIC_SOURCES
     audio_engine.c
     audio_math.c
@@ -90,13 +105,7 @@ set(ECHO_DEVICE_LOGIC_SOURCES
     flac_source.c
     dma_loop.c
     emmc_layout.c
-    exfat.c
-    exfat_create.c
     fat.c
-    fat_create.c
-    fat_layout.c
-    fat_names.c
-    fat_reserve.c
     flac_accel.c
     image_crc.c
     image_date.c
@@ -135,13 +144,8 @@ if(CMAKE_CROSSCOMPILING)
         core1_control.c
         dac_sequence.c
         emmc_layout.c
-        exfat.c
-        exfat_create.c
-        fat_create.c
-        fat_layout.c
-        fat_names.c
+        fat.c
         flac_source.c
-        fat_reserve.c
         image_crc.c
         image_date.c
         mp3_probe.c
@@ -162,7 +166,7 @@ if(CMAKE_CROSSCOMPILING)
 endif()
 target_include_directories(echo_device_logic PUBLIC include)
 target_link_libraries(echo_device_logic
-    PUBLIC echo_core echo_hal echo_codec echo_libmad echo_faad2 echo_opus
+    PUBLIC echo_core echo_hal echo_codec echo_libmad echo_faad2 echo_opus echo_fatfs
     PRIVATE echo_options echo_lto
 )
 
@@ -171,7 +175,7 @@ if(CMAKE_CROSSCOMPILING)
     add_library(echo_device_logic_plain STATIC ${ECHO_DEVICE_LOGIC_SOURCES})
     target_include_directories(echo_device_logic_plain PUBLIC include)
     target_link_libraries(echo_device_logic_plain
-        PUBLIC echo_core_plain echo_hal_plain echo_codec_plain echo_libmad echo_faad2 echo_opus
+        PUBLIC echo_core_plain echo_hal_plain echo_codec_plain echo_libmad echo_faad2 echo_opus echo_fatfs
         PRIVATE echo_options
     )
 endif()
