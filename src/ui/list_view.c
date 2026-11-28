@@ -141,22 +141,44 @@ static bool slide_active(const ListView *view, uint32_t now_ms)
            view->slide_from != selection_offset(view);
 }
 
-static int shown_offset(const ListView *view, uint32_t now_ms)
+static int ease_slide(int from, int target, int duration, uint32_t elapsed)
 {
-    int target = selection_offset(view);
-    int duration = view->theme->metrics.selection_slide_ms;
-    uint32_t elapsed = now_ms - view->slide_started_ms;
     if (duration <= 0 || elapsed >= (uint32_t)duration) {
         return target;
     }
     int left = SLIDE_ONE - (int)(elapsed * SLIDE_ONE / (uint32_t)duration);
     int eased = SLIDE_ONE - left * left / SLIDE_ONE;
-    return view->slide_from + (target - view->slide_from) * eased / SLIDE_ONE;
+    return from + (target - from) * eased / SLIDE_ONE;
+}
+
+static int shown_offset(const ListView *view, uint32_t now_ms)
+{
+    return ease_slide(view->slide_from, selection_offset(view),
+                      view->theme->metrics.selection_slide_ms, now_ms - view->slide_started_ms);
+}
+
+static int shown_row(const ListView *view, uint32_t now_ms)
+{
+    return ease_slide(view->slide_from_row, view->selected * SLIDE_ONE,
+                      view->theme->metrics.selection_slide_ms, now_ms - view->slide_started_ms);
+}
+
+int list_view_slide_offset(const ListView *view, uint32_t now_ms)
+{
+    int target = view->selected * SLIDE_ONE;
+    int duration = view->theme->metrics.selection_slide_ms;
+    if (duration <= 0 || now_ms - view->slide_started_ms >= (uint32_t)duration ||
+        view->slide_from_row == target) {
+        return 0;
+    }
+    frame_sliding = true;
+    return shown_row(view, now_ms) - target;
 }
 
 static void stop_slide(ListView *view, uint32_t now_ms)
 {
     view->slide_from = selection_offset(view);
+    view->slide_from_row = view->selected * SLIDE_ONE;
     view->slide_started_ms = now_ms;
 }
 
@@ -171,6 +193,7 @@ static void move(ListView *view, int delta, bool wrap, bool slide, uint32_t now_
         return;
     }
     int from = shown_offset(view, now_ms);
+    int from_row = shown_row(view, now_ms);
     view->selected = target;
     view->selection_changed_ms = now_ms;
     keep_selection_visible(view);
@@ -178,6 +201,7 @@ static void move(ListView *view, int delta, bool wrap, bool slide, uint32_t now_
     stop_slide(view, now_ms);
     if (slide) {
         view->slide_from = from;
+        view->slide_from_row = from_row;
     }
 }
 
@@ -384,7 +408,8 @@ static Row make_row(const ListView *view, Rect rows, int top, int position, int 
     int index = top + position;
     int offset = position * metrics->row_height;
     Rect area = {rows.x, rows.y + offset, rows.width, metrics->row_height};
-    Rect text = {area.x + metrics->padding, area.y, area.width - 2 * metrics->padding, area.height};
+    int padding = metrics->row_padding > 0 ? metrics->row_padding : metrics->padding;
+    Rect text = {area.x + padding, area.y, area.width - 2 * padding, area.height};
     int apart = offset > box_offset ? offset - box_offset : box_offset - offset;
     return (Row){
         .index = index, .area = area, .text = text, .selected = 2 * apart < metrics->row_height};

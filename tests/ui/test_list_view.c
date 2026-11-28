@@ -411,6 +411,63 @@ static void a_sliding_selection_reports_active_until_settled(void)
     CHECK(!list_view_frame_sliding());
 }
 
+static void a_row_slide_offset_eases_to_zero_and_marks_the_frame_sliding(void)
+{
+    Theme sliding = TEST_THEME;
+    sliding.metrics.selection_slide_ms = 120;
+    ListView view = list_of(8);
+    view.theme = &sliding;
+
+    list_view_frame_start();
+    CHECK_EQUAL(0, list_view_slide_offset(&view, 100));
+    CHECK(!list_view_frame_sliding());
+
+    list_view_start_scroll(&view, 1, 100);
+    list_view_frame_start();
+    CHECK_EQUAL(-256, list_view_slide_offset(&view, 100));
+    CHECK(list_view_frame_sliding());
+
+    list_view_frame_start();
+    int halfway = list_view_slide_offset(&view, 160);
+    CHECK(halfway > -256 && halfway < 0);
+    CHECK(list_view_frame_sliding());
+
+    list_view_frame_start();
+    CHECK_EQUAL(0, list_view_slide_offset(&view, 220));
+    CHECK(!list_view_frame_sliding());
+
+    list_view_select(&view, 5, 300);
+    list_view_start_scroll(&view, 1, 300);
+    list_view_frame_start();
+    CHECK_EQUAL(-256, list_view_slide_offset(&view, 300));
+    CHECK(list_view_frame_sliding());
+
+    sliding.metrics.selection_slide_ms = 0;
+    list_view_frame_start();
+    CHECK_EQUAL(0, list_view_slide_offset(&view, 300));
+    CHECK(!list_view_frame_sliding());
+}
+
+static void row_padding_overrides_padding_for_labels_and_chevrons(void)
+{
+    static const uint8_t solid[] = {0xFF, 0xFF, 0xFF, 0xFF};
+    ThemeIcons icons = {.masks[THEME_ICON_CHEVRON] = {solid, 4, 2}};
+    Theme theme = distinct_selection_theme(THEME_SELECTION_GRADIENT);
+    theme.metrics.row_padding = 6;
+    theme.icons = &icons;
+
+    Canvas canvas = draw_second_row_selected(&theme);
+    Rect row = full_row(1);
+    Rect left_margin = {0, row.y, 6, row.height};
+    Rect right_margin = {TEST_SCREEN_WIDTH - 6, row.y, 6, row.height};
+    Rect inside_left = {6, row.y, 6, row.height};
+    Rect inside_right = {TEST_SCREEN_WIDTH - 10, row.y, 4, row.height};
+    CHECK(!ui_test_area_has_color(&canvas, left_margin, theme.colors->selection_text));
+    CHECK(!ui_test_area_has_color(&canvas, right_margin, theme.colors->selection_text));
+    CHECK(ui_test_area_has_color(&canvas, inside_left, theme.colors->selection_text));
+    CHECK(ui_test_area_has_color(&canvas, inside_right, theme.colors->selection_text));
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -440,6 +497,8 @@ int main(void)
         TEST_CASE(a_detail_is_drawn_in_the_secondary_color_at_the_right),
         TEST_CASE(a_long_detail_stops_at_its_maximum_width),
         TEST_CASE(a_sliding_selection_reports_active_until_settled),
+        TEST_CASE(a_row_slide_offset_eases_to_zero_and_marks_the_frame_sliding),
+        TEST_CASE(row_padding_overrides_padding_for_labels_and_chevrons),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

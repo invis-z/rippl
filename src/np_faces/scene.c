@@ -92,10 +92,11 @@ typedef enum OpClass {
 #define OP_IS_DYNAMIC(id)                                                                          \
     ((id) == SCENE_OP_PROGRESS || (id) == SCENE_OP_VOLUME_WIDTH ||                                 \
      (id) == SCENE_OP_QUEUE_PROGRESS || (id) == SCENE_OP_ITEM || (id) == SCENE_OP_ITEMS ||         \
-     (id) == SCENE_OP_SELECTED || (id) == SCENE_OP_COVER || (id) == SCENE_OP_ROUND_COVER ||        \
-     (id) == SCENE_OP_REFLECT || (id) == SCENE_OP_TURNED_COVER || (id) == SCENE_OP_BAR ||          \
-     (id) == SCENE_OP_TIMES || (id) == SCENE_OP_FORMAT || (id) == SCENE_OP_CODEC ||                \
-     (id) == SCENE_OP_LINE || (id) == SCENE_OP_MENU || (id) == SCENE_OP_ITEM_ICON)
+     (id) == SCENE_OP_SELECTED || (id) == SCENE_OP_SELECTION_SLIDE || (id) == SCENE_OP_COVER ||    \
+     (id) == SCENE_OP_ROUND_COVER || (id) == SCENE_OP_REFLECT || (id) == SCENE_OP_TURNED_COVER ||  \
+     (id) == SCENE_OP_BAR || (id) == SCENE_OP_TIMES || (id) == SCENE_OP_FORMAT ||                  \
+     (id) == SCENE_OP_CODEC || (id) == SCENE_OP_LINE || (id) == SCENE_OP_MENU ||                   \
+     (id) == SCENE_OP_ITEM_ICON)
 
 #define OP_IS_SOURCE(id)                                                                           \
     ((id) == SCENE_OP_PRESENT || (id) == SCENE_OP_WIDTH || (id) == SCENE_OP_TEXT ||                \
@@ -400,6 +401,8 @@ static int32_t compute(Machine *machine, SceneOp op)
         return item_count(frame);
     case SCENE_OP_SELECTED:
         return frame->menu != NULL ? frame->menu->selected : 0;
+    case SCENE_OP_SELECTION_SLIDE:
+        return frame->menu != NULL ? frame->menu->slide : 0;
     default:
         return arithmetic(op, v[1], v[2]);
     }
@@ -1099,7 +1102,9 @@ void scene_draw(const NowPlayingFrame *frame, Canvas *canvas)
         .duration_ms = status->duration_ms,
         .tick = frame->tick,
         .extra = status->place.number ^ (status->place.total << 16) ^
-                 (uint32_t)(frame->menu != NULL ? frame->menu->selected : 0),
+                 (uint32_t)(frame->menu != NULL ? (uint32_t)frame->menu->selected ^
+                                                      ((uint32_t)frame->menu->slide << 8)
+                                                : 0u),
     };
     open_cache(machine, &list_key.cache);
     list_key.flags = (uint32_t)frame->playing | (uint32_t)status->state << 1 |

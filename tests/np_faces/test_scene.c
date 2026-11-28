@@ -133,7 +133,7 @@ static int slot_at(void *context, int position)
 }
 
 static const ListModel MODEL = {.count = label_count, .label = label_at};
-static const SceneMenu MENU = {&MODEL, 2, draw_menu, slot_at, NULL};
+static const SceneMenu MENU = {&MODEL, 2, draw_menu, slot_at, NULL, 0};
 
 static void value(Program *program, int code, uint16_t target)
 {
@@ -518,6 +518,40 @@ static void a_scene_caches_its_static_draws_across_frames(void)
     CHECK_EQUAL(RED, at(&scene, 21, 21));
 }
 
+static void a_home_scene_reads_the_selection_slide(void)
+{
+    Program program = {0};
+    value(&program, OP_SELECTION_SLIDE, FIRST_FREE);
+    op(&program, OP_ADD);
+    put(&program, FIRST_FREE + 1);
+    put(&program, FIRST_FREE);
+    put(&program, number(40));
+    op(&program, OP_RECT);
+    put(&program, number(10));
+    put(&program, FIRST_FREE + 1);
+    put(&program, number(8));
+    put(&program, number(8));
+    put(&program, number(RED));
+
+    SceneMenu menu = MENU;
+    menu.slide = -20;
+    static uint32_t work[SCENE_WORK_BYTES / sizeof(uint32_t)];
+    uint32_t cache[1024] = {0};
+    NpTestScene scene = np_test_scene(NP_FACE_STANDARD, NP_TEST_LAYOUTS[0], NP_TEST_PLAYING);
+    scene.frame.scene =
+        (SceneCode){program.bytes, program.size, "", 0, work, sizeof work, cache, sizeof cache, 1};
+    scene.frame.menu = &menu;
+
+    draw_in_strips(&scene, pixels, 17);
+    CHECK_EQUAL(RED, at(&scene, 12, 22));
+    CHECK_EQUAL(NP_TEST_SENTINEL, at(&scene, 12, 42));
+
+    menu.slide = 0;
+    draw_in_strips(&scene, pixels, 17);
+    CHECK_EQUAL(NP_TEST_SENTINEL, at(&scene, 12, 22));
+    CHECK_EQUAL(RED, at(&scene, 12, 42));
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -534,6 +568,7 @@ int main(void)
         TEST_CASE(a_tile_draws_the_icon_of_the_item_it_holds),
         TEST_CASE(without_a_menu_or_an_icon_a_tile_draws_no_icon),
         TEST_CASE(a_scene_caches_its_static_draws_across_frames),
+        TEST_CASE(a_home_scene_reads_the_selection_slide),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

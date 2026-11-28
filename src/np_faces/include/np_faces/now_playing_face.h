@@ -43,6 +43,7 @@ typedef struct SceneMenu {
     void (*draw)(void *context, Canvas *canvas, Rect area);
     int (*slot)(void *context, int position);
     void *context;
+    int slide;
 } SceneMenu;
 
 typedef struct NowPlayingFrame {

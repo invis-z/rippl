@@ -42,6 +42,7 @@ typedef struct ListView {
     int section_row;
     int section;
     int slide_from;
+    int slide_from_row;
     uint32_t slide_started_ms;
 } ListView;
 
@@ -57,4 +58,5 @@ void list_view_restart_marquee(ListView *view, uint32_t now_ms);
 void list_view_select(ListView *view, int index, uint32_t now_ms);
 void list_view_frame_start(void);
 bool list_view_frame_sliding(void);
+int list_view_slide_offset(const ListView *view, uint32_t now_ms);
 void list_view_draw(const ListView *view, Canvas *canvas, Rect area, uint32_t now_ms);
