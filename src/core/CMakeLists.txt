@@ -1,4 +1,5 @@
 set(RIPPL_CORE_SOURCES
+    crc32.c
     deadline.c
     format.c
     frame_stats.c
