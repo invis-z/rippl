@@ -30,6 +30,11 @@ typedef struct CoverGrid {
     uint32_t start_x;
     uint32_t start_y;
     uint32_t span;
+    uint32_t full_weight;
+    uint32_t inv_span;
+    uint32_t row_x;
+    uint32_t row_cell;
+    uint32_t row_rem;
     uint32_t sample_width[COVER_GRID_CHANNELS];
     uint32_t sample_height[COVER_GRID_CHANNELS];
     uint32_t totals_x[COVER_GRID_CHANNELS][COVER_GRID_SIZE];
@@ -42,6 +47,8 @@ bool cover_grid_init(CoverGrid *grid, uint32_t width, uint32_t height);
 void cover_grid_set_sampling(CoverGrid *grid, uint32_t channel, uint32_t width, uint32_t height);
 bool cover_grid_touches(const CoverGrid *grid, CoverRect rect);
 void cover_grid_add(CoverGrid *grid, uint32_t channel, CoverRect rect, int32_t value);
+void cover_grid_add_block(CoverGrid *grid, uint32_t channel, CoverRect block, uint32_t side,
+                          const int32_t *samples);
 void cover_grid_add_color(CoverGrid *grid, CoverRect rect, const int32_t *values,
                           uint32_t channels);
 void cover_grid_row_start(CoverGrid *grid);
