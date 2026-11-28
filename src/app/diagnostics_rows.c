@@ -2,7 +2,6 @@
 
 #include <stddef.h>
 
-#include "app/update_record.h"
 #include "diagnostics_values.h"
 #include "hal/audio.h"
 #include "hal/display.h"
@@ -119,19 +118,6 @@ const char *diagnostics_row_clock(const void *context)
     }
     diagnostics_time_text(clock_time, clock_text, sizeof clock_text);
     return clock_text;
-}
-
-static char last_update_text[DIAGNOSTICS_VALUE_CAPACITY];
-
-const char *diagnostics_row_last_update(const void *context)
-{
-    (void)context;
-    HalUpdateRecord update;
-    if (!update_record_read(&update)) {
-        update = hal_system_start_info().last_update;
-    }
-    diagnostics_update_text(update, last_update_text, sizeof last_update_text);
-    return last_update_text;
 }
 
 static char last_stack_text[DIAGNOSTICS_VALUE_CAPACITY];

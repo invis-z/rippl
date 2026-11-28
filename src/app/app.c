@@ -1,4 +1,5 @@
 #include "app/app.h"
+#include "app/rippl_log.h"
 
 #include <stddef.h>
 
@@ -935,7 +936,8 @@ void app_start(void)
     frame_stats_reset(&app.update_stats);
     frame_stats_reset(&app.draw_stats);
     frame_stats_reset(&app.send_stats);
-    app.options = (AppOptions){.show_frame_time = false, .ignore_power_taps = false};
+    app.options = (AppOptions){
+        .show_frame_time = false, .ignore_power_taps = false, .settings = &app.settings};
     app.toast = (Toast){.visible = false};
     app.powered_off = false;
     app.charging = false;
@@ -948,10 +950,13 @@ void app_start(void)
     app.battery_check_ms = now_ms;
     app.splash = (Fade){.active = false};
     app.now_ms = now_ms;
+    rippl_log_forget();
     CardFilesReport files = card_files_prepare(show_card_setup);
     settings_store_load(&app.settings);
+    rippl_log_set_debug(app.settings.settings.options[OPTION_DEBUG_LOG] != 0);
     hal_power_confirm_start(app.settings.settings.options[OPTION_POWER_ON] == POWER_ON_HOLD);
     clock_store_start(&app.clock, &app.settings.settings, now_ms);
+    rippl_log_use_clock(&app.clock);
     apply_language(app.settings.settings.language);
     apply_orientation();
     equalizer_store_load(&app.equalizer, &app.settings);
@@ -1196,6 +1201,7 @@ void app_request_rescan(void)
 
 void app_request_rescan_if_music_changed(void)
 {
+    rippl_log_forget();
     equalizer_screen_refresh(&app.screens.equalizer);
     app.music_check_requested = true;
 }

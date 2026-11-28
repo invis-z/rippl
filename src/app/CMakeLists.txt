@@ -20,10 +20,10 @@ add_library(rippl_app STATIC
     music_check.c
     library_store.c
     player.c
+    rippl_log.c
     settings_screens.c
     settings_store.c
     spoken_store.c
-    update_record.c
     screens/bluetooth_screen.c
     screens/charge_screen.c
     screens/cover_flow_screen.c

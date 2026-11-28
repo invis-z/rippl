@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "app/app.h"
+#include "app/rippl_log.h"
 #include "app_internal.h"
 #include "check.h"
 #include "clock_store.h"
@@ -1413,9 +1414,16 @@ static void a_refused_track_says_why_it_was_skipped(void)
     fake_hal_audio_set_refusal(
         (HalAudioRefusal){.problem = HAL_AUDIO_PROBLEM_RATE, .sample_rate = 192000});
     fake_hal_audio_refuse_plays(1);
+    fake_hal_set_reserve_result(HAL_RESERVE_CREATED);
+    rippl_log_forget();
     play_first_album_track();
     CHECK(playing_path_is(SHOOT_TO_THRILL_PATH));
     CHECK(toast_is("192 kHz isn't supported yet"));
+    uint32_t size = 0;
+    const uint8_t *log = fake_hal_file_bytes(RIPPL_LOG_PATH, &size);
+    CHECK(log != NULL && size > RIPPL_LOG_BANNER_BYTES);
+    CHECK(log != NULL && strstr((const char *)log + RIPPL_LOG_BANNER_BYTES,
+                                "can't play this sample rate: /") != NULL);
 }
 
 static void music_folders_leaves_an_unticked_folder_out_of_the_rescan(void)
@@ -1569,11 +1577,10 @@ static void start_on_a_fresh_card(HalReserveResult result)
 static void a_fresh_card_gets_the_player_files_and_a_first_scan(void)
 {
     start_on_a_fresh_card(HAL_RESERVE_CREATED);
+    CHECK_EQUAL(RIPPL_LOG_BANNER_BYTES, fake_hal_reserved_size("/.rippl/rippl.log"));
     CHECK_EQUAL(SETTINGS_FILE_SIZE, fake_hal_reserved_size("/.rippl/settings.bin"));
     CHECK_EQUAL(RESUME_FILE_SIZE, fake_hal_reserved_size("/.rippl/resume.bin"));
     CHECK_EQUAL(UP_NEXT_FILE_SIZE, fake_hal_reserved_size("/.rippl/queue.bin"));
-    CHECK_EQUAL(4096, fake_hal_reserved_size("/.rippl/rescan_times.bin"));
-    CHECK_EQUAL(4096, fake_hal_reserved_size("/.rippl/update.bin"));
     step();
     CHECK_EQUAL(1, fake_hal_scratch_borrow_count());
     CHECK(toast_is("Library: 0 tracks"));
@@ -1582,7 +1589,7 @@ static void a_fresh_card_gets_the_player_files_and_a_first_scan(void)
 static void a_card_that_has_the_files_is_not_rescanned(void)
 {
     start_on_a_fresh_card(HAL_RESERVE_EXISTS);
-    CHECK_EQUAL(5, fake_hal_reserve_count());
+    CHECK_EQUAL(4, fake_hal_reserve_count());
     step();
     CHECK_EQUAL(0, fake_hal_scratch_borrow_count());
 }

@@ -209,8 +209,8 @@ rippl_add_unit_test(NAME test_stores
     LIBRARIES rippl_app rippl_library_fixtures
     PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app
 )
-rippl_add_unit_test(NAME test_update_record
-    SOURCES app/test_update_record.c app/fake_hal.c
+rippl_add_unit_test(NAME test_rippl_log
+    SOURCES app/test_rippl_log.c app/fake_hal.c
     LIBRARIES rippl_app rippl_library_fixtures
     PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app
 )

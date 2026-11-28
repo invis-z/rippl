@@ -3,7 +3,7 @@
 #include <stddef.h>
 
 #include "app/app.h"
-#include "app/update_record.h"
+#include "app/rippl_log.h"
 #include "board.h"
 #include "core/i18n.h"
 #include "core/string_builder.h"
@@ -126,7 +126,7 @@ static void remember(HalUpdateRecord record)
     if (shared->last_session.card_written > 0 || shared->last_session.card_starts > 0) {
         storage_reset();
     }
-    (void)update_record_save(record);
+    rippl_log_update(record);
 }
 
 static void prepare_notices(bool stock)

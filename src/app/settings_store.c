@@ -1,5 +1,6 @@
 #include "settings_store.h"
 
+#include "app/rippl_log.h"
 #include "core/crc32.h"
 #include "hal/audio.h"
 #include "hal/display.h"
@@ -125,12 +126,14 @@ bool settings_store_save(SettingsStore *store)
         }
     }
     if (!written) {
+        rippl_log_mark_save_failed(RIPPL_LOG_FLAG_SAVE_SETTINGS);
         return false;
     }
     store->active_slot = next_slot;
     store->sequence = next_sequence;
     store->saved_crc = crc;
     store->has_saved = true;
+    rippl_log_clear_save_failed(RIPPL_LOG_FLAG_SAVE_SETTINGS);
     return true;
 }
 

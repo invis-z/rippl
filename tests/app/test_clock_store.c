@@ -204,9 +204,6 @@ static void the_time_set_by_hand_is_the_time_shown(void)
                           START_MS));
     CHECK_EQUAL(7, fake_hal_time().hour);
     CHECK_EQUAL(8, now_at(START_MS).hour);
-    uint32_t unix_time = 0;
-    CHECK(wall_clock_unix(&store.clock, START_MS, &unix_time));
-    CHECK_EQUAL(UNIX_2026_07_01_NOON, unix_time);
     WallCivil winter = {2026, 12, 1, 8, 0, 0};
     CHECK(clock_store_set(&store, &settings, &winter, wall_clock_zone_of(MINUS_FIVE_HOURS),
                           START_MS));
@@ -227,9 +224,6 @@ static void the_clock_springs_forward_by_itself(void)
     WallCivil after = now_at(START_MS + 1000);
     CHECK_EQUAL(3, after.hour);
     CHECK_EQUAL(0, after.minute);
-    uint32_t unix_time = 0;
-    CHECK(wall_clock_unix(&store.clock, START_MS + 1000, &unix_time));
-    CHECK_EQUAL(UNIX_2026_03_29_ONE_UTC, unix_time);
 }
 
 static void setting_the_time_by_hand_writes_the_chip_and_keeps_the_zone(void)

@@ -29,9 +29,9 @@ static bool has_row(const MenuConfig *menu, const char *label)
 static void the_release_menu_keeps_only_the_safe_rows(void)
 {
     static const char *const SAFE[] = {
-        "Key test",    "Firmware",   "Battery",  "Last start",   "Last step", "Last USB",
-        "USB errors",  "Jack 3.5",   "Jack 4.4", "Last battery", "Panel",     "Clock",
-        "Last update", "Last stack", "Stack",    "Power",        "Savings"};
+        "Key test",   "Firmware",   "Battery",  "Last start",   "Last step", "Last USB",
+        "USB errors", "Jack 3.5",   "Jack 4.4", "Last battery", "Panel",     "Clock",
+        "Debug log",  "Last stack", "Stack",    "Power",        "Savings"};
     const MenuConfig *menu = built();
     CHECK_EQUAL(17, menu->item_count);
     for (size_t index = 0; index < sizeof SAFE / sizeof SAFE[0]; index++) {
@@ -57,7 +57,7 @@ static void every_value_row_reads_without_a_selection(void)
         const MenuItem *item = &menu->items[index];
         if (!item->opens) {
             CHECK(item->select == NULL || strcmp(item->label, "Clock") == 0 ||
-                  strcmp(item->label, "Savings") == 0);
+                  strcmp(item->label, "Savings") == 0 || strcmp(item->label, "Debug log") == 0);
             CHECK(item->value != NULL);
             CHECK(item->value(item->context) != NULL);
         }

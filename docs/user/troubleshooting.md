@@ -2,6 +2,10 @@
 
 What to do when something doesn't work, and what to include in a report.
 
+## A file doesn't play or load
+
+`/.rippl/rippl.log` on the card lists each file the player couldn't open or use, one line each: the time, what went wrong ("can't play this format", "path too long", "can't use the preset (line 4)") and the path. Files that are allowed to be missing, such as lyrics and cover images, aren't listed. A session writes at most 64 lines. The log is never cleared; delete it to empty it.
+
 ## The install doesn't take
 
 If "Updating" flashes for under a second and FiiO's firmware comes back:
@@ -17,7 +21,7 @@ If it keeps failing, the only other way in is maskrom ([recovery](../development
 
 ## The player doesn't start
 
-- **After an update:** press the RST hole once and start it. Then photograph Diagnostics → Last update, Last start and Boot hold.
+- **After an update:** press the RST hole once and start it. Then photograph Diagnostics → Last start and Boot hold.
 - **Not at all:** the chip's maskrom mode can write FiiO's firmware back over USB ([recovery](../development/recovery.md)).
 
 ## A STALL or FAULT screen
@@ -26,4 +30,4 @@ White text on black with PC and LR lines: photograph it, then press RST rather t
 
 ## Reporting a problem
 
-Include what you did, your FiiO version before installing, and these Diagnostics lines: Firmware, Last start, Last step, Last stack, Last USB, USB errors and Last update. A photo of the screen helps.
+Include what you did, your FiiO version before installing, and these Diagnostics lines: Firmware, Last start, Last step, Last stack, Last USB and USB errors. A photo of the screen helps.

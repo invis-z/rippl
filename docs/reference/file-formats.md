@@ -10,7 +10,7 @@ How the library is built is in [library internals](../development/library-intern
 
 ## Common 8-byte header
 
-Every binary file except `rescan_times.bin` and `update.bin`, A/B slot and shard header sector starts with the same 8-byte header so payloads begin on an 8-byte boundary:
+Every binary file, A/B slot and shard header sector starts with the same 8-byte header so payloads begin on an 8-byte boundary:
 
 | Offset | Type | Field | Meaning |
 |---|---|---|---|
@@ -27,8 +27,7 @@ Every binary file except `rescan_times.bin` and `update.bin`, A/B slot and shard
 | `/.rippl/settings.bin` | `RPST` | 2,048 B (A/B 2 × 1 KiB) | Player | Settings, folder roles, active EQ, Bluetooth pairings |
 | `/.rippl/queue.bin` | `RPQU` | 1,024 B | Player | Up Next queue (up to 100 path IDs) |
 | `/.rippl/resume.bin` | `RPRS` | 512 B | Player | Active playback queue and position (event-only saves) |
-| `/.rippl/rescan_times.bin` | *(none)* | 4,096 B | Player | Last rescan's timings |
-| `/.rippl/update.bin` | `EUPD` | 4,096 B | Player | Last firmware update result |
+| `/.rippl/rippl.log` | *(text)* | 512 B initial | Player | 512 B CRC-32 status banner + errors, update outcomes and debug timings |
 | `/.rippl/library/Lnnnn.BIN` | `RPLB` *(stream 0)* | 1 MiB (on demand) | Player | Pool 0 segments: library index, album table, bookmark table, scan cache A/B, scratch |
 | `/.rippl/covers/Cnnnn.BIN` | `RPCV` | 4 MiB (on demand) | Player | Pool 1 segments: 512 B header + 132 sector-aligned covers (`31,744 B` each) |
 | `/.rippl/bookmarks/Bnnnn.BIN` | `RPBK` | 16,896 B (on demand) | Player | 512 B header + 512 × 32 B audiobook and podcast bookmark records |
@@ -180,7 +179,7 @@ Packed stream of variable-length records (max 4,096 B each) written in walk orde
 | 0 | 8 | header | `RPST`, `version = 1`, `flags = 0`, `extra = 0` |
 | 8 | 4 | `u32` | `sequence` (monotonic, wrap-safe) |
 | 12 | 16 | `u8[16]` | Core settings: `brightness`, `screen_timeout`, `gain`, `output`, `start_screen`, `shuffle`, `repeat`, `volume`, `auto_off`, `usb_mode`, `dac_volume`, `orientation`, `language`, `filter`, `balance`, `pad` |
-| 28 | 24 | `u8[24]` | `options[]` (`OPTION_*` scalar bytes including `OPTION_THEME`; trailing bytes `0`) |
+| 28 | 24 | `u8[24]` | `options[]` (`OPTION_*` scalar bytes including `OPTION_THEME` and `OPTION_DEBUG_LOG`; trailing bytes `0`) |
 | 52 | 24 | `char[24]` | `theme_name` (unused, `0`) |
 | 76 | 1 | `u8` | `eq_preset` (`0` = Off, `1` = file) |
 | 77 | 3 | `u8[3]` | Padding (`0`) |
@@ -229,21 +228,12 @@ Packed stream of variable-length records (max 4,096 B each) written in walk orde
 | 8 | 800 | `u64[100]` | Track path IDs (`0..count-1` active, rest `0`) |
 | 808 | 4 | `u32` | IEEE CRC-32 over bytes `0..807` |
 
-## Update record (`update.bin`, `EUPD`)
+## Unified log (`rippl.log`)
 
-Keeps what the firmware installer last did, so Diagnostics → Last update can show it after the player has been switched off (`app/update_record`, written by `board/update.c` at the end of a USB session that found a `HIFIECnn.IMG`).
+Replaces `rescan_times.bin` and `update.bin`.
 
-| Offset | Type | Field |
-|---|---|---|
-| 0 | `char[4]` | magic `EUPD` |
-| 4 | `u8` | result: 0 none, 1 installed, 2 failed, 3 refused, 4 already installed |
-| 5 | `u8` | detail: the last progress mark shown (5 % steps) for installed and failed, the refusal code (`E` number) for refused |
-| 6 | `u8` | 1 when the internal storage answered CMD13 after the install |
-| 7 | `u8` | reserved (0) |
-| 8 | `u32` | the eMMC status word that CMD13 returned (card state in bits 12:9, ready-for-data in bit 8) |
-| 12 | `u32` | checksum: the bitwise complement of a 31-multiplier sum over the first 12 bytes |
-
-`rescan_times.bin` holds the last rescan's time spent (microseconds) and call counts for each pass and step (`u32` each).
+- **Banner (bytes `0..511`):** 8 lines of 63 ASCII characters + `\n` (`512 B`). Line 0 is `### FFFFFFFF SSSSSSSS CCCCCCCC ################################`, where `FFFFFFFF` is the bitmask of active warnings (bit 0: card full, bit 1: couldn't save bookmark, bit 2: couldn't save settings, bit 3: couldn't save library, bit 4: couldn't save log, bit 5: last update failed), `SSSSSSSS` is the recovery session counter, and `CCCCCCCC` is the IEEE CRC-32 of the 8-byte little-endian pair `(flags, session)`. Lines 1–6 hold human-readable status text (space-padded); line 7 is a `#` border.
+- **Log lines (bytes `512+`):** `[YYYY-MM-DD HH:MM:SS] text\n` (or `[0000-00-00 HH:MM:SS]` uptime when the RTC is unset). Always logs errors (capped at 64 entries per session), card-full events, firmware update outcomes and recovery logs; when **Debug log** is enabled in Diagnostics, also logs rescan timings.
 
 ## Language packs (`/:internal/Languages/*.bin`, `RPLN`)
 

@@ -55,7 +55,7 @@ The `device` build adds developer rows to Diagnostics:
 | CPU clock | Cycle the clock through 24, 96 and 200 MHz |
 | LPC accel | Self-test of the FLAC accelerator |
 | Last start, Last step, Last stack, Boot hold | What happened at the last start and where a crash stopped |
-| Last update, Last USB, USB errors | The last install and USB session |
+| Last USB, USB errors | The last USB session |
 | Power, Savings | Power readings; turn single power savings off, such as the 96 MHz screen-off clock |
 
 ### Frame-time overlay
