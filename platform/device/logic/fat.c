@@ -615,8 +615,7 @@ static bool read_whole_sectors(FatVolume *volume, FatFile *file, uint32_t offset
                                uint32_t length, uint32_t *taken)
 {
     uint32_t sectors = length / FAT_SECTOR_SIZE;
-    if (offset % FAT_SECTOR_SIZE != 0 || sectors <= FAT_CACHE_SECTORS ||
-        (uintptr_t)out % sizeof(uint32_t) != 0) {
+    if (offset % FAT_SECTOR_SIZE != 0 || sectors == 0 || (uintptr_t)out % sizeof(uint32_t) != 0) {
         return true;
     }
     uint32_t sector_index = offset / FAT_SECTOR_SIZE;
@@ -635,6 +634,26 @@ static bool read_whole_sectors(FatVolume *volume, FatFile *file, uint32_t offset
     }
     *taken = run * FAT_SECTOR_SIZE;
     return true;
+}
+
+uint32_t fat_read_plan(FatVolume *volume, FatFile *file, uint32_t offset, uint32_t length,
+                       uint32_t max_sectors, uint32_t *lba)
+{
+    if (!volume->mounted || file->directory || offset > file->size ||
+        length > file->size - offset || offset % FAT_SECTOR_SIZE != 0) {
+        return 0;
+    }
+    uint32_t sectors = length / FAT_SECTOR_SIZE;
+    sectors = sectors < max_sectors ? sectors : max_sectors;
+    uint32_t sector_index = offset / FAT_SECTOR_SIZE;
+    if (sectors == 0 || !fat_file_sector(volume, file, sector_index, lba)) {
+        return 0;
+    }
+    if (volume->cache_count > 0 && *lba >= volume->cache_lba &&
+        *lba - volume->cache_lba < volume->cache_count) {
+        return 0;
+    }
+    return run_length(volume, file, sector_index, sectors);
 }
 
 bool fat_read(FatVolume *volume, FatFile *file, uint32_t offset, void *buffer, uint32_t length)

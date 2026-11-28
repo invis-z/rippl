@@ -304,8 +304,8 @@ static void a_read_that_starts_inside_a_sector_reads_its_ends_through_the_cache(
     card->sparse.reads = 0;
     CHECK(fat_read(&card->volume, &file, 3000, bytes, 4096));
     check_pattern(bytes, 5, 3000, 4096);
-    CHECK_EQUAL(1u, card->sparse.calls);
-    CHECK_EQUAL(8u, card->sparse.reads);
+    CHECK_EQUAL(2u, card->sparse.calls);
+    CHECK_EQUAL(16u, card->sparse.reads);
     sparse_card_free(&card->sparse);
 }
 
