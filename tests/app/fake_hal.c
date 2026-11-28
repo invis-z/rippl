@@ -1721,6 +1721,9 @@ const uint8_t *hal_system_asset(HalAsset asset)
     if (asset == HAL_ASSET_SPLASH_LOGO) {
         return RIPPL_LOGO_SPLASH.coverage;
     }
+    if (asset == HAL_ASSET_LABEL_LOGO) {
+        return RIPPL_LOGO_LABEL.coverage;
+    }
     return NULL;
 }
 

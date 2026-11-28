@@ -59,7 +59,8 @@ __attribute__((noinline)) static Theme dressed_theme(const Screen *screen)
     Theme theme = *app_current_theme();
     const ThemeColors *face = screen == &app.screens.now_playing.screen
                                   ? now_playing_face_colors(&app.screens.now_playing)
-                                  : NULL;
+                              : screen == &app.screens.home.screen ? now_playing_home_colors()
+                                                                   : NULL;
     if (face != NULL) {
         theme.colors = face;
     }

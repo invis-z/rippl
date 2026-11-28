@@ -10,6 +10,8 @@
 enum {
     RIPPL_LOGO_SPLASH_SIDE = 80,
     RIPPL_LOGO_SPLASH_BYTES = RIPPL_LOGO_SPLASH_SIDE * RIPPL_LOGO_SPLASH_SIDE / 2,
+    RIPPL_LOGO_LABEL_SIDE = 48,
+    RIPPL_LOGO_LABEL_BYTES = RIPPL_LOGO_LABEL_SIDE * RIPPL_LOGO_LABEL_SIDE / 2,
     RIPPL_LOGO_LEVELS = 15
 };
 
@@ -20,6 +22,7 @@ typedef struct RipplLogo {
 
 #ifndef RIPPL_EXTERNAL_ASSETS
 extern const RipplLogo RIPPL_LOGO_SPLASH;
+extern const RipplLogo RIPPL_LOGO_LABEL;
 #endif
 
 uint8_t rippl_logo_alpha(const RipplLogo *logo, int x, int y);

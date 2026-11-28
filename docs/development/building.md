@@ -41,6 +41,8 @@ cmake --preset device && cmake --build --preset device
 
 A firmware build writes `RIPPL.IMG` (8 MiB) and prints how full each memory region is. [Device testing](device-testing.md) covers installing it.
 
+The `host` build also packs the themes from `assets/themes` into `build/host/themes` (including `cassette.rippltheme`, `turntable.rippltheme`, `tape_window.rippltheme`), ready to copy to the player's internal drive's `Themes` folder.
+
 ## Tests
 
 `ctest --preset host` runs the host tests: unit and app tests against a fake HAL, the formatting check, the firmware build and its memory audit, and checks that checked-in generated files (glyph packs) are up to date. Language packs and theme packs are built automatically by CMake. To regenerate glyph packs:

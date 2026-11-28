@@ -10,7 +10,7 @@ VIEW_BOX = 160
 SUPERSAMPLE = 16
 CURVE_STEPS = 24
 LEVELS = 15
-SIZES = {"RIPPL_LOGO_SPLASH": 80}
+SIZES = {"RIPPL_LOGO_SPLASH": 80, "RIPPL_LOGO_LABEL": 48}
 TOKEN = re.compile(r"[A-Za-z]|[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?")
 ARGUMENTS = {"M": 2, "L": 2, "H": 1, "V": 1, "C": 6, "S": 4, "Q": 4, "T": 2, "Z": 0}
 
@@ -142,14 +142,12 @@ def packed(levels):
 
 
 def render(svg, style):
-    source = ['#include "rippl_logo_data.h"', "", '#include "core/resident.h"', ""]
-    header = ["#pragma once", "", "#include <stdint.h>", "", "enum {"]
-    header += [f"    {name}_SIDE = {side}," for name, side in SIZES.items()]
-    header += [f"    RIPPL_LOGO_LEVELS = {LEVELS}", "};", ""]
+    source = ['#include "rippl_logo_data.h"', ""]
+    header = ["#pragma once", "", "#include <stdint.h>", "", '#include "ui/rippl_logo.h"', ""]
     for name, side in SIZES.items():
         data = packed(coverage(svg, side))
         header.append(f"extern const uint8_t {name}_COVERAGE[{len(data)}];")
-        source.append(f"RIPPL_RESIDENT const uint8_t {name}_COVERAGE[{len(data)}] = {{")
+        source.append(f"const uint8_t {name}_COVERAGE[{len(data)}] = {{")
         source.append(", ".join(f"0x{value:02X}" for value in data) + "};")
         source.append("")
     header.append("")
