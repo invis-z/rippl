@@ -40,8 +40,8 @@ enum {
     KEY_HOLD_MS = 30,
     FULL_FRAME_PIXELS = HAL_DISPLAY_WIDTH * HAL_DISPLAY_HEIGHT,
     HOME_DIAGNOSTICS_INDEX = 2,
-    DIAGNOSTICS_FRAME_TIME_INDEX = 2,
-    DIAGNOSTICS_FIRMWARE_INDEX = 3,
+    DIAGNOSTICS_FRAME_TIME_INDEX = 4,
+    DIAGNOSTICS_FIRMWARE_INDEX = 5,
     MUSIC_ARTISTS_INDEX = 1,
     MUSIC_ALBUMS_INDEX = 3,
     MUSIC_FOLDERS_INDEX = 5,
@@ -86,10 +86,10 @@ enum {
     DEFAULT_TIMEOUT_MS = 30000,
     SHORT_TIMEOUT_MS = 10000,
     IDLE_MS = 20000,
-    DIAGNOSTICS_KEY_TEST_INDEX = 1,
-    DIAGNOSTICS_CPU_CLOCK_INDEX = 4,
-    DIAGNOSTICS_POWER_TAPS_INDEX = 11,
-    DIAGNOSTICS_ACCEL_INDEX = 14,
+    DIAGNOSTICS_KEY_TEST_INDEX = 3,
+    DIAGNOSTICS_CPU_CLOCK_INDEX = 6,
+    DIAGNOSTICS_POWER_TAPS_INDEX = 13,
+    DIAGNOSTICS_ACCEL_INDEX = 16,
     FIFTEEN_MINUTES_MS = 15 * 60 * 1000,
     GOODBYE_MS = 1000,
     SPLASH_FADE_MS = 300,
@@ -1496,15 +1496,16 @@ static void a_refused_track_says_why_it_was_skipped(void)
     fake_hal_audio_set_refusal(
         (HalAudioRefusal){.problem = HAL_AUDIO_PROBLEM_RATE, .sample_rate = 192000});
     fake_hal_audio_refuse_plays(1);
+    fake_hal_set_reserve_result(HAL_RESERVE_CREATED);
+    rippl_log_forget();
     play_first_album_track();
     CHECK(playing_path_is(SHOOT_TO_THRILL_PATH));
     CHECK(toast_is("192 kHz isn't supported"));
     uint32_t size = 0;
     const uint8_t *log = fake_hal_file_bytes(RIPPL_LOG_PATH, &size);
     CHECK(log != NULL && size > RIPPL_LOG_BANNER_BYTES);
-    CHECK(log != NULL &&
-          strstr((const char *)log + RIPPL_LOG_BANNER_BYTES, "can't play this sample rate: /") !=
-              NULL);
+    CHECK(log != NULL && strstr((const char *)log + RIPPL_LOG_BANNER_BYTES,
+                                "can't play this sample rate: /") != NULL);
 }
 
 static void music_folders_leaves_an_unticked_folder_out_of_the_rescan(void)
