@@ -20,6 +20,7 @@ target_link_libraries(rippl_sim_glyphs PUBLIC rippl_gfx PRIVATE rippl_options)
 
 string(REPLACE ";" "|" RIPPL_LANGUAGE_PACK_PATHS "${RIPPL_LANGUAGE_PACK_FILES}")
 add_library(rippl_sim_language STATIC sim_language.c)
+add_dependencies(rippl_sim_language rippl_language_packs)
 target_compile_definitions(rippl_sim_language PRIVATE RIPPL_LANGUAGE_PACK_PATHS="${RIPPL_LANGUAGE_PACK_PATHS}")
 target_link_libraries(rippl_sim_language PUBLIC rippl_hal PRIVATE rippl_options)
 

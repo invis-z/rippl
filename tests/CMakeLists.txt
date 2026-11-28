@@ -21,6 +21,7 @@ rippl_add_unit_test(NAME test_volume_path SOURCES core/test_volume_path.c LIBRAR
 rippl_add_unit_test(NAME test_i18n SOURCES core/test_i18n.c LIBRARIES rippl_core)
 string(REPLACE ";" "|" RIPPL_LANGUAGE_PACK_PATHS "${RIPPL_LANGUAGE_PACK_FILES}")
 rippl_add_unit_test(NAME test_language_packs SOURCES core/test_language_packs.c LIBRARIES rippl_core rippl_settings)
+add_dependencies(test_language_packs rippl_language_packs)
 target_compile_definitions(test_language_packs PRIVATE RIPPL_LANGUAGE_PACK_PATHS="${RIPPL_LANGUAGE_PACK_PATHS}")
 rippl_add_unit_test(NAME test_string_builder SOURCES core/test_string_builder.c LIBRARIES rippl_core)
 rippl_add_unit_test(NAME test_format SOURCES core/test_format.c LIBRARIES rippl_core)
@@ -229,6 +230,11 @@ rippl_add_unit_test(NAME test_cover_flow_order
 )
 rippl_add_unit_test(NAME test_equalizer_files
     SOURCES app/test_equalizer_files.c app/fake_hal.c
+    LIBRARIES rippl_app rippl_library_fixtures
+    PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app
+)
+rippl_add_unit_test(NAME test_language_files
+    SOURCES app/test_language_files.c app/fake_hal.c
     LIBRARIES rippl_app rippl_library_fixtures
     PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app
 )
@@ -517,7 +523,7 @@ if(EXISTS ${RIPPL_TOOLS_PYTHON})
         COMMAND ${RIPPL_TOOLS_PYTHON} ${PROJECT_SOURCE_DIR}/tools/lang_pack.py
             --catalogue ${PROJECT_SOURCE_DIR}/src/core/include/core
             --languages ${PROJECT_SOURCE_DIR}/assets/lang
-            --output ${PROJECT_SOURCE_DIR}/src/lang/packs
+            --output ${CMAKE_BINARY_DIR}/lang/packs
             --check
     )
     add_test(NAME tags_library_up_to_date

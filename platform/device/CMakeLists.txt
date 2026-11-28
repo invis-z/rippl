@@ -324,10 +324,9 @@ set(RIPPL_FIRMWARE_VERSION "0.12.0" CACHE STRING "major.minor.patch written to t
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 set(RIPPL_DEVICE_IMAGE ${CMAKE_BINARY_DIR}/RIPPL.IMG)
 set(RIPPL_GLYPH_FACE_ARGUMENTS "")
-foreach(face_file ${RIPPL_GLYPH_FACE_FILES} ${RIPPL_LANGUAGE_PACK_FILES})
+foreach(face_file ${RIPPL_GLYPH_FACE_FILES} ${RIPPL_BUILTIN_LANGUAGE_PACK_FILES})
     list(APPEND RIPPL_GLYPH_FACE_ARGUMENTS --glyph-face ${face_file})
 endforeach()
-
 add_custom_target(rippl_device_image ALL
     COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/make_image.py
         --version ${RIPPL_FIRMWARE_VERSION}
@@ -344,7 +343,7 @@ add_custom_target(rippl_device_image ALL
     COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/size_report.py
         --build ${CMAKE_BINARY_DIR} --summary --nm ${CMAKE_NM}
     BYPRODUCTS ${RIPPL_DEVICE_IMAGE}
-    DEPENDS rippl_device rippl_rescan_overlay rippl_usb_overlay ${RIPPL_CORE1_MP3_BINARY} ${RIPPL_CORE1_BINARY}
+    DEPENDS rippl_device rippl_rescan_overlay rippl_usb_overlay rippl_language_packs ${RIPPL_CORE1_MP3_BINARY} ${RIPPL_CORE1_BINARY}
         ${RIPPL_CORE1_AAC_BINARY} ${RIPPL_CORE1_OPUS_BINARY}
         ${PROJECT_SOURCE_DIR}/tools/make_image.py
     VERBATIM

@@ -1,6 +1,7 @@
 #include <string.h>
 
 #include "check.h"
+#include "core/crc32.h"
 #include "core/i18n.h"
 
 enum {
@@ -13,10 +14,19 @@ static void put_u16(uint8_t *bytes, uint32_t value)
     bytes[1] = (uint8_t)(value >> 8);
 }
 
+static void put_u32(uint8_t *bytes, uint32_t value)
+{
+    bytes[0] = (uint8_t)value;
+    bytes[1] = (uint8_t)(value >> 8);
+    bytes[2] = (uint8_t)(value >> 16);
+    bytes[3] = (uint8_t)(value >> 24);
+}
+
 static size_t build_pack(uint8_t *pack, const char *on, const char *off)
 {
-    memcpy(pack, "ELNG", 4);
-    put_u16(pack + 4, I18N_VERSION);
+    memcpy(pack, "RPLN", 4);
+    pack[4] = I18N_VERSION;
+    pack[5] = 0;
     put_u16(pack + 6, STRING_COUNT);
     uint32_t base = I18N_HEADER_BYTES + 2 * STRING_COUNT;
     uint32_t used = 0;
@@ -27,9 +37,10 @@ static size_t build_pack(uint8_t *pack, const char *on, const char *off)
         memcpy(pack + base + used, text, length);
         used += (uint32_t)length;
     }
-    uint32_t total = base + used;
-    put_u16(pack + 8, total);
-    put_u16(pack + 10, 0);
+    uint32_t payload = base + used;
+    uint32_t total = payload + 4;
+    put_u32(pack + 8, total);
+    put_u32(pack + payload, crc32_ieee(pack, payload));
     return total;
 }
 
@@ -69,6 +80,7 @@ static void a_pack_for_another_catalogue_is_refused(void)
     uint8_t pack[PACK_CAPACITY];
     size_t size = build_pack(pack, "Ein", "Aus");
     put_u16(pack + 6, STRING_COUNT + 1);
+    put_u32(pack + size - 4, crc32_ieee(pack, size - 4));
     CHECK(!i18n_attach(pack, size));
     CHECK(strcmp("On", i18n_text(STR_ON)) == 0);
 }
@@ -81,8 +93,12 @@ static void a_damaged_pack_is_refused(void)
     pack[0] = 'X';
     CHECK(!i18n_attach(pack, size));
     CHECK(!i18n_attach(NULL, 0));
-    build_pack(pack, "Ein", "Aus");
+    size = build_pack(pack, "Ein", "Aus");
+    pack[size - 1] ^= 1u;
+    CHECK(!i18n_attach(pack, size));
+    size = build_pack(pack, "Ein", "Aus");
     put_u16(pack + I18N_HEADER_BYTES, 0x7000);
+    put_u32(pack + size - 4, crc32_ieee(pack, size - 4));
     CHECK(!i18n_attach(pack, size));
     CHECK(strcmp("On", i18n_text(STR_ON)) == 0);
 }

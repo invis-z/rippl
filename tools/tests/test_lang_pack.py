@@ -48,10 +48,13 @@ class PackTest(unittest.TestCase):
             return lang_pack.build_all(catalogue, lang)
 
     def test_a_pack_holds_every_string_in_order_and_empty_means_english(self):
+        import zlib
         packs, coverage = self.build("STR_ON = Ein\n")
         pack = packs["de"]
-        magic, version, count, size = lang_pack.HEADER.unpack_from(pack)
-        self.assertEqual((b"ELNG", 1, 2, len(pack)), (magic, version, count, size))
+        magic, version, flags, count, size = lang_pack.HEADER.unpack_from(pack)
+        self.assertEqual((b"RPLN", 1, 0, 2, len(pack)), (magic, version, flags, count, size))
+        stored_crc = struct.unpack_from("<I", pack, len(pack) - 4)[0]
+        self.assertEqual(zlib.crc32(pack[:-4]) & 0xFFFFFFFF, stored_crc)
         offsets = struct.unpack_from("<2H", pack, lang_pack.HEADER.size)
         base = lang_pack.HEADER.size + 4
         self.assertEqual(b"Ein\0", pack[base + offsets[0]:base + offsets[0] + 4])
@@ -93,15 +96,17 @@ class PackTest(unittest.TestCase):
 
 
 class CommittedPacksTest(unittest.TestCase):
-    def test_every_committed_translation_builds_and_is_current(self):
+    def test_every_committed_translation_builds_cleanly(self):
+        import zlib
         root = TOOLS_DIRECTORY.parent
         packs, _ = lang_pack.build_all(root / "src" / "core" / "include" / "core",
                                        root / "assets" / "lang")
         self.assertEqual(["en"], list(packs)[:1])
         for code, pack in packs.items():
-            committed = root / "src" / "lang" / "packs" / f"{code}.bin"
-            self.assertTrue(committed.exists(), code)
-            self.assertEqual(committed.read_bytes(), pack, code)
+            self.assertEqual(b"RPLN", pack[:4], code)
+            self.assertLessEqual(len(pack), lang_pack.PACK_LIMIT, code)
+            stored_crc = struct.unpack_from("<I", pack, len(pack) - 4)[0]
+            self.assertEqual(zlib.crc32(pack[:-4]) & 0xFFFFFFFF, stored_crc, code)
 
 
 if __name__ == "__main__":

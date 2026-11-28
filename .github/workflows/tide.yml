@@ -6,10 +6,14 @@ on:
     tags: ["v*"]
     paths:
       - "tools/**"
+      - "assets/lang/**"
+      - "src/core/include/core/strings_*.def"
       - ".github/workflows/tide.yml"
   pull_request:
     paths:
       - "tools/**"
+      - "assets/lang/**"
+      - "src/core/include/core/strings_*.def"
       - ".github/workflows/tide.yml"
   workflow_dispatch:
 
@@ -44,15 +48,24 @@ jobs:
         run: python -m pip install -r tools/requirements.txt -r tools/requirements-build.txt
       - name: Test the tools
         run: python -m unittest discover -s tools/tests
+      - name: Build language packs
+        run: python tools/lang_pack.py --catalogue src/core/include/core --languages assets/lang --output build/lang/packs
       - name: Build one file
-        run: >
-          python -m PyInstaller --onefile --console --name tide
-          --paths tools --distpath dist --workpath build/pyinstaller --specpath build/pyinstaller
-          tools/tide/__main__.py
+        run: |
+          SEP=$([ "$RUNNER_OS" = Windows ] && echo ";" || echo ":")
+          ROOT=$([ "$RUNNER_OS" = Windows ] && pwd -W || pwd)
+          python -m PyInstaller --onefile --console --name tide \
+            --paths tools --distpath dist --workpath build/pyinstaller --specpath build/pyinstaller \
+            --add-data "$ROOT/assets/lang/languages.json${SEP}assets/lang" \
+            --add-data "$ROOT/build/lang/packs${SEP}lang/packs" \
+            tools/tide/__main__.py
       - name: Smoke test
         run: |
           ${{ matrix.built }} --help
           ${{ matrix.built }} sync --help
+          mkdir -p smoke-internal
+          ${{ matrix.built }} languages install de --drive smoke-internal
+          test -f smoke-internal/Languages/de.bin
           mkdir -p smoke/.rippl smoke/Artist/Album
           python -c "import sys; sys.path[:0] = ['tools', 'tools/tests']; from pathlib import Path; from test_library_index import write_silent_flac; write_silent_flac(Path('smoke/Artist/Album/01 - Song.flac'), 1)"
           ${{ matrix.built }} sync smoke --dry-run
@@ -69,10 +82,25 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v7
+        with:
+          path: source
       - uses: actions/download-artifact@v8
         with:
           path: assets
           merge-multiple: true
+      - name: Pack the extra languages
+        run: |
+          python3 source/tools/lang_pack.py --catalogue source/src/core/include/core --languages source/assets/lang --output built_packs
+          mkdir -p languages/Languages
+          python3 - <<'PACKS'
+          import json, shutil
+          for language in json.load(open("source/assets/lang/languages.json"))["languages"]:
+              if not language.get("builtin"):
+                  code = language["code"]
+                  shutil.copy(f"built_packs/{code}.bin", f"languages/Languages/{code}.bin")
+          PACKS
+          (cd languages && zip -r ../assets/rippl-languages.zip Languages)
       - name: Publish the files with the release
         env:
           GH_TOKEN: ${{ github.token }}
