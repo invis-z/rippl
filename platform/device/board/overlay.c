@@ -132,6 +132,16 @@ uint32_t hal_system_scratch_wipes(void)
     return scratch_wipes;
 }
 
+uint32_t hal_system_scene_wipes(void)
+{
+    return scratch_wipes;
+}
+
+uint32_t hal_system_theme_asset_wipes(void)
+{
+    return 0;
+}
+
 static const void *load_window(uint32_t image_offset, uint32_t magic)
 {
     uint8_t *base = (uint8_t *)(uintptr_t)OVERLAY_WINDOW_BASE;

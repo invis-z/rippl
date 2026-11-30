@@ -5,7 +5,7 @@
 Rippl gives the Echo Mini an iPod-style Cover Flow browser, a music library built on the player, favourites, playlists and an Up Next queue, with gapless hi-res playback up to 384 kHz. It's a fork of [EchoPod](https://github.com/BasilSkyWalk/echopod) 0.12.0, and isn't made or supported by FiiO.
 
 > [!WARNING]
-> **Rippl is under active development, tested on one player, and comes with no warranty.** On-card file formats (`/.rippl` and settings) are unstable and may change or reset without migration between builds. Read the [known issues](docs/user/known-issues.md) before installing, and make sure you can [recover the player](docs/development/recovery.md).
+> **Rippl is under active development, tested on one player, and comes with no warranty.** On-card file formats (`/.rippl`, themes, and settings) are unstable and may change or reset without migration between builds. Read the [known issues](docs/user/known-issues.md) before installing, and make sure you can [recover the player](docs/development/recovery.md).
 
 ## Features
 

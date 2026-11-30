@@ -1,4 +1,5 @@
 #include "spoken_store.h"
+#include "core/resident.h"
 
 #include "app/rippl_log.h"
 #include "core/format.h"
