@@ -336,8 +336,8 @@ static void draw(void *context, Canvas *canvas)
     Rect content = theme_content_area(theme);
     header_draw(canvas, theme, folders->title);
     if (folders->count == 0) {
-        TextStyle style = {.font = theme->fonts.body, .color = theme->colors.text_secondary};
-        canvas_fill_rect(canvas, content, theme->colors.background);
+        TextStyle style = {.font = theme->fonts.body, .color = theme->colors->text_secondary};
+        canvas_fill_rect(canvas, content, theme->colors->background);
         const char *message =
             i18n_text(hal_storage_card_ready() ? STR_MENU_NOTHING_HERE : STR_MENU_NO_CARD);
         Rect area = label_centered_area(style.font, content, message);

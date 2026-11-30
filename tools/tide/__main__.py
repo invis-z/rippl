@@ -3,13 +3,14 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from tide import bookmarks, languages, settings, sync
+from tide import bookmarks, languages, settings, sync, themes
 
 COMMANDS = {
     "sync": sync.main,
     "folders": settings.main,
     "bookmarks": bookmarks.main,
     "languages": languages.main,
+    "themes": themes.main,
 }
 USAGE = """usage: tide COMMAND [options]
 
@@ -18,6 +19,8 @@ USAGE = """usage: tide COMMAND [options]
   tide bookmarks CARD    list the audiobook and podcast bookmarks on the card
   tide languages [install|remove CODE...]
                          put extra language packs on the player (English and Chinese are built in)
+  tide themes CARD [install FILE...|remove NAME...]
+                         put theme files on the card for Settings → Theme
 
 Without a command, tide runs sync. Add --help after a command for its options."""
 

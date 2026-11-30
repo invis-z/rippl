@@ -24,7 +24,7 @@ Every binary file, A/B slot and shard header sector starts with the same 8-byte 
 | Path | Magic | Pre-allocated | Written by | Holds |
 |---|---|---|---|---|
 | `/.rippl/manifest.bin` | `RPMN` | 8,192 B (A/B 2 × 4 KiB) | Player, Tide | Segment store root, stream/region map and music fingerprint |
-| `/.rippl/settings.bin` | `RPST` | 2,048 B (A/B 2 × 1 KiB) | Player, Tide *(folder roles)* | Settings, folder roles, active EQ, Bluetooth pairings |
+| `/.rippl/settings.bin` | `RPST` | 2,048 B (A/B 2 × 1 KiB) | Player, Tide *(folder roles)* | Settings, folder roles, active theme and EQ, Bluetooth pairings |
 | `/.rippl/queue.bin` | `RPQU` | 1,024 B | Player | Up Next queue (up to 100 path IDs) |
 | `/.rippl/resume.bin` | `RPRS` | 512 B | Player | Active playback queue and position (event-only saves) |
 | `/.rippl/rippl.log` | *(text)* | 512 B initial | Player | 512 B CRC-32 status banner + errors, update outcomes and debug timings |
@@ -33,9 +33,10 @@ Every binary file, A/B slot and shard header sector starts with the same 8-byte 
 | `/.rippl/bookmarks/Bnnnn.BIN` | `RPBK` | 16,896 B (on demand) | Player | 512 B header + 512 × 32 B audiobook and podcast bookmark records |
 | `/.rippl/equaliser/map.bin` | `RPEM` | 512 B | Player, Tide | Preset curve key to fit slot map (100 slots) |
 | `/.rippl/equaliser/Enn.BIN` | `RPEF` | 4,096 B (on demand) | Player, Tide | Fitted EQ filter stages per sample rate (`E00.BIN`–`E99.BIN`) |
+| `/:internal/Themes/*.rippltheme` | `RPTH` | Variable (read-only) | Theme packer, Tide | Theme packages (colours, boxes, spacing, icons, wallpapers, scenes) |
 | `/:internal/Languages/*.bin` | `RPLN` | ≤ 16 KiB (read-only) | `lang_pack.py`, Built-in | Language translation packs |
 
-`/` is strictly the microSD card (media, `/EQ/`, and `/.rippl/`). Internal storage (`/:internal/`) is read-only on the player and holds only system files (`/:internal/Languages/`, `/:internal/debug`, and firmware images); it is never scanned or browsed for media.
+`/` is strictly the microSD card (media, `/EQ/`, and `/.rippl/`). Internal storage (`/:internal/`) is read-only on the player and holds only system files (`/:internal/Themes/`, `/:internal/Languages/`, `/:internal/debug`, and firmware images); it is never scanned or browsed for media.
 
 ## Segment store (`manifest.bin`, `RPMN`)
 
@@ -260,6 +261,26 @@ Replaces `errors.log`, `rescan_times.bin`, `equaliser/FIT.LOG` and `update.bin`.
 
 - **Banner (bytes `0..511`):** 8 lines of 63 ASCII characters + `\n` (`512 B`). Line 0 is `### FFFFFFFF SSSSSSSS CCCCCCCC ################################`, where `FFFFFFFF` is the bitmask of active warnings (bit 0: card full, bit 1: couldn't save bookmark, bit 2: couldn't save settings, bit 3: couldn't save library, bit 4: couldn't save log, bit 5: last update failed), `SSSSSSSS` is the recovery session counter, and `CCCCCCCC` is the IEEE CRC-32 of the 8-byte little-endian pair `(flags, session)`. Lines 1–6 hold human-readable status text (space-padded); line 7 is a `#` border.
 - **Log lines (bytes `512+`):** `[YYYY-MM-DD HH:MM:SS] text\n` (or `[0000-00-00 HH:MM:SS]` uptime when the RTC is unset). Always logs errors (capped at 64 entries per session), card-full events, firmware update outcomes and recovery logs; when **Debug log** is enabled in Diagnostics, also logs rescan and EQ fit timings.
+
+## Theme files (`/:internal/Themes/*.rippltheme`, `RPTH`)
+
+Theme files live on internal storage (`/:internal/Themes/`, read-only on the player); built-in themes use the same format embedded into the firmware image at build time. Packed by `tools/theme_pack.py` ([theme format](theme-format.md)):
+
+| Offset | Size | Type | Field |
+|---|---|---|---|
+| 0 | 8 | header | `RPTH`, `version = 1`, `flags = 0`, `extra = header_bytes` (`48` or `56`) |
+| 8 | 4 | `u32` | `head_bytes` (size of checked head: header, tables and icons; ≤ 3,072) |
+| 12 | 4 | `u32` | IEEE CRC-32 over checked head bytes `16 .. head_bytes - 1` |
+| 16 | … | head | Colour, box, spacing, accent, icon and asset counts, selection box, 24 B name, theme flags (bit 0: dark Cover Flow, bit 1: no Home art, bit 2: Now Playing first), RGB565 colours, 12 B boxes, spacings, layouts, accents, asset table and icon masks |
+| `head_bytes` | … | assets | Wallpapers (16-colour, 4 bpp) and compiled scenes, each carrying its own IEEE CRC-32 |
+
+Asset kinds:
+
+- `0`: Landscape wallpaper
+- `1`: Portrait wallpaper
+- `2`: Now Playing scene (flags: bit 0 = own header colours, bit 1 = whole screen, bit 2 = 50 ms smooth redraw, bit 3 = hardware landscape)
+- `3`: Home scene
+- `4`–`7`: Editor-only scene source and design metadata (ignored by the player)
 
 ## Language packs (`/:internal/Languages/*.bin`, `RPLN`)
 

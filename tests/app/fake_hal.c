@@ -13,6 +13,7 @@
 #include "hal/time.h"
 #include "library/covers.h"
 #include "library/library_scan.h"
+#include "themes/builtin_themes.h"
 #include "ui/cover_flow.h"
 #include "ui/rippl_logo.h"
 #include <stdlib.h>
@@ -20,6 +21,7 @@
 
 enum {
     TRANSITION_CAPACITY = 16,
+    FAKE_THEME_MEMORY_WORDS = HAL_THEME_MEMORY_BYTES / sizeof(uint32_t),
     FILE_CAPACITY = 64,
     DIR_CAPACITY = 128,
     WRITTEN_CAPACITY = 4096,
@@ -159,9 +161,16 @@ typedef struct FakeHal {
     int open_files;
     int opens[FILE_CAPACITY];
     int open_file_limit;
+    bool builtin_themes_missing;
+    bool scene_memory_missing;
 } FakeHal;
 
 static FakeHal fake;
+static uint32_t theme_memory[FAKE_THEME_MEMORY_WORDS];
+static uint32_t theme_file[HAL_THEME_FILE_BYTES / sizeof(uint32_t)];
+static uint32_t asset_memory[HAL_THEME_ASSET_BYTES / sizeof(uint32_t)];
+static uint32_t asset_wipes;
+static uint32_t scene_wipes;
 
 static uint32_t file_reads;
 
@@ -178,6 +187,7 @@ void fake_hal_reset(void)
         owned_stores[index] = NULL;
     }
     fake = (FakeHal){0};
+    memset(theme_memory, 0, sizeof theme_memory);
     fake.audio.jack = HAL_AUDIO_JACK_SINGLE_ENDED;
     fake.audio.status.idle = true;
     hal_system_set_power_savings(HAL_SAVINGS_DEFAULT);
@@ -954,6 +964,7 @@ bool hal_file_write(const char *path, const void *bytes, uint32_t length)
         }
         memcpy(store, bytes, length);
         fake.write_count++;
+        fake.now_ms += fake.milliseconds_per_write;
         return true;
     }
     WrittenFile *slot = written_slot(path);
@@ -1311,6 +1322,76 @@ void hal_system_return_scratch(void)
     }
 }
 
+void *hal_system_theme_memory(uint32_t *size)
+{
+    *size = sizeof theme_memory;
+    return theme_memory;
+}
+
+void fake_hal_set_builtin_themes(bool present)
+{
+    fake.builtin_themes_missing = !present;
+}
+
+uint32_t hal_system_builtin_theme_size(uint32_t theme)
+{
+    bool held = !fake.builtin_themes_missing && theme < BUILTIN_THEME_COUNT;
+    return held ? BUILTIN_THEMES[theme].size : 0;
+}
+
+bool hal_system_builtin_theme_read(uint32_t theme, uint32_t offset, void *target, uint32_t length)
+{
+    uint32_t size = hal_system_builtin_theme_size(theme);
+    if (offset > size || length > size - offset) {
+        return false;
+    }
+    memcpy(target, BUILTIN_THEMES[theme].bytes + offset, length);
+    return true;
+}
+
+void *hal_system_theme_assets(uint32_t *size)
+{
+    *size = sizeof asset_memory;
+    return asset_memory;
+}
+
+uint32_t hal_system_theme_asset_wipes(void)
+{
+    return asset_wipes;
+}
+
+void *hal_system_scene_memory(uint32_t *size)
+{
+    static uint32_t memory[HAL_SCENE_MEMORY_BYTES / sizeof(uint32_t)];
+    *size = fake.scene_memory_missing ? 0 : sizeof memory;
+    return fake.scene_memory_missing ? NULL : memory;
+}
+
+uint32_t hal_system_scene_wipes(void)
+{
+    return scene_wipes;
+}
+
+void fake_hal_wipe_scene_memory(void)
+{
+    uint32_t size = 0;
+    uint8_t *memory = hal_system_scene_memory(&size);
+    memset(memory, 0, size);
+    scene_wipes++;
+}
+
+void fake_hal_set_scene_memory(bool present)
+{
+    fake.scene_memory_missing = !present;
+}
+
+void fake_hal_wipe_theme_assets(void)
+{
+    memset(asset_memory, 0, sizeof asset_memory);
+    memset(theme_file, 0, sizeof theme_file);
+    asset_wipes++;
+}
+
 void *hal_system_borrow_listing(uint32_t *size)
 {
     static uint8_t listing[96 * 1024];
@@ -1665,4 +1746,10 @@ HalCardSpeed hal_storage_card_speed(void)
 uint32_t hal_storage_card_dma_failures(void)
 {
     return 0;
+}
+
+void *hal_system_theme_file(uint32_t *size)
+{
+    *size = sizeof theme_file;
+    return theme_file;
 }

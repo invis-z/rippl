@@ -62,36 +62,22 @@ static HalDisplayRotation rotation_for(Orientation orientation)
     return HAL_DISPLAY_LANDSCAPE;
 }
 
-static int theme_key(const Settings *settings)
-{
-    return (int)settings->orientation | settings->options[OPTION_ACCENT] << 2 |
-           settings->options[OPTION_HIGHLIGHT] << 5 | settings->options[OPTION_STATUS_BAR] << 7 |
-           settings->options[OPTION_THEME] << 8;
-}
-
 static void apply_orientation(void)
 {
-    const Settings *settings = &app.settings.settings;
-    Orientation orientation = settings->orientation;
-    app.shown_theme = theme_key(settings);
-    bool portrait = orientation != ORIENTATION_LANDSCAPE;
-    ThemeChoice choice = {.theme = settings->options[OPTION_THEME],
-                          .accent = settings->options[OPTION_ACCENT],
-                          .flat = settings->options[OPTION_HIGHLIGHT] != 0};
-    app.theme = default_theme_styled(portrait, choice);
-    app.stage_theme = default_theme_stage(portrait, choice);
-    if (settings->options[OPTION_STATUS_BAR] == STATUS_BAR_LARGE) {
-        default_theme_enlarge_status(&app.theme);
-        default_theme_enlarge_status(&app.stage_theme);
-    }
+    Orientation orientation = app.settings.settings.orientation;
+    app_dress_theme();
     hal_display_set_rotation(rotation_for(orientation));
     frame_diff_init(&app.frame_diff, app_row_hashes, app.theme.metrics.screen_height);
 }
 
 static void follow_orientation(void)
 {
-    if (theme_key(&app.settings.settings) != app.shown_theme) {
+    if (app_theme_key() != app.shown_theme) {
         apply_orientation();
+        app.frame_stable = false;
+    }
+    if (theme_store_tend_assets()) {
+        app.frame_stable = false;
     }
     app.power.menu_is_media = app.settings.settings.options[OPTION_MENU_KEY] == MENU_KEY_NEXT;
 }
@@ -431,11 +417,15 @@ void app_start(void)
     frame_stats_reset(&app.update_stats);
     frame_stats_reset(&app.draw_stats);
     frame_stats_reset(&app.send_stats);
+    draw_profile_use_clock(hal_clock_microseconds);
     app.options = (AppOptions){
         .show_frame_time = false, .ignore_power_taps = false, .settings = &app.settings};
     app.toast = (Toast){.visible = false};
     app.powered_off = false;
     app.charging = false;
+    app.rescan_requested = false;
+    app.music_check_requested = false;
+    app.open_date_time = false;
     app.frame_stable = false;
     app.key_activity = false;
     app.idle = false;
@@ -451,6 +441,8 @@ void app_start(void)
     CardFilesReport files = card_files_prepare(app_show_card_setup);
     settings_store_load(&app.settings);
     rippl_log_set_debug(app.settings.settings.options[OPTION_DEBUG_LOG] != 0);
+    theme_store_start(app.settings.settings.options[OPTION_THEME],
+                      app.settings.settings.theme_name);
     hal_power_confirm_start(app.settings.settings.options[OPTION_POWER_ON] == POWER_ON_HOLD);
     clock_store_start(&app.clock, &app.settings.settings, now_ms);
     rippl_log_use_clock(&app.clock);

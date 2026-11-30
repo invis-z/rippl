@@ -7,90 +7,96 @@
 #include "hal/clock.h"
 #include "hal/storage.h"
 #include "language_files.h"
+#include "theme_store.h"
 
 enum {
     BRIGHTNESS_LEVEL_COUNT = SETTINGS_BRIGHTNESS_MAX - SETTINGS_BRIGHTNESS_MIN + 1,
     MILLISECONDS_PER_MINUTE = 60000
 };
 
-static const StringId SHUFFLE_OPTIONS[SHUFFLE_MODE_COUNT] = {STR_OFF, STR_SETTINGS_SONGS,
-                                                             STR_MENU_ALBUMS};
-static const StringId REPEAT_OPTIONS[REPEAT_MODE_COUNT] = {STR_OFF, STR_SETTINGS_ONE,
-                                                           STR_SETTINGS_ALL};
-static const StringId SLEEP_OPTIONS[SLEEP_TIMER_OPTION_COUNT] = {STR_OFF,
-                                                                 STR_SETTINGS_MINUTES_15,
-                                                                 STR_SETTINGS_MINUTES_30,
-                                                                 STR_SETTINGS_MINUTES_45,
-                                                                 STR_SETTINGS_MINUTES_60,
-                                                                 STR_SETTINGS_MINUTES_90,
-                                                                 STR_SETTINGS_MINUTES_120};
-static const StringId SLEEP_MESSAGES[SLEEP_TIMER_OPTION_COUNT] = {
+RIPPL_RESIDENT static const StringId SHUFFLE_OPTIONS[SHUFFLE_MODE_COUNT] = {
+    STR_OFF, STR_SETTINGS_SONGS, STR_MENU_ALBUMS};
+RIPPL_RESIDENT static const StringId REPEAT_OPTIONS[REPEAT_MODE_COUNT] = {STR_OFF, STR_SETTINGS_ONE,
+                                                                          STR_SETTINGS_ALL};
+RIPPL_RESIDENT static const StringId SLEEP_OPTIONS[SLEEP_TIMER_OPTION_COUNT] = {
+    STR_OFF,
+    STR_SETTINGS_MINUTES_15,
+    STR_SETTINGS_MINUTES_30,
+    STR_SETTINGS_MINUTES_45,
+    STR_SETTINGS_MINUTES_60,
+    STR_SETTINGS_MINUTES_90,
+    STR_SETTINGS_MINUTES_120};
+RIPPL_RESIDENT static const StringId SLEEP_MESSAGES[SLEEP_TIMER_OPTION_COUNT] = {
     STR_SETTINGS_SLEEP_OFF,   STR_SETTINGS_SLEEP_IN_15, STR_SETTINGS_SLEEP_IN_30,
     STR_SETTINGS_SLEEP_IN_45, STR_SETTINGS_SLEEP_IN_60, STR_SETTINGS_SLEEP_IN_90,
     STR_SETTINGS_SLEEP_IN_120};
-static const StringId AUTO_OFF_OPTIONS[AUTO_OFF_OPTION_COUNT] = {
+RIPPL_RESIDENT static const StringId AUTO_OFF_OPTIONS[AUTO_OFF_OPTION_COUNT] = {
     STR_OFF, STR_SETTINGS_MINUTES_1, STR_SETTINGS_MINUTES_5, STR_SETTINGS_MINUTES_10};
-static const StringId TIMEOUT_OPTIONS[SCREEN_TIMEOUT_OPTION_COUNT] = {
+RIPPL_RESIDENT static const StringId TIMEOUT_OPTIONS[SCREEN_TIMEOUT_OPTION_COUNT] = {
     STR_SETTINGS_SECONDS_10, STR_SETTINGS_SECONDS_20, STR_SETTINGS_SECONDS_30,
     STR_SETTINGS_MINUTES_1,  STR_SETTINGS_MINUTES_2,  STR_SETTINGS_MINUTES_5,
     STR_SETTINGS_NEVER};
-static const char *const BRIGHTNESS_OPTIONS[BRIGHTNESS_LEVEL_COUNT] = {"1", "2", "3", "4", "5",
-                                                                       "6", "7", "8", "9", "10"};
-static const StringId ORIENTATION_OPTIONS[ORIENTATION_COUNT] = {
+RIPPL_RESIDENT static const char *const BRIGHTNESS_OPTIONS[BRIGHTNESS_LEVEL_COUNT] = {
+    "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"};
+RIPPL_RESIDENT static const StringId ORIENTATION_OPTIONS[ORIENTATION_COUNT] = {
     STR_SETTINGS_LANDSCAPE, STR_SETTINGS_PORTRAIT, STR_SETTINGS_PORTRAIT_FLIPPED};
-static const StringId GAIN_OPTIONS[GAIN_LEVEL_COUNT] = {STR_SETTINGS_LOW, STR_SETTINGS_HIGH};
-static const char *const FILTER_OPTIONS[DAC_FILTER_COUNT] = {
+RIPPL_RESIDENT static const StringId GAIN_OPTIONS[GAIN_LEVEL_COUNT] = {STR_SETTINGS_LOW,
+                                                                       STR_SETTINGS_HIGH};
+RIPPL_RESIDENT static const char *const FILTER_OPTIONS[DAC_FILTER_COUNT] = {
     "Fast, low latency", "Fast, linear phase", "Slow, low latency", "Slow, linear phase", "NOS"};
 RIPPL_RESIDENT static const char *const BALANCE_OPTIONS[SETTINGS_BALANCE_STEPS] = {
     "L12", "L11", "L10", "L9", "L8", "L7", "L6", "L5", "L4", "L3",  "L2",  "L1", "0",
     "R1",  "R2",  "R3",  "R4", "R5", "R6", "R7", "R8", "R9", "R10", "R11", "R12"};
-static const StringId DRE_OPTIONS[DRE_MODE_COUNT] = {STR_OFF, STR_ON, STR_SETTINGS_DRE_FIX};
-static const StringId DAYLIGHT_OPTIONS[DAYLIGHT_CHOICE_COUNT] = {
+RIPPL_RESIDENT static const StringId DRE_OPTIONS[DRE_MODE_COUNT] = {STR_OFF, STR_ON,
+                                                                    STR_SETTINGS_DRE_FIX};
+RIPPL_RESIDENT static const StringId DAYLIGHT_OPTIONS[DAYLIGHT_CHOICE_COUNT] = {
     STR_OFF, STR_SETTINGS_DAYLIGHT_EUROPE, STR_SETTINGS_DAYLIGHT_US_CANADA,
     STR_SETTINGS_DAYLIGHT_AUSTRALIA, STR_SETTINGS_DAYLIGHT_NEW_ZEALAND};
-static const StringId OUTPUT_OPTIONS[OUTPUT_JACK_COUNT] = {STR_SETTINGS_AUTO, STR_SETTINGS_JACK_35,
-                                                           STR_SETTINGS_JACK_44};
-static const StringId OUTPUT_MESSAGES[OUTPUT_JACK_COUNT] = {
+RIPPL_RESIDENT static const StringId OUTPUT_OPTIONS[OUTPUT_JACK_COUNT] = {
+    STR_SETTINGS_AUTO, STR_SETTINGS_JACK_35, STR_SETTINGS_JACK_44};
+RIPPL_RESIDENT static const StringId OUTPUT_MESSAGES[OUTPUT_JACK_COUNT] = {
     STR_SETTINGS_OUTPUT_FOLLOWS, STR_SETTINGS_OUTPUT_USING_35, STR_SETTINGS_OUTPUT_USING_44};
-static const StringId START_OPTIONS[START_SCREEN_COUNT] = {
+RIPPL_RESIDENT static const StringId START_OPTIONS[START_SCREEN_COUNT] = {
     STR_SETTINGS_MAIN_MENU, STR_MENU_NOW_PLAYING, STR_MENU_ALBUMS,     STR_MENU_ARTISTS,
     STR_MENU_FAVORITES,     STR_MENU_PLAYLISTS,   STR_MENU_COVER_FLOW, STR_MENU_ALBUM_ARTISTS,
     STR_MENU_GENRES,        STR_MENU_FOLDERS,     STR_MENU_ALL_SONGS};
-static const StringId LANGUAGE_OPTIONS[LANGUAGE_COUNT] = {
+RIPPL_RESIDENT static const StringId LANGUAGE_OPTIONS[LANGUAGE_COUNT] = {
     STR_LANGUAGE_EN, STR_LANGUAGE_ZH, STR_LANGUAGE_JA, STR_LANGUAGE_KO, STR_LANGUAGE_DE,
     STR_LANGUAGE_FR, STR_LANGUAGE_ES, STR_LANGUAGE_IT, STR_LANGUAGE_PT, STR_LANGUAGE_NL,
     STR_LANGUAGE_SV, STR_LANGUAGE_DA, STR_LANGUAGE_NO, STR_LANGUAGE_FI, STR_LANGUAGE_RU,
     STR_LANGUAGE_UK, STR_LANGUAGE_PL, STR_LANGUAGE_ID};
-static const StringId SHOWN_OPTIONS[2] = {STR_ON, STR_OFF};
-static const StringId SWITCH_OPTIONS[2] = {STR_OFF, STR_ON};
-static const StringId ROCKER_OPTIONS[ROCKER_MODE_COUNT] = {STR_SETTINGS_ROCKER_VOLUME_SKIP,
-                                                           STR_SETTINGS_ROCKER_SKIP_VOLUME,
-                                                           STR_SETTINGS_ROCKER_VOLUME_SEEK};
-static const StringId MENU_KEY_OPTIONS[2] = {STR_MENU_UP_NEXT, STR_SETTINGS_NEXT_TRACK};
-static const StringId ACCENT_OPTIONS[ACCENT_COUNT] = {
+RIPPL_RESIDENT static const StringId SHOWN_OPTIONS[2] = {STR_ON, STR_OFF};
+RIPPL_RESIDENT static const StringId SWITCH_OPTIONS[2] = {STR_OFF, STR_ON};
+RIPPL_RESIDENT static const StringId ROCKER_OPTIONS[ROCKER_MODE_COUNT] = {
+    STR_SETTINGS_ROCKER_VOLUME_SKIP, STR_SETTINGS_ROCKER_SKIP_VOLUME,
+    STR_SETTINGS_ROCKER_VOLUME_SEEK};
+RIPPL_RESIDENT static const StringId MENU_KEY_OPTIONS[2] = {STR_MENU_UP_NEXT,
+                                                            STR_SETTINGS_NEXT_TRACK};
+RIPPL_RESIDENT static const StringId ACCENT_OPTIONS[ACCENT_COUNT] = {
     STR_SETTINGS_COLOR_BLUE,  STR_SETTINGS_COLOR_RED,     STR_SETTINGS_COLOR_ORANGE,
     STR_SETTINGS_COLOR_GREEN, STR_SETTINGS_COLOR_TEAL,    STR_SETTINGS_COLOR_PURPLE,
     STR_SETTINGS_COLOR_PINK,  STR_SETTINGS_COLOR_GRAPHITE};
-static const StringId HIGHLIGHT_OPTIONS[2] = {STR_SETTINGS_GRADIENT, STR_SETTINGS_FLAT};
-static const StringId COVER_ORDER_OPTIONS[2] = {STR_SETTINGS_BY_ALBUM_ARTIST,
-                                                STR_SETTINGS_BY_ALBUM_TITLE};
-static const StringId ARTIST_VIEW_OPTIONS[2] = {STR_SETTINGS_LIST, STR_MENU_COVER_FLOW};
+RIPPL_RESIDENT static const StringId HIGHLIGHT_OPTIONS[2] = {STR_SETTINGS_GRADIENT,
+                                                             STR_SETTINGS_FLAT};
+RIPPL_RESIDENT static const StringId COVER_ORDER_OPTIONS[2] = {STR_SETTINGS_BY_ALBUM_ARTIST,
+                                                               STR_SETTINGS_BY_ALBUM_TITLE};
+RIPPL_RESIDENT static const StringId ARTIST_VIEW_OPTIONS[2] = {STR_SETTINGS_LIST,
+                                                               STR_MENU_COVER_FLOW};
 RIPPL_RESIDENT static const StringId NP_FACE_OPTIONS[NP_FACE_COUNT] = {
     STR_SETTINGS_STANDARD, STR_SETTINGS_CASSETTE, STR_SETTINGS_VU_METERS, STR_SETTINGS_TURNTABLE,
     STR_SETTINGS_LCD_DECK};
-static const StringId COVER_COUNT_OPTIONS[2] = {STR_SETTINGS_FIVE_COVERS,
-                                                STR_SETTINGS_THREE_COVERS};
-static const StringId ANIMATION_OPTIONS[ANIMATION_SPEED_COUNT] = {
+RIPPL_RESIDENT static const StringId COVER_COUNT_OPTIONS[2] = {STR_SETTINGS_FIVE_COVERS,
+                                                               STR_SETTINGS_THREE_COVERS};
+RIPPL_RESIDENT static const StringId ANIMATION_OPTIONS[ANIMATION_SPEED_COUNT] = {
     STR_SETTINGS_NORMAL, STR_SETTINGS_SLOWER, STR_SETTINGS_FASTER};
-static const StringId THEME_OPTIONS[THEME_COUNT] = {
-    STR_SETTINGS_DARK,  STR_SETTINGS_LIGHT, STR_SETTINGS_FJORD,
-    STR_SETTINGS_DUSK,  STR_SETTINGS_NEON,  STR_SETTINGS_PHOSPHOR,
-    STR_SETTINGS_PAPER, STR_SETTINGS_OLIVE, STR_SETTINGS_HIGH_CONTRAST};
-static const StringId STATUS_BAR_OPTIONS[2] = {STR_SETTINGS_STANDARD, STR_SETTINGS_LARGE};
-static const StringId POWER_ON_OPTIONS[2] = {STR_SETTINGS_PRESS, STR_SETTINGS_HOLD};
-static const StringId USB_MODE_OPTIONS[USB_MODE_COUNT] = {STR_SETTINGS_STORAGE, STR_SETTINGS_DAC,
-                                                          STR_SETTINGS_HIRES_DAC};
-static const StringId USB_MODE_MESSAGES[USB_MODE_COUNT] = {
+RIPPL_RESIDENT static const StringId THEME_OPTIONS[THEME_COUNT] = {
+    STR_SETTINGS_DARK, STR_SETTINGS_LIGHT, STR_SETTINGS_HIGH_CONTRAST};
+RIPPL_RESIDENT static const StringId STATUS_BAR_OPTIONS[2] = {STR_SETTINGS_STANDARD,
+                                                              STR_SETTINGS_LARGE};
+RIPPL_RESIDENT static const StringId POWER_ON_OPTIONS[2] = {STR_SETTINGS_PRESS, STR_SETTINGS_HOLD};
+RIPPL_RESIDENT static const StringId USB_MODE_OPTIONS[USB_MODE_COUNT] = {
+    STR_SETTINGS_STORAGE, STR_SETTINGS_DAC, STR_SETTINGS_HIRES_DAC};
+RIPPL_RESIDENT static const StringId USB_MODE_MESSAGES[USB_MODE_COUNT] = {
     STR_SETTINGS_USB_STORAGE, STR_SETTINGS_USB_AUDIO, STR_SETTINGS_USB_AUDIO};
 
 static const Settings *settings_of(const void *context)
@@ -458,6 +464,89 @@ RIPPL_RESIDENT static const SettingChoice CHOICES[SETTINGS_CHOICE_COUNT] = {
      choose_daylight, NULL, 0},
 };
 
+static int current_theme(const void *context)
+{
+    int file = theme_store_current();
+    return file != THEME_STORE_NONE ? THEME_COUNT + file : current_slot(context);
+}
+
+static void choose_theme(void *context, int index)
+{
+    SettingsEntry *entry = context;
+    SettingsContext *settings = &entry->owner->context;
+    if (index < THEME_COUNT) {
+        settings->store->settings.theme_name[0] = '\0';
+        choose_slot(context, index);
+        theme_store_choose_builtin(index);
+        return;
+    }
+    int file = index - THEME_COUNT;
+    if (theme_store_choose(file)) {
+        StringBuilder name = string_builder_make(settings->store->settings.theme_name,
+                                                 sizeof settings->store->settings.theme_name);
+        string_builder_append(&name, theme_store_name(file));
+        save(settings);
+    } else {
+        settings->store->settings.theme_name[0] = '\0';
+        save(settings);
+    }
+}
+
+static const char *accent_name(int accent)
+{
+    const ThemePackage *package = theme_store_package();
+    int name = package != NULL ? package->accents[accent].name : THEME_ACCENT_CUSTOM;
+    return name < ACCENT_COUNT ? i18n_text(ACCENT_OPTIONS[name]) : theme_store_accent_name(accent);
+}
+
+static int current_accent(const void *context)
+{
+    return default_theme_accent(theme_store_package(), current_slot(context));
+}
+
+static ScreenAction open_accent_choice(SettingsEntry *entry)
+{
+    SettingsScreens *screens = entry->owner;
+    const ThemePackage *package = theme_store_package();
+    const char **options = theme_store_options();
+    int count = package != NULL && options != NULL ? package->accent_count : 0;
+    for (int accent = 0; accent < count; accent++) {
+        options[accent] = accent_name(accent);
+    }
+    ChoiceConfig config = {
+        .title = i18n_text(entry->choice->title),
+        .options = options,
+        .option_count = count,
+        .current = current_accent,
+        .choose = choose_slot,
+        .context = entry,
+        .theme = screens->theme,
+    };
+    return screen_action_push(choice_screen_init(&screens->choice, config));
+}
+
+static ScreenAction open_theme_choice(SettingsEntry *entry)
+{
+    SettingsScreens *screens = entry->owner;
+    const char **options = theme_store_options();
+    int files = options != NULL ? theme_store_scan() : 0;
+    for (int theme = 0; options != NULL && theme < THEME_COUNT + files; theme++) {
+        options[theme] = theme < THEME_COUNT ? i18n_text(THEME_OPTIONS[theme])
+                                             : theme_store_name(theme - THEME_COUNT);
+    }
+    ChoiceConfig config = {
+        .title = i18n_text(entry->choice->title),
+        .options = options,
+        .option_ids = options != NULL ? NULL : entry->choice->options,
+        .option_count = THEME_COUNT + files,
+        .current = current_theme,
+        .choose = choose_theme,
+        .context = entry,
+        .theme = screens->theme,
+    };
+    return screen_action_push(choice_screen_init(&screens->choice, config));
+}
+
 static ScreenAction open_choice(void *context)
 {
     SettingsEntry *entry = context;
@@ -465,6 +554,12 @@ static ScreenAction open_choice(void *context)
     const SettingChoice *choice = entry->choice;
     if (choice->choose == choose_language) {
         return open_languages(screens, choice);
+    }
+    if (choice->slot - 1 == OPTION_THEME) {
+        return open_theme_choice(entry);
+    }
+    if (choice->slot - 1 == OPTION_ACCENT) {
+        return open_accent_choice(entry);
     }
     bool slot = choice->slot != 0;
     ChoiceConfig config = {
@@ -485,6 +580,14 @@ static const char *choice_value(const void *context)
     const SettingsEntry *entry = context;
     int current = entry->choice->slot != 0 ? current_slot(entry)
                                            : entry->choice->current(&entry->owner->context);
+    if (entry->choice->slot - 1 == OPTION_THEME && theme_store_card()) {
+        return theme_store_package()->name;
+    }
+    if (entry->choice->slot - 1 == OPTION_ACCENT) {
+        return default_theme_takes_accent(theme_store_package())
+                   ? accent_name(current_accent(entry))
+                   : "";
+    }
     if (current < 0 || current >= entry->choice->option_count) {
         return "";
     }
@@ -663,11 +766,11 @@ static ScreenAction open_group(void *context);
 static bool choice_shown(const void *context)
 {
     const SettingsEntry *entry = context;
-    int theme = settings_of(&entry->owner->context)->options[OPTION_THEME];
+    const ThemePackage *package = theme_store_package();
     if (entry->choice == &CHOICES[CHOICE_ACCENT]) {
-        return default_theme_takes_accent(theme);
+        return default_theme_takes_accent(package);
     }
-    return entry->choice != &CHOICES[CHOICE_HIGHLIGHT] || default_theme_takes_highlight(theme);
+    return entry->choice != &CHOICES[CHOICE_HIGHLIGHT] || default_theme_takes_highlight(package);
 }
 
 static MenuItem row_item(SettingsScreens *screens, int row)

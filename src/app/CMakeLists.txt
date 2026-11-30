@@ -6,6 +6,7 @@ add_library(rippl_app STATIC
     app_library.c
     app_notice.c
     app_power.c
+    app_theme.c
     card_files.c
     clock_store.c
     app_screens.c
@@ -16,7 +17,6 @@ add_library(rippl_app STATIC
     diagnostics_values.c
     diagnostics_rows.c
     diagnostics_menu.c
-    draw_profile.c
     equalizer_files.c
     equalizer_fits.c
     equalizer_fits_refresh.c
@@ -31,6 +31,8 @@ add_library(rippl_app STATIC
     rippl_log.c
     settings_screens.c
     settings_store.c
+    theme_assets.c
+    theme_store.c
     spoken_store.c
     screens/bluetooth_screen.c
     screens/charge_screen.c

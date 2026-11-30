@@ -13,7 +13,7 @@ static void draw_fade(Canvas *canvas, const Fade *fade, const char *text)
     const Theme *theme = app_current_theme();
     Rect screen = app_whole_screen();
     Color color =
-        color_blend(theme->colors.background, theme->colors.text, fade_alpha(fade, app.now_ms));
+        color_blend(theme->colors->background, theme->colors->text, fade_alpha(fade, app.now_ms));
     TextStyle style = {.font = theme->fonts.title, .color = color};
     label_draw(canvas, style,
                (Label){.area = label_centered_area(style.font, screen, text), .text = text});
@@ -29,7 +29,7 @@ static void draw_splash(Canvas *canvas)
     RipplLogo logo = {coverage, RIPPL_LOGO_SPLASH_SIDE};
     Point origin = {screen.x + (screen.width - logo.side) / 2,
                     screen.y + (screen.height - logo.side) / 2};
-    rippl_logo_draw(canvas, &logo, origin, app_current_theme()->colors.text,
+    rippl_logo_draw(canvas, &logo, origin, app_current_theme()->colors->text,
                     fade_alpha(&app.splash, app.now_ms));
 }
 
@@ -61,7 +61,7 @@ __attribute__((noinline)) static Theme dressed_theme(const Screen *screen)
                                   ? now_playing_face_colors(&app.screens.now_playing)
                                   : NULL;
     if (face != NULL) {
-        theme.colors = *face;
+        theme.colors = face;
     }
     return theme;
 }
@@ -197,8 +197,17 @@ StatusBarState app_current_status_bar(void)
     };
 }
 
+static void paint_backdrop(void *context, Canvas *canvas)
+{
+    (void)context;
+    backdrop_paint(canvas, app_current_theme(), canvas->clip);
+}
+
 void app_render(FrameDrawer drawer, bool drawer_paints_everything, int strip_height)
 {
+    theme_store_watch_assets();
+    const Wallpaper *wallpaper = app_current_theme()->wallpaper;
+    bool papered = wallpaper != NULL && wallpaper->ready;
     hal_display_wait();
     strip_height = (strip_height + 1) / 2;
     StripRenderer renderer = {
@@ -207,7 +216,8 @@ void app_render(FrameDrawer drawer, bool drawer_paints_everything, int strip_hei
         .screen_width = app_current_theme()->metrics.screen_width,
         .screen_height = app_current_theme()->metrics.screen_height,
         .strip_height = strip_height,
-        .background = app_current_theme()->colors.background,
+        .background = app_current_theme()->colors->background,
+        .backdrop = {.draw = papered ? paint_backdrop : NULL},
         .drawer_paints_everything = drawer_paints_everything,
     };
     FrameSink sink = {.write = write_to_display, .context = NULL};
@@ -234,7 +244,7 @@ void app_render_frame(void)
     draw_profile_finish_frame();
     uint32_t marquee_wait_ms = marquee_frame_wait_ms();
     bool scrolling = marquee_wait_ms > 0 && marquee_wait_ms <= MARQUEE_STEP_LIMIT_MS;
-    app.frame_stable = !app.frame_changed || scrolling;
+    app.frame_stable = !app.frame_changed || marquee_frame_paced() || scrolling;
     app.idle_render_ms = hal_clock_milliseconds() + IDLE_RENDER_MS;
     if (marquee_wait_ms > 0 &&
         !deadline_reached(app.now_ms + marquee_wait_ms, app.idle_render_ms)) {

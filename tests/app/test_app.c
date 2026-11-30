@@ -1,5 +1,6 @@
 #include <math.h>
 #include <stddef.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "app/app.h"
@@ -32,8 +33,12 @@
 #include "settings/settings.h"
 #include "settings_screens.h"
 #include "settings_store.h"
+#include "theme_fixture.h"
+#include "theme_store.h"
+#include "themes/builtin_themes.h"
 #include "ui/slide.h"
 #include "ui/status_bar.h"
+#include "ui/theme_package.h"
 #include "ui/toast.h"
 
 enum {
@@ -99,6 +104,62 @@ enum {
     SPLASH_MS = 500,
     HALF_BATTERY = 50
 };
+
+enum {
+    TINTED_THEMES = 8
+};
+
+static ThemeColors tinted_colors[TINTED_THEMES];
+static unsigned tinted_next;
+
+static ThemePackage builtin_packages[TINTED_THEMES];
+
+typedef struct StyledChoice {
+    int theme;
+    int accent;
+    bool flat;
+} StyledChoice;
+
+static const ThemePackage *builtin_package(int theme, unsigned slot)
+{
+    ThemePackage *package = &builtin_packages[slot % TINTED_THEMES];
+    *package = (ThemePackage){.colors = DEFAULT_THEME_DARK_COLORS, .boxes = THEME_STANDARD_BOXES};
+    bool known = theme >= 0 && theme < BUILTIN_THEME_COUNT;
+    return known && theme_package_decode(BUILTIN_THEMES[theme].bytes, BUILTIN_THEMES[theme].size,
+                                         package)
+               ? package
+               : NULL;
+}
+
+static Theme styled_theme(bool portrait, StyledChoice choice)
+{
+    unsigned slot = tinted_next++;
+    Theme theme = default_theme_for(portrait);
+    default_theme_dress(&theme, builtin_package(choice.theme, slot),
+                        (ThemeChoice){.accent = choice.accent, .flat = choice.flat},
+                        &tinted_colors[slot % TINTED_THEMES]);
+    return theme;
+}
+
+static Theme staged_theme(bool portrait, StyledChoice choice)
+{
+    unsigned slot = tinted_next++;
+    Theme theme = default_theme_for(portrait);
+    default_theme_stage(&theme, builtin_package(choice.theme, slot),
+                        (ThemeChoice){.accent = choice.accent, .flat = choice.flat},
+                        &tinted_colors[slot % TINTED_THEMES]);
+    return theme;
+}
+
+static bool takes_accent(int theme)
+{
+    return default_theme_takes_accent(builtin_package(theme, tinted_next++));
+}
+
+static bool takes_highlight(int theme)
+{
+    return default_theme_takes_highlight(builtin_package(theme, tinted_next++));
+}
 
 static const char HELLS_BELLS_PATH[] = "/AC DC/Back In Black/1-01 - Hells Bells.flac";
 static const char SHOOT_TO_THRILL_PATH[] = "/AC DC/Back In Black/1-02 - Shoot to Thrill.flac";
@@ -354,7 +415,7 @@ static HalAudioStats sample_audio(void)
                            .elapsed_us = 1000000};
 }
 
-static void the_performance_overlay_takes_two_lines_in_landscape(void)
+static void the_performance_overlay_takes_three_lines_in_landscape(void)
 {
     char lines[FRAME_OVERLAY_LINES][FRAME_OVERLAY_TEXT_CAPACITY];
     FrameBreakdown breakdown = {
@@ -362,22 +423,24 @@ static void the_performance_overlay_takes_two_lines_in_landscape(void)
     uint32_t parts[DRAW_PART_COUNT] = {
         [DRAW_PART_COVERS] = 9400,  [DRAW_PART_REFLECTIONS] = 3100, [DRAW_PART_TEXT] = 2000,
         [DRAW_PART_BACKDROP] = 600, [DRAW_PART_HASH] = 1500,        [DRAW_PART_AUDIO] = 0};
-    CHECK_EQUAL(2, frame_overlay_lines(breakdown, parts, sample_audio(), false, lines));
-    CHECK(strcmp("F190 u12 d120 s058 cv09 r03 t02 bg01 h02 a00", lines[0]) == 0);
-    CHECK(strcmp("b340 x002 O007 L64%/83% dec23/038 rd05/012", lines[1]) == 0);
+    CHECK_EQUAL(3, frame_overlay_lines(breakdown, parts, sample_audio(), false, lines));
+    CHECK(strcmp("F190 u12 d120 s058 h02 a00", lines[0]) == 0);
+    CHECK(strcmp("cv09 r03 t02 bg01 bx00 sh00", lines[1]) == 0);
+    CHECK(strcmp("b340 x002 O007 L64%/83% dec23/038 rd05/012", lines[2]) == 0);
 }
 
-static void the_performance_overlay_takes_four_lines_in_portrait(void)
+static void the_performance_overlay_takes_five_lines_in_portrait(void)
 {
     char lines[FRAME_OVERLAY_LINES][FRAME_OVERLAY_TEXT_CAPACITY];
     uint32_t parts[DRAW_PART_COUNT] = {0};
     HalAudioStats stats = {.core1_load = 100, .elapsed_us = 1000, .busy_us = 1000};
     CHECK_EQUAL(
-        4, frame_overlay_lines((FrameBreakdown){.total_us = 5000000}, parts, stats, true, lines));
+        5, frame_overlay_lines((FrameBreakdown){.total_us = 5000000}, parts, stats, true, lines));
     CHECK(strcmp("F999 u00 d000 s000 h00", lines[0]) == 0);
     CHECK(strcmp("a00 cv00 r00 t00 bg00", lines[1]) == 0);
-    CHECK(strcmp("b000 x000 o000 Lxx%/xx%", lines[2]) == 0);
-    CHECK(strcmp("dec00/000 rd00/000", lines[3]) == 0);
+    CHECK(strcmp("bx00 sh00", lines[2]) == 0);
+    CHECK(strcmp("b000 x000 o000 Lxx%/xx%", lines[3]) == 0);
+    CHECK(strcmp("dec00/000 rd00/000", lines[4]) == 0);
 }
 
 static void the_performance_overlay_fits_the_screen(void)
@@ -409,7 +472,7 @@ static bool columns_have_ink(int row, int first, int last)
     int top = DEFAULT_THEME.metrics.header_height + row * DEFAULT_THEME.metrics.row_height;
     for (int y = top; y < top + DEFAULT_THEME.metrics.row_height; y++) {
         for (int x = first; x < last; x++) {
-            if (fake_hal_pixel(x, y) != DEFAULT_THEME.colors.background) {
+            if (fake_hal_pixel(x, y) != DEFAULT_THEME.colors->background) {
                 return true;
             }
         }
@@ -1026,7 +1089,7 @@ static void choosing_daylight_saving_keeps_the_time_shown(void)
 static bool drew_the_bottom_of_a_portrait_screen(void)
 {
     return fake_hal_pixel(HAL_DISPLAY_SHORT_SIDE / 2, HAL_DISPLAY_LONG_SIDE - 4) ==
-           DEFAULT_THEME.colors.background;
+           DEFAULT_THEME.colors->background;
 }
 
 static void choosing_portrait_turns_the_screen(void)
@@ -1186,11 +1249,11 @@ static void a_new_screen_slides_in_from_the_right(void)
     step();
     tap(KEY_PLAY);
     CHECK(title_is("Music"));
-    CHECK(scrollbar_probe() != DEFAULT_THEME.colors.scrollbar_thumb);
+    CHECK(scrollbar_probe() != DEFAULT_THEME.colors->scrollbar_thumb);
     wait_ms(SLIDE_DURATION_MS / 2);
-    CHECK(scrollbar_probe() != DEFAULT_THEME.colors.scrollbar_thumb);
+    CHECK(scrollbar_probe() != DEFAULT_THEME.colors->scrollbar_thumb);
     wait_ms(SLIDE_DURATION_MS / 2);
-    CHECK_EQUAL(DEFAULT_THEME.colors.scrollbar_thumb, scrollbar_probe());
+    CHECK_EQUAL(DEFAULT_THEME.colors->scrollbar_thumb, scrollbar_probe());
 }
 
 static void going_back_slides_the_screen_out_to_the_right(void)
@@ -1201,9 +1264,9 @@ static void going_back_slides_the_screen_out_to_the_right(void)
     wait_ms(SLIDE_DURATION_MS);
     tap(KEY_BACK);
     CHECK(title_is("Rippl"));
-    CHECK_EQUAL(DEFAULT_THEME.colors.scrollbar_thumb, scrollbar_probe());
+    CHECK_EQUAL(DEFAULT_THEME.colors->scrollbar_thumb, scrollbar_probe());
     wait_ms(SLIDE_DURATION_MS);
-    CHECK(scrollbar_probe() != DEFAULT_THEME.colors.scrollbar_thumb);
+    CHECK(scrollbar_probe() != DEFAULT_THEME.colors->scrollbar_thumb);
 }
 
 static void waking_draws_a_frame_before_the_backlight_comes_on(void)
@@ -1437,8 +1500,8 @@ static void goodbye_still_shows_when_saving_takes_time(void)
     hold_power_with_slow_save();
     CHECK_EQUAL(0, fake_hal_power_off_count());
     CHECK(fake_hal_display_on());
-    CHECK_EQUAL(DEFAULT_THEME.colors.background, fake_hal_pixel(4, 4));
-    CHECK(center_has_color(DEFAULT_THEME.colors.text));
+    CHECK_EQUAL(DEFAULT_THEME.colors->background, fake_hal_pixel(4, 4));
+    CHECK(center_has_color(DEFAULT_THEME.colors->text));
     wait_ms(GOODBYE_MS - 11);
     CHECK_EQUAL(0, fake_hal_power_off_count());
     wait_ms(1);
@@ -1452,8 +1515,8 @@ static void goodbye_still_shows_when_saving_takes_time(void)
     hold_power_with_slow_save();
     CHECK_EQUAL(0, fake_hal_power_off_count());
     CHECK(fake_hal_display_on());
-    CHECK_EQUAL(DEFAULT_THEME.colors.background, fake_hal_pixel(4, 4));
-    CHECK(center_has_color(DEFAULT_THEME.colors.text));
+    CHECK_EQUAL(DEFAULT_THEME.colors->background, fake_hal_pixel(4, 4));
+    CHECK(center_has_color(DEFAULT_THEME.colors->text));
     wait_ms(GOODBYE_MS - 11);
     CHECK_EQUAL(0, fake_hal_power_off_count());
     wait_ms(1);
@@ -1479,7 +1542,7 @@ static void the_splash_draws_over_the_home_screen(void)
     app_show_splash();
     wait_ms(SPLASH_FADE_MS);
     Rect content = theme_content_area(&DEFAULT_THEME);
-    CHECK_EQUAL(DEFAULT_THEME.colors.background, fake_hal_pixel(content.x + 2, content.y + 4));
+    CHECK_EQUAL(DEFAULT_THEME.colors->background, fake_hal_pixel(content.x + 2, content.y + 4));
 }
 
 static bool toast_is(const char *expected)
@@ -2246,7 +2309,7 @@ static void the_header_shows_the_play_state_and_battery(void)
 {
     start_app_with_library();
     fake_hal_set_battery((HalBattery){.known = true, .percent = HALF_BATTERY, .charging = false});
-    Color icon = DEFAULT_THEME.colors.header_text;
+    Color icon = DEFAULT_THEME.colors->header_text;
     step();
     CHECK(!area_has_color(status_bar_playback_area(&DEFAULT_THEME), icon));
     CHECK(area_has_color(status_bar_battery_area(&DEFAULT_THEME), icon));
@@ -2343,7 +2406,7 @@ static void now_playing_without_a_cover_keeps_the_text_layout(void)
     wait_ms(SLIDE_DURATION_MS);
     step();
     CHECK(title_is("Now Playing"));
-    CHECK_EQUAL(DEFAULT_THEME.colors.background, cover_probe());
+    CHECK_EQUAL(DEFAULT_THEME.colors->background, cover_probe());
 }
 
 static void an_unchanged_frame_sends_no_pixels(void)
@@ -2650,17 +2713,17 @@ static void the_light_theme_lightens_the_screens_and_keeps_the_accent(void)
     Settings settings;
     CHECK(saved_settings(&settings));
     CHECK_EQUAL(THEME_LIGHT, settings.options[OPTION_THEME]);
-    Theme light = default_theme_styled(false, (ThemeChoice){.theme = THEME_LIGHT});
-    CHECK(light.colors.background != DEFAULT_THEME.colors.background);
-    CHECK_EQUAL(light.colors.background, fake_hal_pixel(2, HAL_DISPLAY_HEIGHT - 1));
-    Theme red_light = default_theme_styled(false, (ThemeChoice){.theme = THEME_LIGHT, .accent = 1});
-    Theme red_dark = default_theme_styled(false, (ThemeChoice){.theme = THEME_DARK, .accent = 1});
-    CHECK_EQUAL(red_dark.colors.selection_background, red_light.colors.selection_background);
-    CHECK_EQUAL(red_dark.colors.selection_shine, red_light.colors.selection_shine);
+    Theme light = styled_theme(false, (StyledChoice){.theme = THEME_LIGHT});
+    CHECK(light.colors->background != DEFAULT_THEME.colors->background);
+    CHECK_EQUAL(light.colors->background, fake_hal_pixel(2, HAL_DISPLAY_HEIGHT - 1));
+    Theme red_light = styled_theme(false, (StyledChoice){.theme = THEME_LIGHT, .accent = 1});
+    Theme red_dark = styled_theme(false, (StyledChoice){.theme = THEME_DARK, .accent = 1});
+    CHECK_EQUAL(red_dark.colors->selection_background, red_light.colors->selection_background);
+    CHECK_EQUAL(red_dark.colors->selection_shine, red_light.colors->selection_shine);
 }
 
 typedef struct ThemeSetup {
-    ThemeChoice choice;
+    StyledChoice choice;
     int status_bar;
 } ThemeSetup;
 
@@ -2718,15 +2781,15 @@ static bool same_colors(ThemeColors first, ThemeColors second)
 
 static void the_dark_and_light_themes_keep_every_colour(void)
 {
-    Theme dark = default_theme_styled(false, (ThemeChoice){.theme = THEME_DARK});
-    CHECK(same_colors(DEFAULT_THEME.colors, dark.colors));
+    Theme dark = styled_theme(false, (StyledChoice){.theme = THEME_DARK});
+    CHECK(same_colors(*DEFAULT_THEME.colors, *dark.colors));
     CHECK_EQUAL(THEME_SELECTION_GRADIENT, dark.selection);
-    Theme light = default_theme_styled(false, (ThemeChoice){.theme = THEME_LIGHT});
-    CHECK(same_colors(LIGHT_BEFORE_THEMES, light.colors));
+    Theme light = styled_theme(false, (StyledChoice){.theme = THEME_LIGHT});
+    CHECK(same_colors(LIGHT_BEFORE_THEMES, *light.colors));
     CHECK_EQUAL(THEME_SELECTION_GRADIENT, light.selection);
-    Theme flat = default_theme_styled(false, (ThemeChoice){.theme = THEME_LIGHT, .flat = true});
-    CHECK_EQUAL(LIGHT_BEFORE_THEMES.selection_background, flat.colors.selection_top);
-    CHECK_EQUAL(LIGHT_BEFORE_THEMES.selection_shine, flat.colors.selection_shine);
+    Theme flat = styled_theme(false, (StyledChoice){.theme = THEME_LIGHT, .flat = true});
+    CHECK_EQUAL(LIGHT_BEFORE_THEMES.selection_background, flat.colors->selection_top);
+    CHECK_EQUAL(LIGHT_BEFORE_THEMES.selection_shine, flat.colors->selection_shine);
 }
 
 static void every_theme_redraws_the_screen_in_its_own_background(void)
@@ -2738,8 +2801,8 @@ static void every_theme_redraws_the_screen_in_its_own_background(void)
             for (int frame = 0; frame < 3; frame++) {
                 step();
             }
-            Theme expected = default_theme_styled(false, setup.choice);
-            CHECK_EQUAL(expected.colors.background, fake_hal_pixel(2, HAL_DISPLAY_HEIGHT - 1));
+            Theme expected = styled_theme(false, setup.choice);
+            CHECK_EQUAL(expected.colors->background, fake_hal_pixel(2, HAL_DISPLAY_HEIGHT - 1));
         }
     }
 }
@@ -2748,25 +2811,25 @@ static void choosing_a_theme_redraws_the_screen_in_the_new_background(void)
 {
     start_app_with_library();
     open_setting(SETTINGS_DISPLAY, DISPLAY_THEME_ROW);
-    move_down(THEME_FJORD);
+    move_down(THEME_LIGHT);
     tap(KEY_PLAY);
     CHECK(title_is("Display"));
-    Theme fjord = default_theme_styled(false, (ThemeChoice){.theme = THEME_FJORD});
-    CHECK_EQUAL(fjord.colors.background, fake_hal_pixel(2, HAL_DISPLAY_HEIGHT - 1));
+    Theme light = styled_theme(false, (StyledChoice){.theme = THEME_LIGHT});
+    CHECK_EQUAL(light.colors->background, fake_hal_pixel(2, HAL_DISPLAY_HEIGHT - 1));
 }
 
 static void every_theme_change_redraws_with_a_large_status_bar(void)
 {
-    for (int theme = THEME_DARK; theme + 2 < THEME_COUNT; theme++) {
+    for (int theme = THEME_DARK; theme + 1 < THEME_COUNT; theme++) {
         start_app_with_theme(
             (ThemeSetup){.choice = {.theme = theme}, .status_bar = STATUS_BAR_LARGE});
         step();
         open_setting(SETTINGS_DISPLAY, DISPLAY_THEME_ROW);
-        move_down(2);
+        move_down(1);
         tap(KEY_PLAY);
         CHECK(title_is("Display"));
-        Theme chosen = default_theme_styled(false, (ThemeChoice){.theme = theme + 2});
-        CHECK_EQUAL(chosen.colors.background, fake_hal_pixel(2, HAL_DISPLAY_HEIGHT - 1));
+        Theme chosen = styled_theme(false, (StyledChoice){.theme = theme + 1});
+        CHECK_EQUAL(chosen.colors->background, fake_hal_pixel(2, HAL_DISPLAY_HEIGHT - 1));
     }
 }
 
@@ -2832,12 +2895,12 @@ static const ContrastCheck ROLE_FLOORS[] = {
 
 static bool is_stage_theme(int theme)
 {
-    return theme != THEME_LIGHT && theme != THEME_PAPER && theme != THEME_OLIVE;
+    return theme != THEME_LIGHT;
 }
 
 static void check_selection_and_stage_contrast(int theme, const Theme *styled)
 {
-    const ThemeColors *colors = &styled->colors;
+    const ThemeColors *colors = styled->colors;
     if (styled->selection == THEME_SELECTION_GRADIENT) {
         CHECK(contrast(colors->selection_text, colors->selection_top) >= 4.5);
     }
@@ -2853,12 +2916,12 @@ static void check_selection_and_stage_contrast(int theme, const Theme *styled)
 
 static void every_new_palette_meets_the_contrast_floor_of_each_role(void)
 {
-    for (int theme = THEME_FJORD; theme < THEME_COUNT; theme++) {
-        Theme styled = default_theme_styled(false, (ThemeChoice){.theme = theme});
+    for (int theme = THEME_HIGH_CONTRAST; theme < THEME_COUNT; theme++) {
+        Theme styled = styled_theme(false, (StyledChoice){.theme = theme});
         for (size_t check = 0; check < sizeof ROLE_FLOORS / sizeof ROLE_FLOORS[0]; check++) {
             ContrastCheck floor = ROLE_FLOORS[check];
-            double ratio = contrast(role_color(&styled.colors, floor.foreground),
-                                    role_color(&styled.colors, floor.background));
+            double ratio = contrast(role_color(styled.colors, floor.foreground),
+                                    role_color(styled.colors, floor.background));
             if (ratio < floor.floor) {
                 CHECK_EQUAL(1000 * theme + (int)check, (int)(ratio * 100.0));
             }
@@ -2890,43 +2953,40 @@ static void check_gradient_steps(Color top, Color bottom)
 
 static void every_new_palette_gradient_steps_its_channels_together(void)
 {
-    for (int theme = THEME_FJORD; theme < THEME_COUNT; theme++) {
-        Theme styled = default_theme_styled(false, (ThemeChoice){.theme = theme});
-        check_gradient_steps(styled.colors.selection_top, styled.colors.selection_background);
-        check_gradient_steps(styled.colors.header_top, styled.colors.header_background);
+    for (int theme = THEME_HIGH_CONTRAST; theme < THEME_COUNT; theme++) {
+        Theme styled = styled_theme(false, (StyledChoice){.theme = theme});
+        check_gradient_steps(styled.colors->selection_top, styled.colors->selection_background);
+        check_gradient_steps(styled.colors->header_top, styled.colors->header_background);
     }
 }
 
 static void an_accent_tints_dark_and_light_and_leaves_signature_themes_alone(void)
 {
     for (int theme = 0; theme < THEME_COUNT; theme++) {
-        Theme blue = default_theme_styled(false, (ThemeChoice){.theme = theme, .accent = 0});
-        Theme red = default_theme_styled(false, (ThemeChoice){.theme = theme, .accent = 1});
+        Theme blue = styled_theme(false, (StyledChoice){.theme = theme, .accent = 0});
+        Theme red = styled_theme(false, (StyledChoice){.theme = theme, .accent = 1});
         bool tinted = theme == THEME_DARK || theme == THEME_LIGHT;
-        CHECK_EQUAL(tinted, default_theme_takes_accent(theme));
-        CHECK_EQUAL(tinted, blue.colors.selection_background != red.colors.selection_background);
+        CHECK_EQUAL(tinted, takes_accent(theme));
+        CHECK_EQUAL(tinted, blue.colors->selection_background != red.colors->selection_background);
     }
-    Theme fjord = default_theme_styled(false, (ThemeChoice){.theme = THEME_FJORD, .accent = 5});
-    CHECK_EQUAL(COLOR_RGB(128, 168, 200), fjord.colors.selection_background);
 }
 
 static void the_flat_highlight_changes_only_gradient_themes(void)
 {
     for (int theme = 0; theme < THEME_COUNT; theme++) {
-        Theme gradient = default_theme_styled(false, (ThemeChoice){.theme = theme});
-        Theme flat = default_theme_styled(false, (ThemeChoice){.theme = theme, .flat = true});
+        Theme gradient = styled_theme(false, (StyledChoice){.theme = theme});
+        Theme flat = styled_theme(false, (StyledChoice){.theme = theme, .flat = true});
         bool gradient_theme = gradient.selection == THEME_SELECTION_GRADIENT;
-        CHECK_EQUAL(gradient_theme, default_theme_takes_highlight(theme));
+        CHECK_EQUAL(gradient_theme, takes_highlight(theme));
         CHECK_EQUAL(gradient_theme ? THEME_SELECTION_FLAT : gradient.selection, flat.selection);
-        Color top = default_theme_takes_accent(theme) ? gradient.colors.selection_background
-                                                      : gradient.colors.selection_top;
-        CHECK_EQUAL(top, flat.colors.selection_top);
-        CHECK_EQUAL(gradient.colors.selection_shine, flat.colors.selection_shine);
+        Color top = takes_accent(theme) ? gradient.colors->selection_background
+                                        : gradient.colors->selection_top;
+        CHECK_EQUAL(top, flat.colors->selection_top);
+        CHECK_EQUAL(gradient.colors->selection_shine, flat.colors->selection_shine);
     }
-    CHECK(default_theme_takes_highlight(THEME_FJORD));
-    CHECK(default_theme_takes_highlight(THEME_DUSK));
-    CHECK(default_theme_takes_highlight(THEME_PAPER));
-    CHECK(!default_theme_takes_highlight(THEME_NEON));
+    CHECK(takes_highlight(THEME_DARK));
+    CHECK(takes_highlight(THEME_LIGHT));
+    CHECK(!takes_highlight(THEME_HIGH_CONTRAST));
 }
 
 static void choose_option(int option)
@@ -2946,34 +3006,34 @@ static void choosing_a_theme_leaves_the_stored_accent_and_highlight_untouched(vo
     move_down(DISPLAY_HIGHLIGHT_ROW - DISPLAY_ACCENT_ROW);
     choose_option(1);
     move_up(DISPLAY_HIGHLIGHT_ROW - DISPLAY_THEME_ROW);
-    choose_option(THEME_NEON);
+    choose_option(THEME_HIGH_CONTRAST);
     Settings settings;
     CHECK(saved_settings(&settings));
-    CHECK_EQUAL(THEME_NEON, settings.options[OPTION_THEME]);
+    CHECK_EQUAL(THEME_HIGH_CONTRAST, settings.options[OPTION_THEME]);
     CHECK_EQUAL(3, settings.options[OPTION_ACCENT]);
     CHECK_EQUAL(1, settings.options[OPTION_HIGHLIGHT]);
 }
 
 static void cover_flow_keeps_a_dark_themes_text_and_falls_back_to_dark_for_light_themes(void)
 {
-    Theme dark = default_theme_styled(false, (ThemeChoice){.theme = THEME_DARK, .accent = 2});
+    Theme dark = styled_theme(false, (StyledChoice){.theme = THEME_DARK, .accent = 2});
     for (int theme = 0; theme < THEME_COUNT; theme++) {
-        ThemeChoice choice = {.theme = theme, .accent = 2};
-        Theme styled = default_theme_styled(false, choice);
-        Theme stage = default_theme_stage(false, choice);
+        StyledChoice choice = {.theme = theme, .accent = 2};
+        Theme styled = styled_theme(false, choice);
+        Theme stage = staged_theme(false, choice);
         const Theme *expected = is_stage_theme(theme) ? &styled : &dark;
-        CHECK_EQUAL(expected->colors.text, stage.colors.text);
-        CHECK_EQUAL(expected->colors.text_secondary, stage.colors.text_secondary);
-        CHECK_EQUAL(expected->colors.divider, stage.colors.divider);
+        CHECK_EQUAL(expected->colors->text, stage.colors->text);
+        CHECK_EQUAL(expected->colors->text_secondary, stage.colors->text_secondary);
+        CHECK_EQUAL(expected->colors->divider, stage.colors->divider);
     }
 }
 
 static void an_unknown_theme_falls_back_to_dark(void)
 {
-    Theme unknown = default_theme_styled(false, (ThemeChoice){.theme = THEME_COUNT + 3});
-    Theme dark = default_theme_styled(false, (ThemeChoice){.theme = THEME_DARK});
-    CHECK_EQUAL(dark.colors.background, unknown.colors.background);
-    CHECK_EQUAL(dark.colors.selection_top, unknown.colors.selection_top);
+    Theme unknown = styled_theme(false, (StyledChoice){.theme = THEME_COUNT + 3});
+    Theme dark = styled_theme(false, (StyledChoice){.theme = THEME_DARK});
+    CHECK_EQUAL(dark.colors->background, unknown.colors->background);
+    CHECK_EQUAL(dark.colors->selection_top, unknown.colors->selection_top);
 }
 
 static void a_large_status_bar_grows_the_portrait_status_band(void)
@@ -3289,12 +3349,12 @@ static void the_header_and_status_bar_take_the_face_colours_until_home(void)
     const ThemeColors *face = face_code_in_use()->chrome[NP_FACE_CASSETTE];
     CHECK_EQUAL(face->header_top, fake_hal_pixel(2, 0));
     CHECK(header_shows(face->success));
-    CHECK(!header_shows(DEFAULT_THEME.colors.success));
+    CHECK(!header_shows(DEFAULT_THEME.colors->success));
     hold_back();
     wait_ms(SLIDE_DURATION_MS);
     CHECK(title_is("Rippl"));
-    CHECK_EQUAL(DEFAULT_THEME.colors.header_top, fake_hal_pixel(2, 0));
-    CHECK(header_shows(DEFAULT_THEME.colors.success));
+    CHECK_EQUAL(DEFAULT_THEME.colors->header_top, fake_hal_pixel(2, 0));
+    CHECK(header_shows(DEFAULT_THEME.colors->success));
     CHECK(!header_shows(face->success));
 }
 
@@ -3314,7 +3374,7 @@ static void leaving_a_face_flips_the_header_and_status_bar_at_the_midpoint(void)
     CHECK(title_is("Rippl"));
     CHECK(shows_chrome_of(face));
     wait_ms(SLIDE_DURATION_MS * 3 / 4);
-    CHECK(shows_chrome_of(&DEFAULT_THEME.colors));
+    CHECK(shows_chrome_of(DEFAULT_THEME.colors));
     CHECK(!header_shows(face->success));
 }
 
@@ -3328,7 +3388,7 @@ static void entering_a_face_flips_the_header_and_status_bar_at_the_midpoint(void
     const ThemeColors *face = face_code_in_use()->chrome[NP_FACE_CASSETTE];
     tap(KEY_MENU);
     CHECK(title_is("Now Playing"));
-    CHECK(shows_chrome_of(&DEFAULT_THEME.colors));
+    CHECK(shows_chrome_of(DEFAULT_THEME.colors));
     CHECK(!header_shows(face->success));
     wait_ms(SLIDE_DURATION_MS * 3 / 4);
     CHECK(shows_chrome_of(face));
@@ -3357,7 +3417,7 @@ static void a_face_chosen_in_settings_applies_without_a_restart(void)
     start_app_with_library();
     play_first_album_track();
     wait_ms(SLIDE_DURATION_MS);
-    CHECK_EQUAL(DEFAULT_THEME.colors.header_top, fake_hal_pixel(2, 0));
+    CHECK_EQUAL(DEFAULT_THEME.colors->header_top, fake_hal_pixel(2, 0));
     hold_back();
     choose_now_playing_face(NP_FACE_LCD);
     Settings settings;
@@ -3453,11 +3513,11 @@ static void the_status_bar_shows_shuffle_and_repeat_only_when_the_setting_is_on(
     Rect shuffle = status_bar_shuffle_area(&DEFAULT_THEME);
     Rect repeat = status_bar_repeat_area(&DEFAULT_THEME);
     start_app_with_play_modes(false, SHUFFLE_SONGS);
-    CHECK(!area_has_color(shuffle, DEFAULT_THEME.colors.header_text));
-    CHECK(!area_has_color(repeat, DEFAULT_THEME.colors.header_text));
+    CHECK(!area_has_color(shuffle, DEFAULT_THEME.colors->header_text));
+    CHECK(!area_has_color(repeat, DEFAULT_THEME.colors->header_text));
     start_app_with_play_modes(true, SHUFFLE_SONGS);
-    CHECK(area_has_color(shuffle, DEFAULT_THEME.colors.header_text));
-    CHECK(area_has_color(repeat, DEFAULT_THEME.colors.header_text));
+    CHECK(area_has_color(shuffle, DEFAULT_THEME.colors->header_text));
+    CHECK(area_has_color(repeat, DEFAULT_THEME.colors->header_text));
 }
 
 static void repeat_takes_the_shuffle_slot_while_shuffle_is_off(void)
@@ -3465,8 +3525,8 @@ static void repeat_takes_the_shuffle_slot_while_shuffle_is_off(void)
     Rect shuffle = status_bar_shuffle_area(&DEFAULT_THEME);
     Rect repeat = status_bar_repeat_area(&DEFAULT_THEME);
     start_app_with_play_modes(true, SHUFFLE_OFF);
-    CHECK(area_has_color(shuffle, DEFAULT_THEME.colors.header_text));
-    CHECK(!area_has_color(repeat, DEFAULT_THEME.colors.header_text));
+    CHECK(area_has_color(shuffle, DEFAULT_THEME.colors->header_text));
+    CHECK(!area_has_color(repeat, DEFAULT_THEME.colors->header_text));
 }
 
 static HalTime chip_on(uint16_t year, uint8_t month, uint8_t day)
@@ -3485,13 +3545,13 @@ static void a_clock_dated_before_the_firmware_shows_no_time(void)
     StatusBarState state = {.clock = "12:34"};
     Rect clock = status_bar_clock_area(&DEFAULT_THEME, state);
     start_app_with_clock(true);
-    CHECK(area_has_color(clock, DEFAULT_THEME.colors.header_text));
+    CHECK(area_has_color(clock, DEFAULT_THEME.colors->header_text));
     fake_hal_set_time(chip_on(2026, 1, 14));
     fake_hal_set_build_day(day_of(2026, 11, 1));
     app_forget_clock();
     restart_app();
     step();
-    CHECK(!area_has_color(clock, DEFAULT_THEME.colors.header_text));
+    CHECK(!area_has_color(clock, DEFAULT_THEME.colors->header_text));
 }
 
 static void the_landscape_clock_and_battery_show_at_every_minute(void)
@@ -3574,9 +3634,195 @@ static void the_header_shows_the_time_only_while_the_clock_setting_is_on(void)
     Rect clock = status_bar_clock_area(&DEFAULT_THEME, state);
     CHECK(clock.width > 0);
     start_app_with_clock(true);
-    CHECK(area_has_color(clock, DEFAULT_THEME.colors.header_text));
+    CHECK(area_has_color(clock, DEFAULT_THEME.colors->header_text));
     start_app_with_clock(false);
-    CHECK(!area_has_color(clock, DEFAULT_THEME.colors.header_text));
+    CHECK(!area_has_color(clock, DEFAULT_THEME.colors->header_text));
+}
+
+static void remember_theme_file(const char *name)
+{
+    Settings settings = settings_defaults();
+    uint32_t size = 0;
+    const uint8_t *existing = fake_hal_file_bytes(SETTINGS_STORE_PATH, &size);
+    if (existing != NULL) {
+        (void)settings_decode(existing, size, &settings);
+    }
+    memset(settings.theme_name, 0, sizeof settings.theme_name);
+    snprintf(settings.theme_name, sizeof settings.theme_name, "%s", name);
+    static uint8_t bytes[SETTINGS_FILE_SIZE];
+    settings_encode(&settings, bytes);
+    fake_hal_add_file(SETTINGS_STORE_PATH, bytes, sizeof bytes);
+}
+
+static void start_app_wearing(const char *fixture, const char *name)
+{
+    uint32_t size = 0;
+    fake_hal_reset();
+    char file[64];
+    snprintf(file, sizeof file, "%s.rippltheme", name);
+    if (fixture != NULL) {
+        theme_fixture_on_card(fixture, file, &size);
+    }
+    remember_theme_file(name);
+    now_ms = START_MS;
+    fake_hal_set_milliseconds(now_ms);
+    app_start();
+    step();
+}
+
+static void a_remembered_theme_file_colours_the_screen_from_the_first_frame(void)
+{
+    start_app_wearing("ember.rippltheme", "Ember");
+    Color background = COLOR_RGB(0x18, 0x12, 0x10);
+    CHECK(background != DEFAULT_THEME.colors->background);
+    CHECK_EQUAL(background, fake_hal_pixel(2, HAL_DISPLAY_HEIGHT - 1));
+}
+
+static void a_theme_file_offers_its_accents_and_the_flat_highlight(void)
+{
+    Settings settings = settings_defaults();
+    settings.options[OPTION_ACCENT] = 1;
+    settings.options[OPTION_HIGHLIGHT] = 1;
+    strcpy(settings.theme_name, "Mine");
+    static uint8_t bytes[SETTINGS_FILE_SIZE];
+    settings_encode(&settings, bytes);
+    uint32_t size = 0;
+    fake_hal_reset();
+    fake_hal_add_file(SETTINGS_STORE_PATH, bytes, sizeof bytes);
+    theme_fixture_on_card("light.rippltheme", "Mine.rippltheme", &size);
+    now_ms = START_MS;
+    fake_hal_set_milliseconds(now_ms);
+    app_start();
+    step();
+    CHECK(theme_store_card());
+    int row = DEFAULT_THEME.metrics.header_height + DEFAULT_THEME.metrics.row_height / 2;
+    CHECK_EQUAL(COLOR_RGB(192, 38, 46), fake_hal_pixel(2, row));
+}
+
+static void without_its_built_in_themes_the_player_still_starts_dark(void)
+{
+    fake_hal_reset();
+    fake_hal_set_builtin_themes(false);
+    now_ms = START_MS;
+    fake_hal_set_milliseconds(now_ms);
+    app_start();
+    step();
+    CHECK(theme_store_package() == NULL);
+    CHECK_EQUAL(DEFAULT_THEME.colors->background, fake_hal_pixel(2, HAL_DISPLAY_HEIGHT - 1));
+    CHECK(title_is("Rippl"));
+}
+
+static void a_theme_file_draws_its_own_selection_box(void)
+{
+    start_app_wearing("ember.rippltheme", "Ember");
+    int row_top = DEFAULT_THEME.metrics.header_height;
+    CHECK_EQUAL(COLOR_RGB(0xf8, 0xa0, 0x30), fake_hal_pixel(1, row_top + 4));
+    CHECK_EQUAL(COLOR_RGB(0x38, 0x24, 0x18), fake_hal_pixel(4, row_top + 1));
+}
+
+static void a_theme_file_spaces_the_rows_it_draws(void)
+{
+    start_app_wearing("ember.rippltheme", "Ember");
+    int row_top = DEFAULT_THEME.metrics.header_height;
+    Color fill = COLOR_RGB(0x38, 0x24, 0x18);
+    CHECK(DEFAULT_THEME.metrics.row_height < 28);
+    CHECK_EQUAL(fill, fake_hal_pixel(4, row_top + 27));
+    CHECK(fill != fake_hal_pixel(4, row_top + 28));
+}
+
+static void a_theme_file_brings_its_icons_and_a_missing_one_brings_none(void)
+{
+    start_app_wearing("ember.rippltheme", "Ember");
+    const ThemeIcons *icons = theme_store_icons();
+    CHECK(icons != NULL);
+    CHECK_EQUAL(22, icons->masks[THEME_ICON_BATTERY].width);
+    CHECK_EQUAL(7, icons->masks[THEME_ICON_CHEVRON].width);
+    CHECK(icons->masks[THEME_ICON_CHEVRON].levels != NULL);
+    start_app_wearing("dark.rippltheme", "Dark");
+    CHECK(theme_store_icons() != NULL);
+    CHECK(theme_store_icons()->masks[THEME_ICON_BATTERY].levels == NULL);
+    start_app_wearing(NULL, "Ember");
+    CHECK(!theme_store_card());
+    CHECK(theme_store_icons()->masks[THEME_ICON_CHEVRON].levels == NULL);
+}
+
+enum {
+    PAPER_X = 10,
+    PAPER_Y = 162
+};
+
+static Color paper_pixel(void)
+{
+    return fake_hal_pixel(PAPER_X, PAPER_Y);
+}
+
+static void a_theme_file_paints_its_wallpaper_from_the_first_frame(void)
+{
+    start_app_wearing("ember.rippltheme", "Ember");
+    CHECK_EQUAL(COLOR_RGB(0x22, 0x18, 0x14), paper_pixel());
+    CHECK_EQUAL(COLOR_RGB(0x18, 0x12, 0x10), fake_hal_pixel(PAPER_X + 1, PAPER_Y));
+    CHECK(theme_store_wallpaper(false)->ready);
+}
+
+static void a_wiped_wallpaper_is_never_drawn_and_comes_back_on_the_next_step(void)
+{
+    start_app_wearing("ember.rippltheme", "Ember");
+    fake_hal_wipe_theme_assets();
+    app_show_notice("Busy", "Working");
+    CHECK_EQUAL(COLOR_RGB(0x18, 0x12, 0x10), paper_pixel());
+    CHECK(!theme_store_wallpaper(false)->ready);
+    step();
+    CHECK(theme_store_wallpaper(false)->ready);
+    CHECK_EQUAL(COLOR_RGB(0x22, 0x18, 0x14), paper_pixel());
+}
+
+static void a_wallpaper_that_fails_its_check_leaves_the_plain_background(void)
+{
+    uint32_t size = 0;
+    fake_hal_reset();
+    uint8_t *bytes = theme_fixture_on_card("ember.rippltheme", "Ember.rippltheme", &size);
+    bytes[size - 1] ^= 0x10;
+    remember_theme_file("Ember");
+    now_ms = START_MS;
+    fake_hal_set_milliseconds(now_ms);
+    app_start();
+    step();
+    step();
+    CHECK_EQUAL(COLOR_RGB(0x18, 0x12, 0x10), paper_pixel());
+    CHECK(!theme_store_wallpaper(false)->ready);
+    CHECK(theme_store_icons() != NULL);
+}
+
+static void a_small_wallpaper_serves_the_upright_screen_too(void)
+{
+    start_app_wearing("ember.rippltheme", "Ember");
+    CHECK(theme_store_wallpaper(true) != NULL);
+    start_app_wearing("dark.rippltheme", "Dark");
+    CHECK(theme_store_wallpaper(false) == NULL);
+    CHECK(theme_store_wallpaper(true) == NULL);
+}
+
+static void a_remembered_theme_file_that_is_gone_leaves_the_built_in_theme(void)
+{
+    start_app_wearing(NULL, "Ember");
+    CHECK_EQUAL(DEFAULT_THEME.colors->background, fake_hal_pixel(2, HAL_DISPLAY_HEIGHT - 1));
+}
+
+static void the_theme_file_record_is_one_of_the_player_files(void)
+{
+    start_on_a_fresh_card(HAL_RESERVE_CREATED);
+    CHECK_EQUAL(SETTINGS_FILE_SIZE, fake_hal_reserved_size(SETTINGS_STORE_PATH));
+}
+
+static void a_theme_worn_while_the_screen_is_idle_is_drawn_on_the_next_step(void)
+{
+    uint32_t size = 0;
+    start_app_with_library();
+    wait_ms(IDLE_MS);
+    theme_fixture_on_card("ember.rippltheme", "Ember.rippltheme", &size);
+    CHECK(theme_store_wear("Ember"));
+    step();
+    CHECK_EQUAL(COLOR_RGB(0x18, 0x12, 0x10), fake_hal_pixel(2, HAL_DISPLAY_HEIGHT - 1));
 }
 
 int main(void)
@@ -3598,8 +3844,8 @@ int main(void)
         TEST_CASE(the_frame_overlay_is_off_until_enabled_in_diagnostics),
         TEST_CASE(diagnostics_are_hidden_until_turned_on),
         TEST_CASE(a_debug_file_on_internal_storage_shows_diagnostics),
-        TEST_CASE(the_performance_overlay_takes_two_lines_in_landscape),
-        TEST_CASE(the_performance_overlay_takes_four_lines_in_portrait),
+        TEST_CASE(the_performance_overlay_takes_three_lines_in_landscape),
+        TEST_CASE(the_performance_overlay_takes_five_lines_in_portrait),
         TEST_CASE(the_performance_overlay_fits_the_screen),
         TEST_CASE(diagnostics_shows_the_firmware_version_from_the_hal),
         TEST_CASE(albums_open_from_the_library),
@@ -3789,6 +4035,19 @@ int main(void)
         TEST_CASE(the_usb_choice_lights_the_screen_and_keeps_the_audio_served),
         TEST_CASE(the_last_setting_asks_whether_to_prompt_on_usb),
         TEST_CASE(choosing_daylight_saving_keeps_the_time_shown),
+        TEST_CASE(a_remembered_theme_file_colours_the_screen_from_the_first_frame),
+        TEST_CASE(a_theme_file_offers_its_accents_and_the_flat_highlight),
+        TEST_CASE(without_its_built_in_themes_the_player_still_starts_dark),
+        TEST_CASE(a_theme_file_draws_its_own_selection_box),
+        TEST_CASE(a_theme_file_spaces_the_rows_it_draws),
+        TEST_CASE(a_theme_file_brings_its_icons_and_a_missing_one_brings_none),
+        TEST_CASE(a_theme_file_paints_its_wallpaper_from_the_first_frame),
+        TEST_CASE(a_wiped_wallpaper_is_never_drawn_and_comes_back_on_the_next_step),
+        TEST_CASE(a_wallpaper_that_fails_its_check_leaves_the_plain_background),
+        TEST_CASE(a_small_wallpaper_serves_the_upright_screen_too),
+        TEST_CASE(a_remembered_theme_file_that_is_gone_leaves_the_built_in_theme),
+        TEST_CASE(the_theme_file_record_is_one_of_the_player_files),
+        TEST_CASE(a_theme_worn_while_the_screen_is_idle_is_drawn_on_the_next_step),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

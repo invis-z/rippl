@@ -147,6 +147,23 @@ typedef enum HalFitState {
 bool hal_system_fit_start(const EqualizerCurve *curve, uint32_t rate, const EqualizerFit *seed,
                           uint32_t part, uint32_t parts);
 HalFitState hal_system_fit_poll(EqualizerFit *candidate, bool *found);
+
+enum {
+    HAL_THEME_MEMORY_BYTES = 1536,
+    HAL_THEME_ASSET_BYTES = 28224,
+    HAL_THEME_FILE_BYTES = 3072,
+    HAL_SCENE_MEMORY_BYTES = 7424
+};
+
+void *hal_system_theme_memory(uint32_t *size);
+uint32_t hal_system_builtin_theme_size(uint32_t theme);
+bool hal_system_builtin_theme_read(uint32_t theme, uint32_t offset, void *target, uint32_t length);
+
+void *hal_system_theme_assets(uint32_t *size);
+void *hal_system_theme_file(uint32_t *size);
+void *hal_system_scene_memory(uint32_t *size);
+uint32_t hal_system_scene_wipes(void);
+uint32_t hal_system_theme_asset_wipes(void);
 void *hal_system_borrow_scratch(uint32_t *size);
 void *hal_system_borrow_listing(uint32_t *size);
 void hal_system_return_scratch(void);
