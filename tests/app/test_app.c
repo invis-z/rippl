@@ -1897,6 +1897,76 @@ static void each_way_a_scan_runs_out_has_its_own_message(void)
     CHECK(rescan_message_is(SCAN_TOO_MANY, "Too many tracks for the player"));
     CHECK(rescan_message_is(SCAN_NO_ROOM, "No room for the library on the card"));
     CHECK(rescan_message_is(SCAN_CARD_UNREADABLE, "Couldn't read the card"));
+    CHECK(rescan_message_is(SCAN_CANCELLED, "Library scan cancelled"));
+    char text[64];
+    RescanOutcome partial = {
+        .result = SCAN_OK, .cover_result = SCAN_CANCELLED, .covers = {.albums = 5, .covers = 3}};
+    CHECK_EQUAL(0, strcmp("Cover scan cancelled (3 saved)",
+                          library_rescan_message(partial, text, sizeof text)));
+}
+
+static int back_press_injects;
+
+static void inject_one_back_press(void)
+{
+    if (back_press_injects == 0 && fake_hal_scratch_borrow_count() > 0) {
+        back_press_injects++;
+        fake_hal_queue_transition(KEY_BACK, true, now_ms);
+    }
+}
+
+static void inject_two_back_presses(void)
+{
+    if (back_press_injects < 2 && fake_hal_scratch_borrow_count() > 0) {
+        back_press_injects++;
+        fake_hal_queue_transition(KEY_BACK, true, now_ms);
+    }
+}
+
+static void pressing_back_once_does_not_cancel_a_rescan(void)
+{
+    start_app_with_library();
+    fake_hal_set_empty_card(true);
+    back_press_injects = 0;
+    fake_hal_set_keep_alive_hook(inject_one_back_press);
+    app_request_rescan();
+    step();
+    fake_hal_set_keep_alive_hook(NULL);
+    static SegmentStore store;
+    segment_store_open(&store, library_store_files());
+    CHECK_EQUAL(0u, segment_store_value(&store, LIBRARY_VALUE_FLAGS));
+    CHECK(!toast_is("Library scan cancelled"));
+}
+
+static void pressing_back_twice_cancels_a_rescan_and_shows_boot_toast_next_start(void)
+{
+    start_app_with_library();
+    fake_hal_set_empty_card(true);
+    back_press_injects = 0;
+    fake_hal_set_keep_alive_hook(inject_two_back_presses);
+    app_request_rescan();
+    step();
+    fake_hal_set_keep_alive_hook(NULL);
+    CHECK(toast_is("Library scan cancelled"));
+    static SegmentStore store;
+    segment_store_open(&store, library_store_files());
+    CHECK_EQUAL((uint32_t)LIBRARY_FLAG_SCAN_INCOMPLETE,
+                segment_store_value(&store, LIBRARY_VALUE_FLAGS));
+
+    int borrows_before = fake_hal_scratch_borrow_count();
+    restart_app();
+    CHECK(toast_is("Library scan incomplete. Rescan in Settings."));
+    step();
+    CHECK_EQUAL(borrows_before, fake_hal_scratch_borrow_count());
+
+    segment_store_open(&store, library_store_files());
+    segment_store_begin(&store);
+    segment_store_set_value(&store, LIBRARY_VALUE_FLAGS, LIBRARY_FLAG_COVERS_INCOMPLETE);
+    CHECK_EQUAL(SEGMENT_OK, segment_store_commit(&store));
+    restart_app();
+    CHECK(toast_is("Covers incomplete. Rescan in Settings."));
+    step();
+    CHECK_EQUAL(borrows_before, fake_hal_scratch_borrow_count());
 }
 
 static void a_rescan_borrows_the_idle_audio_buffer_for_its_listing(void)
@@ -4129,6 +4199,8 @@ int main(void)
         TEST_CASE(a_rescan_without_scratch_memory_says_so),
         TEST_CASE(a_rescan_borrows_the_idle_audio_buffer_for_its_listing),
         TEST_CASE(each_way_a_scan_runs_out_has_its_own_message),
+        TEST_CASE(pressing_back_once_does_not_cancel_a_rescan),
+        TEST_CASE(pressing_back_twice_cancels_a_rescan_and_shows_boot_toast_next_start),
         TEST_CASE(the_music_check_after_an_installed_update_skips_the_walk),
         TEST_CASE(a_fresh_card_gets_the_player_files_and_a_first_scan),
         TEST_CASE(a_card_that_has_the_files_is_not_rescanned),

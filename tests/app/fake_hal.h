@@ -31,6 +31,7 @@ uint32_t fake_hal_equalizer_fit_slot(void);
 int fake_hal_stall_test_count(void);
 int fake_hal_watchdog_test_count(void);
 int fake_hal_keep_alive_count(void);
+void fake_hal_set_keep_alive_hook(void (*hook)(void));
 void fake_hal_set_restart_pending(bool pending);
 void fake_hal_set_builtin_themes(bool present);
 void fake_hal_wipe_scene_memory(void);

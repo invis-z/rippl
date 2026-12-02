@@ -789,6 +789,68 @@ static void a_rebuild_without_room_keeps_the_old_library(void)
     fake_card_free(&rebuild_card);
 }
 
+typedef struct CancelAfter {
+    uint32_t remaining;
+} CancelAfter;
+
+static bool cancel_after(void *context)
+{
+    CancelAfter *state = context;
+    if (state->remaining == 0) {
+        return true;
+    }
+    state->remaining--;
+    return false;
+}
+
+static void a_cancelled_rebuild_keeps_the_old_library_and_marks_incomplete(void)
+{
+    static uint8_t memory[MEMORY_SIZE];
+    fake_card_init(&rebuild_card, UINT64_MAX);
+    ScanStats stats;
+    CHECK_EQUAL(SCAN_OK, rebuild(RIPPL_FIXTURE_DIR "/tags", &stats));
+    CHECK_EQUAL(0u, segment_store_value(&rebuild_store, LIBRARY_VALUE_FLAGS));
+
+    CancelAfter cancel = {.remaining = 2};
+    sim_storage_configure(RIPPL_FIXTURE_DIR "/scan_music", NULL);
+    cached_files.opens = 0;
+    segment_store_open(&rebuild_store, fake_card_files(&rebuild_card));
+    RebuildJob job = {
+        .scan =
+            {
+                .files = {open_dir, next_entry, close_dir, open_file, close_file, &cached_files},
+                .memory = memory,
+                .size = sizeof memory,
+                .cancel = {cancel_after, &cancel},
+            },
+        .store = &rebuild_store,
+        .fingerprint = {.complete = true,
+                        .first = 0x11223344u,
+                        .second = 0x55667788u,
+                        .entries = 9},
+        .firmware_id = 0xCAFEBABEu,
+    };
+    RebuildStats outcome;
+    CHECK_EQUAL(SCAN_CANCELLED, library_rebuild(&job, &outcome));
+
+    static SegmentStore reopened;
+    segment_store_open(&reopened, fake_card_files(&rebuild_card));
+    CHECK(segment_store_found(&reopened));
+    CHECK_EQUAL((uint32_t)LIBRARY_FLAG_SCAN_INCOMPLETE,
+                segment_store_value(&reopened, LIBRARY_VALUE_FLAGS));
+    CHECK_EQUAL(0x11223344u, segment_store_value(&reopened, LIBRARY_VALUE_FINGERPRINT_A));
+    CHECK_EQUAL(0x55667788u, segment_store_value(&reopened, LIBRARY_VALUE_FINGERPRINT_B));
+    CHECK_EQUAL(9u, segment_store_value(&reopened, LIBRARY_VALUE_FINGERPRINT_ENTRIES));
+    CHECK_EQUAL(0xCAFEBABEu, segment_store_value(&reopened, LIBRARY_VALUE_FIRMWARE));
+    check_committed("tags_library.db");
+
+    CHECK_EQUAL(SCAN_OK, rebuild(RIPPL_FIXTURE_DIR "/scan_music", &stats));
+    segment_store_open(&reopened, fake_card_files(&rebuild_card));
+    CHECK_EQUAL(0u, segment_store_value(&reopened, LIBRARY_VALUE_FLAGS));
+    check_committed("scan_music.db");
+    fake_card_free(&rebuild_card);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -803,6 +865,7 @@ int main(void)
         TEST_CASE(removed_and_added_files_are_handled),
         TEST_CASE(a_rebuild_commits_the_library_and_reuses_it_next_time),
         TEST_CASE(a_rebuild_without_room_keeps_the_old_library),
+        TEST_CASE(a_cancelled_rebuild_keeps_the_old_library_and_marks_incomplete),
         TEST_CASE(a_damaged_cache_is_ignored),
         TEST_CASE(a_folder_bigger_than_the_listing_is_read_in_batches),
         TEST_CASE(many_sibling_folders_fit_a_small_listing),

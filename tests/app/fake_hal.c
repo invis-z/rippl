@@ -111,6 +111,7 @@ typedef struct FakeHal {
     bool scratch_refused;
     int listing_borrows;
     int keep_alive_count;
+    void (*keep_alive_hook)(void);
     bool restart_pending;
     HalReserveResult reserve_result;
     const char *reserved_paths[FILE_CAPACITY];
@@ -1061,11 +1062,19 @@ int fake_hal_watchdog_test_count(void)
 void hal_system_keep_alive(void)
 {
     fake.keep_alive_count++;
+    if (fake.keep_alive_hook != NULL) {
+        fake.keep_alive_hook();
+    }
 }
 
 int fake_hal_keep_alive_count(void)
 {
     return fake.keep_alive_count;
+}
+
+void fake_hal_set_keep_alive_hook(void (*hook)(void))
+{
+    fake.keep_alive_hook = hook;
 }
 
 HalLoopCycles hal_system_loop_cycles(void)

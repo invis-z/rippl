@@ -17,6 +17,7 @@ typedef struct RescanOutcome {
 typedef struct RescanProgress {
     void (*tracks)(uint32_t files, uint32_t tracks);
     void (*covers)(uint32_t done, uint32_t total);
+    bool (*cancel)(void);
 } RescanProgress;
 
 RescanOutcome library_rescan_run(LibraryStore *store, const FolderRoles *roles,

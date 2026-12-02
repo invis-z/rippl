@@ -1,6 +1,20 @@
 #include "app/app.h"
 
 #include "app_state.h"
+#include "library/store_layout.h"
+
+enum {
+    RESCAN_CANCEL_WINDOW_MS = 3000
+};
+
+typedef struct RescanCancelState {
+    bool covers;
+    bool armed;
+    bool confirmed;
+    uint32_t armed_ms;
+} RescanCancelState;
+
+static RescanCancelState rescan_cancel;
 
 static void number_text(char *text, size_t capacity, uint32_t value);
 
@@ -26,6 +40,13 @@ void app_report_card_files(CardFilesReport files, uint32_t now_ms)
         app.clock_question = true;
     } else if (music_check_firmware_is_new(&app.library.segments)) {
         app.music_check_requested = true;
+    } else if (!files.card_full && segment_store_found(&app.library.segments)) {
+        uint32_t flags = segment_store_value(&app.library.segments, LIBRARY_VALUE_FLAGS);
+        if ((flags & LIBRARY_FLAG_SCAN_INCOMPLETE) != 0) {
+            toast_show(&app.toast, i18n_text(STR_RESCAN_BOOT_SCAN_INCOMPLETE), now_ms);
+        } else if ((flags & LIBRARY_FLAG_COVERS_INCOMPLETE) != 0) {
+            toast_show(&app.toast, i18n_text(STR_RESCAN_BOOT_COVERS_INCOMPLETE), now_ms);
+        }
     }
 }
 
@@ -88,9 +109,40 @@ static void number_text(char *text, size_t capacity, uint32_t value)
     string_builder_append_unsigned(&builder, value);
 }
 
+static bool poll_rescan_cancel(void)
+{
+    if (rescan_cancel.confirmed) {
+        return true;
+    }
+    uint32_t now_ms = hal_clock_milliseconds();
+    if (rescan_cancel.armed && now_ms - rescan_cancel.armed_ms >= RESCAN_CANCEL_WINDOW_MS) {
+        rescan_cancel.armed = false;
+    }
+    HalKeyTransition transition;
+    while (hal_input_next_transition(&transition)) {
+        if (!transition.pressed || transition.key != KEY_BACK) {
+            continue;
+        }
+        StringId title = rescan_cancel.covers ? STR_RESCAN_COVERS_TITLE : STR_RESCAN_TITLE;
+        if (rescan_cancel.armed && now_ms - rescan_cancel.armed_ms < RESCAN_CANCEL_WINDOW_MS) {
+            rescan_cancel.confirmed = true;
+            app_show_notice(i18n_text(title), i18n_text(STR_RESCAN_CANCELLING));
+            return true;
+        }
+        rescan_cancel.armed = true;
+        rescan_cancel.armed_ms = now_ms;
+        StringId warning = rescan_cancel.covers ? STR_RESCAN_CANCEL_COVERS : STR_RESCAN_CANCEL_SCAN;
+        app_show_notice(i18n_text(title), i18n_text(warning));
+    }
+    return false;
+}
+
 static void show_rescan_progress(uint32_t files, uint32_t tracks)
 {
     static uint32_t shown_ms;
+    if (poll_rescan_cancel() || rescan_cancel.armed) {
+        return;
+    }
     uint32_t now_ms = hal_clock_milliseconds();
     if (files > 1 && now_ms - shown_ms < RESCAN_PROGRESS_MS) {
         return;
@@ -108,6 +160,14 @@ static void show_rescan_progress(uint32_t files, uint32_t tracks)
 static void show_cover_progress(uint32_t done, uint32_t total)
 {
     static uint32_t shown_ms;
+    if (!rescan_cancel.covers) {
+        rescan_cancel.covers = true;
+        rescan_cancel.armed = false;
+        shown_ms = 0;
+    }
+    if (poll_rescan_cancel() || rescan_cancel.armed) {
+        return;
+    }
     uint32_t now_ms = hal_clock_milliseconds();
     if (done > 0 && done < total && now_ms - shown_ms < RESCAN_PROGRESS_MS) {
         return;
@@ -138,14 +198,18 @@ void app_explain_refusals(uint32_t now_ms)
 
 void app_run_rescan(void)
 {
+    hal_input_drop_presses();
+    rescan_cancel = (RescanCancelState){0};
     app_show_notice(i18n_text(STR_RESCAN_TITLE), i18n_text(STR_RESCAN_STARTING));
-    RescanProgress progress = {show_rescan_progress, show_cover_progress};
+    RescanProgress progress = {show_rescan_progress, show_cover_progress, poll_rescan_cancel};
     RescanOutcome outcome =
         library_rescan_run(&app.library, &app.settings.settings.folder_roles, progress);
     static char message[MESSAGE_TEXT_CAPACITY];
     const char *text = library_rescan_message(outcome, message, sizeof message);
     if (outcome.result == SCAN_OK) {
         app_prepare_equalizer_fits();
+        app_start();
+    } else if (outcome.result == SCAN_CANCELLED) {
         app_start();
     }
     app_wake();

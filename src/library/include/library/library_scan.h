@@ -34,6 +34,11 @@ typedef struct ScanProgress {
     void *context;
 } ScanProgress;
 
+typedef struct ScanCancel {
+    bool (*check)(void *context);
+    void *context;
+} ScanCancel;
+
 typedef enum ScanResult {
     SCAN_OK,
     SCAN_NO_MUSIC_ROOT,
@@ -46,7 +51,8 @@ typedef enum ScanResult {
     SCAN_NO_CODE,
     SCAN_RESTART_NEEDED,
     SCAN_NO_SCRATCH,
-    SCAN_CARD_UNREADABLE
+    SCAN_CARD_UNREADABLE,
+    SCAN_CANCELLED
 } ScanResult;
 
 typedef struct ScanStats {
@@ -74,6 +80,7 @@ typedef struct ScanJob {
     ByteSink sink;
     uint32_t capacity;
     ScanProgress progress;
+    ScanCancel cancel;
     ScanCache *cache;
     const FolderRoles *roles;
 } ScanJob;

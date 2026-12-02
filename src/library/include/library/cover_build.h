@@ -19,6 +19,7 @@ typedef struct CoverJob {
     void *memory;
     uint32_t size;
     CoverProgress progress;
+    ScanCancel cancel;
 } CoverJob;
 
 typedef struct CoverStats {

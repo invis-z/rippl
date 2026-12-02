@@ -590,20 +590,35 @@ static void cover_album(CoverState *state, const CoverJob *job, uint32_t album, 
     stats->missing += row[0] == COVER_NONE;
 }
 
-static ScanResult walk(CoverState *state, const CoverJob *job, CoverStats *stats)
+static ScanResult walk(CoverState *state, const CoverJob *job, CoverStats *stats, bool *cancelled)
 {
     uint64_t last_key = 0;
     uint32_t row[2] = {COVER_NONE, 0};
     bool favorite = false;
+    *cancelled = false;
     for (uint32_t position = 0; position < state->new_keys.count; position++) {
-        report(job, position, stats->albums);
+        if (!*cancelled) {
+            report(job, position, stats->albums);
+            if (job->cancel.check != NULL && job->cancel.check(job->cancel.context)) {
+                *cancelled = true;
+            }
+        }
         const uint8_t *entry = row_at(&state->new_keys, position);
         if (entry == NULL) {
             return SCAN_WRITE_FAILED;
         }
         uint64_t key = key_of(entry);
         if (position == 0 || key != last_key) {
-            cover_album(state, job, bytes_get32(entry + 8), key, row, &favorite, stats);
+            if (*cancelled) {
+                uint32_t old_slot = COVER_NONE;
+                uint32_t old_stamp = 0;
+                (void)old_album(state, job->store, key, &old_slot, &old_stamp, &favorite);
+                row[0] = COVER_NONE;
+                row[1] = 0;
+                stats->missing++;
+            } else {
+                cover_album(state, job, bytes_get32(entry + 8), key, row, &favorite, stats);
+            }
         }
         ScanResult result = put_row(state, job->store, row[0], favorite, row[1]);
         if (result != SCAN_OK) {
@@ -611,7 +626,9 @@ static ScanResult walk(CoverState *state, const CoverJob *job, CoverStats *stats
         }
         last_key = key;
     }
-    report(job, stats->albums, stats->albums);
+    if (!*cancelled) {
+        report(job, stats->albums, stats->albums);
+    }
     return flush_sector(state, job->store);
 }
 
@@ -671,7 +688,8 @@ ScanResult cover_build(const CoverJob *job, CoverStats *stats)
     open_old(state, store);
     choose_stream(state, store);
     segment_store_start(store, LIBRARY_STREAM_ALBUM_TABLE, SEGMENT_POOL_LIBRARY);
-    ScanResult result = walk(state, job, stats);
+    bool cancelled = false;
+    ScanResult result = walk(state, job, stats, &cancelled);
     if (result != SCAN_OK) {
         undo(store);
         return result;
@@ -686,5 +704,8 @@ ScanResult cover_build(const CoverJob *job, CoverStats *stats)
                         .length = state->out_sectors * ALBUM_TABLE_SECTOR_BYTES});
     segment_store_set_value(store, LIBRARY_VALUE_COVERS, state->stream);
     segment_store_set_value(store, LIBRARY_VALUE_COVER_SLOTS, state->slots);
+    if (cancelled) {
+        return SCAN_CANCELLED;
+    }
     return state->full_card ? SCAN_NO_ROOM : SCAN_OK;
 }

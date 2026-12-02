@@ -736,6 +736,81 @@ static void favourites_survive_rebuild_and_cover_segments_have_rpcv_header(void)
     CHECK(!covers_album_is_favorite(&covers, &library, delta_after));
 }
 
+typedef struct CoverCancelState {
+    bool in_covers;
+    uint32_t cancel_at;
+    uint32_t done;
+} CoverCancelState;
+
+static void note_cover_progress(void *context, uint32_t done, uint32_t total)
+{
+    (void)total;
+    CoverCancelState *state = context;
+    state->in_covers = true;
+    state->done = done;
+}
+
+static bool cancel_in_covers(void *context)
+{
+    CoverCancelState *state = context;
+    return state->in_covers && state->done >= state->cancel_at;
+}
+
+static void cancelling_cover_build_saves_partial_covers_and_preserves_favorites(void)
+{
+    static uint8_t memory[MEMORY_SIZE];
+    CoverStats stats;
+    three_albums();
+    CHECK_EQUAL(SCAN_OK, rescan(&stats));
+    uint32_t gamma = album_named("Gamma");
+    Covers covers;
+    CHECK(covers_open(&covers, &store, library_count(&library, LIBRARY_ALBUMS)));
+    bool fav = false;
+    CHECK(covers_toggle_album_favorite(&covers, &library, gamma, &fav));
+    CHECK(fav);
+
+    add_album("Delta", WHITE);
+    CoverCancelState cancel = {.in_covers = false, .cancel_at = 1, .done = 0};
+    ScanFileSystem files = {card_open_dir,  card_next_entry, card_close_dir,
+                            card_open_file, card_close_file, NULL};
+    segment_store_open(&store, fake_card_files(&segment_card));
+    RebuildJob job = {
+        .scan = {.files = files,
+                 .memory = memory,
+                 .size = sizeof memory,
+                 .cancel = {cancel_in_covers, &cancel}},
+        .store = &store,
+        .covers = {note_cover_progress, &cancel},
+    };
+    RebuildStats rebuild;
+    CHECK_EQUAL(SCAN_OK, library_rebuild(&job, &rebuild));
+    CHECK_EQUAL(SCAN_CANCELLED, rebuild.cover_result);
+    CHECK_EQUAL(4u, rebuild.covers.albums);
+    CHECK_EQUAL(1u, rebuild.covers.covers);
+    CHECK_EQUAL(3u, rebuild.covers.missing);
+    CHECK_EQUAL((uint32_t)LIBRARY_FLAG_COVERS_INCOMPLETE,
+                segment_store_value(&store, LIBRARY_VALUE_FLAGS));
+
+    uint32_t saved = 0;
+    saved += cover_pixel("Alpha") == RED.pixel;
+    saved += cover_pixel("Beta") == GREEN.pixel;
+    saved += cover_pixel("Gamma") == BLUE.pixel;
+    saved += cover_pixel("Delta") == WHITE.pixel;
+    CHECK_EQUAL(1u, saved);
+
+    uint32_t gamma_after = album_named("Gamma");
+    CHECK(covers_open(&covers, &store, library_count(&library, LIBRARY_ALBUMS)));
+    CHECK(covers_album_is_favorite(&covers, &library, gamma_after));
+
+    CHECK_EQUAL(SCAN_OK, rescan(&stats));
+    CHECK_EQUAL(0u, segment_store_value(&store, LIBRARY_VALUE_FLAGS));
+    CHECK_EQUAL(4u, stats.covers);
+    CHECK_EQUAL(RED.pixel, cover_pixel("Alpha"));
+    CHECK_EQUAL(GREEN.pixel, cover_pixel("Beta"));
+    CHECK_EQUAL(BLUE.pixel, cover_pixel("Gamma"));
+    CHECK_EQUAL(WHITE.pixel, cover_pixel("Delta"));
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -751,6 +826,7 @@ int main(void)
         TEST_CASE(opus_art_is_decoded_and_kept),
         TEST_CASE(albums_sharing_a_folder_find_art_in_later_tracks),
         TEST_CASE(favourites_survive_rebuild_and_cover_segments_have_rpcv_header),
+        TEST_CASE(cancelling_cover_build_saves_partial_covers_and_preserves_favorites),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

@@ -135,6 +135,13 @@ static void report_covers(void *context, uint32_t done, uint32_t total)
     }
 }
 
+static bool check_cancel(void *context)
+{
+    RescanFiles *rescan = context;
+    hal_system_keep_alive();
+    return rescan->progress.cancel != NULL && rescan->progress.cancel();
+}
+
 static bool music_root_exists(void)
 {
     HalDir dir;
@@ -219,6 +226,7 @@ RescanOutcome library_rescan_run(LibraryStore *store, const FolderRoles *roles,
                 .listing = listing,
                 .listing_size = listing_size,
                 .progress = {report, &files},
+                .cancel = {check_cancel, &files},
                 .roles = active_roles,
             },
         .store = &store->segments,
@@ -259,6 +267,8 @@ static const char *error_text(ScanResult result)
         return i18n_text(STR_RESCAN_RESTART_NEEDED);
     case SCAN_CARD_UNREADABLE:
         return i18n_text(STR_RESCAN_CARD_UNREADABLE);
+    case SCAN_CANCELLED:
+        return i18n_text(STR_RESCAN_CANCELLED);
     }
     return "";
 }
@@ -290,6 +300,14 @@ const char *library_rescan_message(RescanOutcome outcome, char *text, uint32_t c
 {
     if (outcome.result != SCAN_OK) {
         return error_text(outcome.result);
+    }
+    if (outcome.cover_result == SCAN_CANCELLED) {
+        char covers[NUMBER_CAPACITY];
+        number_text(covers, sizeof covers, outcome.covers.covers);
+        const char *arguments[] = {covers};
+        StringBuilder builder = string_builder_make(text, capacity);
+        i18n_format(&builder, STR_RESCAN_COVERS_CANCELLED, arguments, 1);
+        return text;
     }
     char tracks[NUMBER_CAPACITY];
     char covers[NUMBER_CAPACITY];
