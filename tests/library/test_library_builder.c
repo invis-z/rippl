@@ -601,16 +601,29 @@ static void a_featured_artist_stays_with_the_album(void)
     free(opened.built.output.bytes);
 }
 
-static void a_tie_goes_to_the_artist_first_in_order(void)
+static void a_split_or_compilation_uses_various_artists(void)
 {
-    const BuilderTrack tracks[] = {
+    const BuilderTrack split[] = {
         guessed("Duo/Split/01.flac", "Second", "Split", 1),
         guessed("Duo/Split/02.flac", "First", "Split", 2),
     };
     Opened opened;
-    build_tracks(tracks, sizeof tracks / sizeof tracks[0], &opened);
+    build_tracks(split, sizeof split / sizeof split[0], &opened);
     CHECK_EQUAL(1, library_count(&opened.library, LIBRARY_ALBUMS));
-    CHECK(album_is(&opened, 0, "First", 2));
+    CHECK(album_is(&opened, 0, "Various Artists", 2));
+    free(opened.built.output.bytes);
+
+    const BuilderTrack compilation[] = {
+        guessed("OST/Mix/01.flac", "Alpha", "Mix", 1),
+        guessed("OST/Mix/02.flac", "Alpha", "Mix", 2),
+        guessed("OST/Mix/03.flac", "Beta", "Mix", 3),
+        guessed("OST/Mix/04.flac", "Gamma", "Mix", 4),
+    };
+    build_tracks(compilation, sizeof compilation / sizeof compilation[0], &opened);
+    CHECK_EQUAL(1, library_count(&opened.library, LIBRARY_ALBUMS));
+    CHECK(album_is(&opened, 0, "Various Artists", 4));
+    CHECK_EQUAL(1, library_count(&opened.library, LIBRARY_ALBUM_ARTISTS));
+    CHECK_EQUAL(3, library_count(&opened.library, LIBRARY_ARTISTS));
     free(opened.built.output.bytes);
 }
 
@@ -647,7 +660,7 @@ int main(void)
         TEST_CASE(an_empty_library_still_writes_a_valid_header),
         TEST_CASE(a_books_chapter_count_reaches_its_track_record),
         TEST_CASE(a_featured_artist_stays_with_the_album),
-        TEST_CASE(a_tie_goes_to_the_artist_first_in_order),
+        TEST_CASE(a_split_or_compilation_uses_various_artists),
         TEST_CASE(tagged_album_artists_and_other_folders_keep_their_albums),
     };
     int result = test_run_all(cases, TEST_CASE_COUNT(cases));
