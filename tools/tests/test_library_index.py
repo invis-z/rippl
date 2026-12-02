@@ -231,12 +231,19 @@ class GuessedAlbumArtistTest(unittest.TestCase):
         ])
         self.assertEqual([("Hurry Up Tomorrow", "The Weeknd", 3)], albums)
 
-    def test_a_tie_goes_to_the_artist_first_in_order(self):
-        albums = self.album_artists_of([
+    def test_a_split_or_compilation_uses_various_artists(self):
+        split = self.album_artists_of([
             guessed_track("D/Split/01.flac", "Second", "Split"),
             guessed_track("D/Split/02.flac", "First", "Split"),
         ])
-        self.assertEqual([("Split", "First", 2)], albums)
+        self.assertEqual([("Split", "Various Artists", 2)], split)
+        compilation = self.album_artists_of([
+            guessed_track("OST/Mix/01.flac", "Alpha", "Mix"),
+            guessed_track("OST/Mix/02.flac", "Alpha", "Mix"),
+            guessed_track("OST/Mix/03.flac", "Beta", "Mix"),
+            guessed_track("OST/Mix/04.flac", "Gamma", "Mix"),
+        ])
+        self.assertEqual([("Mix", "Various Artists", 4)], compilation)
 
     def test_other_folders_keep_their_albums(self):
         albums = self.album_artists_of([

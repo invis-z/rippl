@@ -160,7 +160,14 @@ static bool emit_guesses(BuilderState *state, Prepared *prepared, Region *guesse
     return closed;
 }
 
-static bool decide(BuilderState *state, Region sorted, Region *decisions)
+static const char VARIOUS_ARTISTS[] = "Various Artists";
+
+enum {
+    VARIOUS_ARTISTS_LENGTH = sizeof VARIOUS_ARTISTS - 1
+};
+
+static bool decide(BuilderState *state, Region sorted, uint32_t various_offset, bool *used_various,
+                   Region *decisions)
 {
     uint32_t mark = state->arena.used;
     Stream stream;
@@ -177,6 +184,8 @@ static bool decide(BuilderState *state, Region sorted, Region *decisions)
         for (uint32_t index = 0; index < (uint16_t)bytes_get16(stream.record); index++) {
             album[index] = stream.record[index];
         }
+        uint32_t total_count = 0;
+        uint32_t distinct_artists = 0;
         uint32_t best_count = 0;
         uint8_t best[DECISION_SIZE] = {0};
         while (stream.live && same_album(album, stream.record) == 0) {
@@ -191,11 +200,20 @@ static bool decide(BuilderState *state, Region sorted, Region *decisions)
                     return false;
                 }
             }
+            total_count += count;
+            if ((uint16_t)bytes_get16(artist + 18) > 0) {
+                distinct_artists++;
+            }
             if (count > best_count) {
                 best_count = count;
                 bytes_put32(best, bytes_get32(artist + 10));
                 bytes_put16(best + 4, (uint16_t)bytes_get16(artist + 14));
             }
+        }
+        if (distinct_artists >= 2 && best_count * 2 <= total_count) {
+            bytes_put32(best, various_offset);
+            bytes_put16(best + 4, VARIOUS_ARTISTS_LENGTH);
+            *used_various = true;
         }
         if (!out_put(&tail.out, best, sizeof best)) {
             return false;
@@ -287,6 +305,12 @@ static bool rewrite_rows(BuilderState *state, Region sorted)
 
 bool builder_guess_album_artists(BuilderState *state, Prepared *prepared)
 {
+    uint32_t initial_mark = state->store.end;
+    Region various = store_take(&state->store, (VARIOUS_ARTISTS_LENGTH + 3u) & ~3u);
+    if (state->store.failed ||
+        !store_write(&state->store, various.offset, VARIOUS_ARTISTS, VARIOUS_ARTISTS_LENGTH)) {
+        return false;
+    }
     uint32_t store_mark = state->store.end;
     Region guesses;
     uint32_t count = 0;
@@ -294,17 +318,19 @@ bool builder_guess_album_artists(BuilderState *state, Prepared *prepared)
         return false;
     }
     if (count == 0) {
-        state->store.end = store_mark;
+        state->store.end = initial_mark;
         return true;
     }
     Region sorted;
     Region decisions;
     Region assignments;
     Region ordered;
-    bool done =
-        builder_sort(state, guesses, by_album_artist_track, &sorted) &&
-        decide(state, sorted, &decisions) && assign(state, sorted, decisions, &assignments) &&
-        builder_sort(state, assignments, by_track, &ordered) && rewrite_rows(state, ordered);
-    state->store.end = store_mark;
+    bool used_various = false;
+    bool done = builder_sort(state, guesses, by_album_artist_track, &sorted) &&
+                decide(state, sorted, various.offset, &used_various, &decisions) &&
+                assign(state, sorted, decisions, &assignments) &&
+                builder_sort(state, assignments, by_track, &ordered) &&
+                rewrite_rows(state, ordered);
+    state->store.end = used_various ? store_mark : initial_mark;
     return done;
 }

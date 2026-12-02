@@ -601,9 +601,14 @@ def guess_album_artists(track_infos):
     for members in groups.values():
         votes = Counter(sort_key(track_infos[index].artist) for index in members)
         best = min(votes, key=lambda key: (-votes[key], key))
-        first = next(index for index in members if sort_key(track_infos[index].artist) == best)
+        distinct_artists = sum(1 for key in votes if key)
+        if distinct_artists >= 2 and votes[best] * 2 <= len(members):
+            chosen = "Various Artists"
+        else:
+            first = next(index for index in members if sort_key(track_infos[index].artist) == best)
+            chosen = track_infos[first].artist
         for index in members:
-            guessed[index] = replace(track_infos[index], album_artist=track_infos[first].artist,
+            guessed[index] = replace(track_infos[index], album_artist=chosen,
                                      album_artist_guessed=False)
     return guessed
 
