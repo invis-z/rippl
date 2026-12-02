@@ -37,6 +37,18 @@ static bool read_working(void *context, uint32_t offset, void *buffer, uint32_t 
     return segment_store_read_working(context, LIBRARY_STREAM_INDEX, offset, buffer, length);
 }
 
+static void record_identity(SegmentStore *store, const RebuildJob *job)
+{
+    if (job->fingerprint.complete) {
+        segment_store_set_value(store, LIBRARY_VALUE_FINGERPRINT_A, job->fingerprint.first);
+        segment_store_set_value(store, LIBRARY_VALUE_FINGERPRINT_B, job->fingerprint.second);
+        segment_store_set_value(store, LIBRARY_VALUE_FINGERPRINT_ENTRIES, job->fingerprint.entries);
+    }
+    if (job->firmware_id != 0) {
+        segment_store_set_value(store, LIBRARY_VALUE_FIRMWARE, job->firmware_id);
+    }
+}
+
 static ScanResult build_tables(const RebuildJob *job, RebuildStats *stats)
 {
     Library library;
@@ -50,7 +62,8 @@ static ScanResult build_tables(const RebuildJob *job, RebuildStats *stats)
                        .store = store,
                        .memory = job->scan.memory,
                        .size = job->scan.size,
-                       .progress = job->covers};
+                       .progress = job->covers,
+                       .cancel = job->scan.cancel};
     ScanResult cover_result = cover_build(&covers, &stats->covers);
     (void)bookmark_table_rebuild(store, &library, job->scan.memory, job->scan.size);
     return cover_result;
@@ -94,6 +107,17 @@ ScanResult library_rebuild(const RebuildJob *job, RebuildStats *rebuild)
     ScanResult result = library_scan(&scan, stats);
     segment_scratch_finish(scratch);
     SegmentResult results[4] = {scratch->result, next_io.result, index_io.result, SEGMENT_OK};
+    if (result == SCAN_CANCELLED) {
+        segment_store_cancel(store);
+        segment_store_begin(store);
+        uint32_t flags = segment_store_value(store, LIBRARY_VALUE_FLAGS);
+        segment_store_set_value(store, LIBRARY_VALUE_FLAGS, flags | LIBRARY_FLAG_SCAN_INCOMPLETE);
+        record_identity(store, job);
+        if (segment_store_commit(store) != SEGMENT_OK) {
+            segment_store_cancel(store);
+        }
+        return SCAN_CANCELLED;
+    }
     if (result == SCAN_OK) {
         segment_store_set_region(
             store, LIBRARY_REGION_INDEX,
@@ -101,15 +125,10 @@ ScanResult library_rebuild(const RebuildJob *job, RebuildStats *rebuild)
         segment_store_set_value(store, LIBRARY_VALUE_SCAN_CACHE, next);
         segment_store_drop(store, previous);
         rebuild->cover_result = build_tables(job, rebuild);
-        if (job->fingerprint.complete) {
-            segment_store_set_value(store, LIBRARY_VALUE_FINGERPRINT_A, job->fingerprint.first);
-            segment_store_set_value(store, LIBRARY_VALUE_FINGERPRINT_B, job->fingerprint.second);
-            segment_store_set_value(store, LIBRARY_VALUE_FINGERPRINT_ENTRIES,
-                                    job->fingerprint.entries);
-        }
-        if (job->firmware_id != 0) {
-            segment_store_set_value(store, LIBRARY_VALUE_FIRMWARE, job->firmware_id);
-        }
+        uint32_t flags =
+            rebuild->cover_result == SCAN_CANCELLED ? LIBRARY_FLAG_COVERS_INCOMPLETE : 0u;
+        segment_store_set_value(store, LIBRARY_VALUE_FLAGS, flags);
+        record_identity(store, job);
         results[3] = segment_store_commit(store);
         result = results[3] == SEGMENT_OK ? SCAN_OK : SCAN_WRITE_FAILED;
     }

@@ -33,6 +33,11 @@ void app_show_notice(const char *title, const char *message)
     show_notice(title, message, app_draw_notice);
 }
 
+const char *app_notice_message(void)
+{
+    return app.notice.config.message;
+}
+
 static void draw_usb_status(Canvas *canvas)
 {
     StatusBarState status = app_current_status_bar();

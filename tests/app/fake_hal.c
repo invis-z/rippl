@@ -109,6 +109,7 @@ typedef struct FakeHal {
     bool scratch_refused;
     int listing_borrows;
     int keep_alive_count;
+    void (*keep_alive_hook)(void);
     bool restart_pending;
     HalReserveResult reserve_result;
     const char *reserved_paths[FILE_CAPACITY];
@@ -980,11 +981,19 @@ const uint8_t *fake_hal_file_bytes(const char *path, uint32_t *size)
 void hal_system_keep_alive(void)
 {
     fake.keep_alive_count++;
+    if (fake.keep_alive_hook != NULL) {
+        fake.keep_alive_hook();
+    }
 }
 
 int fake_hal_keep_alive_count(void)
 {
     return fake.keep_alive_count;
+}
+
+void fake_hal_set_keep_alive_hook(void (*hook)(void))
+{
+    fake.keep_alive_hook = hook;
 }
 
 int fake_hal_core1_accel_count(void)

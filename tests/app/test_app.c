@@ -1945,6 +1945,198 @@ static void each_way_a_scan_runs_out_has_its_own_message(void)
     CHECK(rescan_message_is(SCAN_TOO_MANY, "Too many tracks for the player"));
     CHECK(rescan_message_is(SCAN_NO_ROOM, "No room for the library on the card"));
     CHECK(rescan_message_is(SCAN_CARD_UNREADABLE, "Couldn't read the card"));
+    CHECK(rescan_message_is(SCAN_CANCELLED, "Library scan cancelled"));
+    char text[64];
+    RescanOutcome partial = {
+        .result = SCAN_OK, .cover_result = SCAN_CANCELLED, .covers = {.albums = 5, .covers = 3}};
+    CHECK_EQUAL(0, strcmp("Cover scan cancelled (3 saved)",
+                          library_rescan_message(partial, text, sizeof text)));
+}
+
+static int back_press_injects;
+
+static void inject_one_back_press(void)
+{
+    if (back_press_injects == 0 && fake_hal_scratch_borrow_count() > 0) {
+        back_press_injects++;
+        fake_hal_queue_transition(KEY_BACK, true, now_ms);
+    }
+}
+
+static void inject_two_back_presses(void)
+{
+    if (back_press_injects < 2 && fake_hal_scratch_borrow_count() > 0) {
+        back_press_injects++;
+        fake_hal_queue_transition(KEY_BACK, true, now_ms);
+    }
+}
+
+static void pressing_back_once_does_not_cancel_a_rescan(void)
+{
+    start_app_with_library();
+    fake_hal_set_empty_card(true);
+    back_press_injects = 0;
+    fake_hal_set_keep_alive_hook(inject_one_back_press);
+    app_request_rescan();
+    step();
+    fake_hal_set_keep_alive_hook(NULL);
+    static SegmentStore store;
+    segment_store_open(&store, library_store_files());
+    CHECK_EQUAL(0u, segment_store_value(&store, LIBRARY_VALUE_FLAGS));
+    CHECK(!toast_is("Library scan cancelled"));
+}
+
+static void pressing_back_twice_cancels_a_rescan_and_shows_boot_toast_next_start(void)
+{
+    start_app_with_library();
+    fake_hal_set_empty_card(true);
+    back_press_injects = 0;
+    fake_hal_set_keep_alive_hook(inject_two_back_presses);
+    app_request_rescan();
+    step();
+    fake_hal_set_keep_alive_hook(NULL);
+    CHECK(toast_is("Library scan cancelled"));
+    static SegmentStore store;
+    segment_store_open(&store, library_store_files());
+    CHECK_EQUAL((uint32_t)LIBRARY_FLAG_SCAN_INCOMPLETE,
+                segment_store_value(&store, LIBRARY_VALUE_FLAGS));
+
+    int borrows_before = fake_hal_scratch_borrow_count();
+    restart_app();
+    CHECK(toast_is("Library scan incomplete. Rescan in Settings."));
+    step();
+    CHECK_EQUAL(borrows_before, fake_hal_scratch_borrow_count());
+
+    segment_store_open(&store, library_store_files());
+    segment_store_begin(&store);
+    segment_store_set_value(&store, LIBRARY_VALUE_FLAGS, LIBRARY_FLAG_COVERS_INCOMPLETE);
+    CHECK_EQUAL(SEGMENT_OK, segment_store_commit(&store));
+    restart_app();
+    CHECK(toast_is("Covers incomplete. Rescan in Settings."));
+    step();
+    CHECK_EQUAL(borrows_before, fake_hal_scratch_borrow_count());
+}
+
+static bool notice_is(const char *expected)
+{
+    return app_notice_message() != NULL && strcmp(expected, app_notice_message()) == 0;
+}
+
+static int timeout_hook_stage;
+static bool timeout_saw_warning;
+static bool timeout_saw_reverted;
+
+static void scan_cancel_timeout_hook(void)
+{
+    const char *warning = i18n_text(STR_RESCAN_CANCEL_SCAN);
+    if (fake_hal_scratch_borrow_count() == 0) {
+        return;
+    }
+    if (timeout_hook_stage == 0) {
+        timeout_hook_stage = 1;
+        fake_hal_queue_transition(KEY_BACK, true, now_ms);
+        return;
+    }
+    if (timeout_hook_stage == 1 && notice_is(warning)) {
+        timeout_saw_warning = true;
+        timeout_hook_stage = 2;
+        now_ms += 3000;
+        fake_hal_set_milliseconds(now_ms);
+        return;
+    }
+    if (timeout_hook_stage == 2 && app_notice_message() != NULL && !notice_is(warning) &&
+        (notice_is(i18n_text(STR_RESCAN_STARTING)) ||
+         strstr(app_notice_message(), "tracks so far") != NULL)) {
+        timeout_saw_reverted = true;
+        timeout_hook_stage = 3;
+        fake_hal_queue_transition(KEY_BACK, true, now_ms);
+    }
+}
+
+static void cover_cancel_timeout_hook(void)
+{
+    const char *warning = i18n_text(STR_RESCAN_CANCEL_COVERS);
+    if (fake_hal_scratch_borrow_count() == 0) {
+        return;
+    }
+    if (timeout_hook_stage == 0 && notice_is("0 of 3 albums")) {
+        timeout_hook_stage = 1;
+        fake_hal_queue_transition(KEY_BACK, true, now_ms);
+        return;
+    }
+    if (timeout_hook_stage == 1 && notice_is(warning)) {
+        timeout_saw_warning = true;
+        timeout_hook_stage = 2;
+        now_ms += 3000;
+        fake_hal_set_milliseconds(now_ms);
+        return;
+    }
+    if (timeout_hook_stage == 2 && app_notice_message() != NULL && !notice_is(warning) &&
+        strstr(app_notice_message(), "of 3 albums") != NULL) {
+        timeout_saw_reverted = true;
+        timeout_hook_stage = 3;
+        fake_hal_queue_transition(KEY_BACK, true, now_ms);
+    }
+}
+
+static void add_tagged_wav(const char *folder, const char *name, uint8_t *buffer)
+{
+    static const uint8_t TEMPLATE[70] = {
+        'R', 'I', 'F', 'F', 62,  0,   0,   0,   'W', 'A', 'V', 'E', 'f', 'm', 't', ' ', 16, 0,
+        0,   0,   1,   0,   2,   0,   68,  172, 0,   0,   16,  177, 2,   0,   4,   0,   16, 0,
+        'L', 'I', 'S', 'T', 18,  0,   0,   0,   'I', 'N', 'F', 'O', 'I', 'P', 'R', 'D', 6,  0,
+        0,   0,   'A', 'l', 'p', 'h', 'a', 0,   'd', 'a', 't', 'a', 0,   0,   0,   0,
+    };
+    memcpy(buffer, TEMPLATE, sizeof TEMPLATE);
+    memcpy(buffer + 56, folder, 5);
+    char dir[64];
+    char path[96];
+    snprintf(dir, sizeof dir, "/%s/", folder);
+    snprintf(path, sizeof path, "/%s/%s", folder, name);
+    fake_hal_add_directory_entry("/", folder, true, false);
+    fake_hal_add_directory_entry(dir, name, false, false);
+    fake_hal_add_file(path, buffer, sizeof TEMPLATE);
+}
+
+static void scan_and_cover_cancel_warnings_revert_after_timeout(void)
+{
+    static uint8_t wav_a[70];
+    static uint8_t wav_b[70];
+    static uint8_t wav_c[70];
+
+    start_app_with_library();
+    add_tagged_wav("Alpha", "one.wav", wav_a);
+    add_tagged_wav("Beta1", "two.wav", wav_b);
+    add_tagged_wav("Gamma", "three.wav", wav_c);
+    timeout_hook_stage = 0;
+    timeout_saw_warning = false;
+    timeout_saw_reverted = false;
+    fake_hal_set_keep_alive_hook(scan_cancel_timeout_hook);
+    app_request_rescan();
+    step();
+    fake_hal_set_keep_alive_hook(NULL);
+    CHECK(timeout_saw_warning);
+    CHECK(timeout_saw_reverted);
+    static SegmentStore store;
+    segment_store_open(&store, library_store_files());
+    CHECK_EQUAL(0u, segment_store_value(&store, LIBRARY_VALUE_FLAGS));
+    CHECK(!toast_is("Library scan cancelled"));
+
+    start_app_with_library();
+    add_tagged_wav("Alpha", "one.wav", wav_a);
+    add_tagged_wav("Beta1", "two.wav", wav_b);
+    add_tagged_wav("Gamma", "three.wav", wav_c);
+    timeout_hook_stage = 0;
+    timeout_saw_warning = false;
+    timeout_saw_reverted = false;
+    fake_hal_set_keep_alive_hook(cover_cancel_timeout_hook);
+    app_request_rescan();
+    step();
+    fake_hal_set_keep_alive_hook(NULL);
+    CHECK(timeout_saw_warning);
+    CHECK(timeout_saw_reverted);
+    segment_store_open(&store, library_store_files());
+    CHECK_EQUAL(0u, segment_store_value(&store, LIBRARY_VALUE_FLAGS));
 }
 
 static void a_rescan_borrows_the_idle_audio_buffer_for_its_listing(void)
@@ -4175,6 +4367,9 @@ int main(void)
         TEST_CASE(a_rescan_without_scratch_memory_says_so),
         TEST_CASE(a_rescan_borrows_the_idle_audio_buffer_for_its_listing),
         TEST_CASE(each_way_a_scan_runs_out_has_its_own_message),
+        TEST_CASE(pressing_back_once_does_not_cancel_a_rescan),
+        TEST_CASE(pressing_back_twice_cancels_a_rescan_and_shows_boot_toast_next_start),
+        TEST_CASE(scan_and_cover_cancel_warnings_revert_after_timeout),
         TEST_CASE(the_music_check_after_an_installed_update_skips_the_walk),
         TEST_CASE(a_fresh_card_gets_the_player_files_and_a_first_scan),
         TEST_CASE(a_card_that_has_the_files_is_not_rescanned),

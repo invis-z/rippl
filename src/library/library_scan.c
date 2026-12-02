@@ -713,12 +713,23 @@ static ScanResult visit_entry(ScanState *state, const ScanJob *job, ScanStats *s
     return SCAN_OK;
 }
 
+static bool is_cancelled(const ScanJob *job)
+{
+    return job->cancel.check != NULL && job->cancel.check(job->cancel.context);
+}
+
 static ScanResult walk(ScanState *state, const ScanJob *job, ScanStats *stats)
 {
+    if (is_cancelled(job)) {
+        return SCAN_CANCELLED;
+    }
     ScanResult result = read_listing(state, &job->files, &state->levels[0]);
     state->depth = result == SCAN_OK ? 1 : 0;
     state->current_type = MEDIA_MUSIC;
     while (result == SCAN_OK && state->depth > 0) {
+        if (is_cancelled(job)) {
+            return SCAN_CANCELLED;
+        }
         Level *level = &state->levels[state->depth - 1];
         if (level->next >= level->count && level->partial && level->count > 0) {
             truncate_path(state, level->path_length);
@@ -842,8 +853,14 @@ static uint32_t noted_playlist(const ScanState *state, uint32_t index)
 
 static ScanResult read_playlists(ScanState *state, const ScanJob *job)
 {
+    if (is_cancelled(job)) {
+        return SCAN_CANCELLED;
+    }
     ScanResult result = builder_result(library_builder_prepare(&state->builder));
     for (uint32_t index = 0; result == SCAN_OK && index < state->playlist_count; index++) {
+        if (is_cancelled(job)) {
+            return SCAN_CANCELLED;
+        }
         result = read_playlist(state, job, state->listing + noted_playlist(state, index));
     }
     return result;
@@ -872,6 +889,9 @@ ScanResult library_scan(const ScanJob *job, ScanStats *stats)
     }
     if (result == SCAN_OK) {
         result = read_playlists(state, job);
+    }
+    if (result == SCAN_OK && is_cancelled(job)) {
+        return SCAN_CANCELLED;
     }
     if (result != SCAN_OK) {
         return result;
