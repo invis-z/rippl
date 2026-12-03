@@ -13,7 +13,6 @@ add_library(rippl_ui STATIC
     message_screen.c
     navigation.c
     rippl_logo.c
-    rippl_logo_data.c
     screen.c
     screen_stack.c
     status_bar.c
@@ -21,6 +20,11 @@ add_library(rippl_ui STATIC
     theme.c
     toast.c
 )
+if(NOT CMAKE_CROSSCOMPILING)
+    target_sources(rippl_ui PRIVATE rippl_logo_data.c)
+else()
+    target_compile_definitions(rippl_ui PUBLIC RIPPL_EXTERNAL_ASSETS)
+endif()
 target_include_directories(rippl_ui PUBLIC include)
 target_link_libraries(rippl_ui
     PUBLIC rippl_core rippl_gfx
@@ -28,5 +32,5 @@ target_link_libraries(rippl_ui
 )
 
 if(CMAKE_CROSSCOMPILING)
-    set_source_files_properties(cover_flow.c rippl_logo_data.c PROPERTIES COMPILE_DEFINITIONS RIPPL_RESIDENT_TABLES)
+    set_source_files_properties(cover_flow.c PROPERTIES COMPILE_DEFINITIONS RIPPL_RESIDENT_TABLES)
 endif()

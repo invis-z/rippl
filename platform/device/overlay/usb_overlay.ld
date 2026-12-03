@@ -2,7 +2,7 @@ ENTRY(USB_OVERLAY_ENTRY)
 
 MEMORY
 {
-    HIGH_RAM (rwx) : ORIGIN = 0x0307A000, LENGTH = 0x15000
+    OVERLAY_RAM (rwx) : ORIGIN = 0x03080000, LENGTH = 0x14000
 }
 
 SECTIONS
@@ -14,15 +14,15 @@ SECTIONS
         *(.text .text.*)
         *(.rodata .rodata.*)
         . = ALIGN(4);
-    } > HIGH_RAM
+    } > OVERLAY_RAM
 
-    .data : { *(.data .data.*) } > HIGH_RAM
+    .data : { *(.data .data.*) } > OVERLAY_RAM
 
     .bss (NOLOAD) :
     {
         *(.bss .bss.* COMMON)
         . = ALIGN(4);
-    } > HIGH_RAM
+    } > OVERLAY_RAM
 
     .comment 0 : { *(.comment) }
     .ARM.attributes 0 : { *(.ARM.attributes) }
@@ -34,7 +34,7 @@ SECTIONS
     }
 }
 
-ASSERT(ADDR(.overlay) == 0x0307A000, "the overlay must start at 0x0307A000")
-ASSERT(USB_OVERLAY_ENTRY == 0x0307A010, "the entry table must follow the 16-byte header")
+ASSERT(ADDR(.overlay) == 0x03080000, "the overlay must start at 0x03080000")
+ASSERT(USB_OVERLAY_ENTRY == 0x03080010, "the entry table must follow the 16-byte header")
 ASSERT(SIZEOF(.data) == 0, "the overlay may not hold initialised data")
 ASSERT(ADDR(.bss) >= ADDR(.overlay) + SIZEOF(.overlay), "the overlay's .bss must follow its code")

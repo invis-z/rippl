@@ -1,6 +1,7 @@
 #include "cover_cache.h"
 
 #include "core/i18n.h"
+#include "hal/system.h"
 
 static void clear_slots(CoverCache *cache)
 {
@@ -11,6 +12,20 @@ static void clear_slots(CoverCache *cache)
     cache->full_state = COVER_EMPTY;
 }
 
+static bool pixels_ready(const CoverCache *cache)
+{
+    return cache->pixels != NULL && cache->wipes == hal_system_scratch_wipes();
+}
+
+static void sync_wipes(CoverCache *cache)
+{
+    uint32_t wipes = hal_system_scratch_wipes();
+    if (cache->wipes != wipes) {
+        clear_slots(cache);
+        cache->wipes = wipes;
+    }
+}
+
 void cover_cache_close(CoverCache *cache)
 {
     cache->available = false;
@@ -18,6 +33,10 @@ void cover_cache_close(CoverCache *cache)
 
 void cover_cache_open(CoverCache *cache, const Library *library, SegmentStore *store)
 {
+    uint32_t size = 0;
+    void *memory = hal_system_cover_cache(&size);
+    cache->pixels = memory != NULL && size >= sizeof(CoverCachePixels) ? memory : NULL;
+    cache->wipes = hal_system_scratch_wipes();
     cache->library = library;
     clear_slots(cache);
     uint32_t albums = library != NULL ? library_count(library, LIBRARY_ALBUMS) : 0;
@@ -39,20 +58,27 @@ static CoverState state_of(CoverState state, Image *image, Image loaded)
 
 CoverState cover_cache_half(const CoverCache *cache, int position, uint32_t album, Image *image)
 {
-    const CoverSlot *slot = &cache->halves[slot_of(position)];
+    if (!pixels_ready(cache)) {
+        return COVER_EMPTY;
+    }
+    int index = slot_of(position);
+    const CoverSlot *slot = &cache->halves[index];
     if (slot->position != position || slot->album != album) {
         return COVER_EMPTY;
     }
-    Image loaded = {.pixels = slot->pixels, .width = COVER_HALF_SIZE, .height = COVER_HALF_SIZE};
+    Image loaded = {.pixels = cache->pixels->halves[index],
+                    .width = COVER_HALF_SIZE,
+                    .height = COVER_HALF_SIZE};
     return state_of(slot->state, image, loaded);
 }
 
 CoverState cover_cache_full(const CoverCache *cache, uint32_t album, Image *image)
 {
-    if (cache->full_state == COVER_EMPTY || cache->full_album != album) {
+    if (!pixels_ready(cache) || cache->full_state == COVER_EMPTY || cache->full_album != album) {
         return COVER_EMPTY;
     }
-    Image loaded = {.pixels = cache->full, .width = COVER_FULL_SIZE, .height = COVER_FULL_SIZE};
+    Image loaded = {
+        .pixels = cache->pixels->full, .width = COVER_FULL_SIZE, .height = COVER_FULL_SIZE};
     return state_of(cache->full_state, image, loaded);
 }
 
@@ -74,25 +100,34 @@ bool cover_cache_has_cover(CoverCache *cache, uint32_t album)
 
 bool cover_cache_load_half(CoverCache *cache, int position, uint32_t album)
 {
+    sync_wipes(cache);
+    if (cache->pixels == NULL) {
+        return false;
+    }
     Image ignored;
     if (cover_cache_half(cache, position, album, &ignored) != COVER_EMPTY) {
         return false;
     }
-    CoverSlot *slot = &cache->halves[slot_of(position)];
+    int index = slot_of(position);
+    CoverSlot *slot = &cache->halves[index];
     slot->position = position;
     slot->album = album;
-    slot->state = read_cover(cache, album, COVER_HALF, slot->pixels);
+    slot->state = read_cover(cache, album, COVER_HALF, cache->pixels->halves[index]);
     return true;
 }
 
 bool cover_cache_load_full(CoverCache *cache, uint32_t album)
 {
+    sync_wipes(cache);
+    if (cache->pixels == NULL) {
+        return false;
+    }
     Image ignored;
     if (cover_cache_full(cache, album, &ignored) != COVER_EMPTY) {
         return false;
     }
     cache->full_album = album;
-    cache->full_state = read_cover(cache, album, COVER_FULL, cache->full);
+    cache->full_state = read_cover(cache, album, COVER_FULL, cache->pixels->full);
     return true;
 }
 

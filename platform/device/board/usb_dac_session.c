@@ -5,6 +5,7 @@
 #include "app/app.h"
 #include "board.h"
 #include "core/i18n.h"
+#include "dac_screen.h"
 #include "device/usb_audio.h"
 #include "device/usb_audio_sink.h"
 #include "device/usb_feedback.h"
@@ -149,7 +150,7 @@ static void show_state(void)
         fill_stats(&stats);
         view.stats = &stats;
     }
-    app_show_dac(&view);
+    app_show_dac(&view, dac_screen_draw);
 }
 
 static void refresh_state(void)

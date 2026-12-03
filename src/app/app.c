@@ -13,6 +13,7 @@
 #include "core/key_tracker.h"
 #include "core/low_battery.h"
 #include "core/power_policy.h"
+#include "core/resident.h"
 #include "core/string_builder.h"
 #include "cover_cache.h"
 #include "dac_screen.h"
@@ -180,7 +181,8 @@ static const uint32_t SCREEN_ON_CLOCK_MHZ = 200;
 static const uint32_t IDLE_CLOCK_MHZ = 96;
 static const FadeTiming GOODBYE_TIMING = {.fade_ms = 600, .hold_ms = 400, .rising = false};
 static const char GOODBYE_TEXT[] = "Goodbye";
-static Color strip_pixels[HAL_DISPLAY_WIDTH * STRIP_HEIGHT] __attribute__((aligned(4)));
+RIPPL_BUFFER static Color strip_pixels[HAL_DISPLAY_WIDTH * STRIP_HEIGHT]
+    __attribute__((aligned(4)));
 static uint32_t row_hashes[HAL_DISPLAY_LONG_SIDE];
 
 static Screen *top_screen(void)
@@ -605,11 +607,15 @@ static void draw_fade(Canvas *canvas, const Fade *fade, const char *text)
 
 static void draw_splash(Canvas *canvas)
 {
+    const uint8_t *coverage = hal_system_asset(HAL_ASSET_SPLASH_LOGO);
+    if (coverage == NULL) {
+        return;
+    }
     Rect screen = whole_screen();
-    const RipplLogo *logo = &RIPPL_LOGO_SPLASH;
-    Point origin = {screen.x + (screen.width - logo->side) / 2,
-                    screen.y + (screen.height - logo->side) / 2};
-    rippl_logo_draw(canvas, logo, origin, current_theme()->colors.text,
+    RipplLogo logo = {coverage, RIPPL_LOGO_SPLASH_SIDE};
+    Point origin = {screen.x + (screen.width - logo.side) / 2,
+                    screen.y + (screen.height - logo.side) / 2};
+    rippl_logo_draw(canvas, &logo, origin, current_theme()->colors.text,
                     fade_alpha(&app.splash, app.now_ms));
 }
 
@@ -1502,20 +1508,29 @@ void app_show_usb_notice(const char *title, const char *message)
     show_notice(title, message, draw_usb_notice);
 }
 
+typedef struct DacDrawContext {
+    const AppDacView *view;
+    AppDacDraw draw;
+} DacDrawContext;
+
 static void draw_dac(void *context, Canvas *canvas)
 {
-    dac_screen_draw(canvas, current_theme(), context);
+    const DacDrawContext *dac = context;
+    if (dac->draw != NULL) {
+        dac->draw(canvas, current_theme(), dac->view);
+    }
     draw_usb_status(canvas);
 }
 
-void app_show_dac(const AppDacView *view)
+void app_show_dac(const AppDacView *view, AppDacDraw draw)
 {
     static AppDacView shown;
     shown = *view;
+    DacDrawContext context = {&shown, draw};
     if (!app.display_on) {
         set_display(true);
     }
-    render((FrameDrawer){.draw = draw_dac, .context = &shown}, true, STRIP_HEIGHT);
+    render((FrameDrawer){.draw = draw_dac, .context = &context}, true, STRIP_HEIGHT);
     light_after_first_frame();
 }
 

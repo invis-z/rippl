@@ -47,32 +47,36 @@ LOAD platform/device/CMakeFiles/rippl_device.dir/board/audio.c.obj
 .noinit         0x03024008       0x30
  .noinit.record 0x03024008       0x30 platform/device/CMakeFiles/rippl_device.dir/board/start_info.c.obj
 
-.high_ram       0x0307a000    0x11000
- .high_ram.decoding
-                0x0307a000     0xa050 platform/device/CMakeFiles/rippl_device.dir/board/audio.c.obj
+.buffer_ram     0x03016000    0x1c000
+ .buffer_ram.ring
+                0x03016000    0x1b580 platform/device/CMakeFiles/rippl_device.dir/board/audio.c.obj
 
-.resident       0x0309b000     0x3b30
- .resident      0x0309b010     0x3b20 src/fonts/librippl_fonts.a(fonts.c.obj)
+.resident       0x0304a000     0x3b30
+ .resident      0x0304a010     0x3b20 src/fonts/librippl_fonts.a(fonts.c.obj)
 
-.np_faces       0x0308c000     0x1810
- .np_faces.entry
-                0x0308c010       0x18 src/np_faces/librippl_np_faces.a(np_faces.c.obj)
+.overlay_ram    0x03080000    0x11000
+ .overlay_ram.decoding
+                0x03080000     0xa050 platform/device/CMakeFiles/rippl_device.dir/board/audio.c.obj
+
+.glyph_ram      0x03094000     0xb000
+ .glyph_ram.glyph_ram
+                0x03094000     0xb000 platform/device/CMakeFiles/rippl_device.dir/board/glyphs.c.obj
 """
 
 OVERLAY_MAP = """Linker script and memory map
 
-.overlay        0x0307a000    0x14000
- .text.scan     0x0307a010     0x1000 src/library/librippl_library_scan.a(library_scan.c.obj)
+.overlay        0x03080000    0x10000
+ .text.scan     0x03080010     0x1000 src/library/librippl_library_scan.a(library_scan.c.obj)
 """
 
 USB_OVERLAY_MAP = """Linker script and memory map
 
-.overlay        0x0307a000     0x3000
- .text.usb_poll 0x0307a010      0x400 platform/device/CMakeFiles/rippl_usb_overlay.dir/board/usb_port.c.obj
+.overlay        0x03080000     0x3000
+ .text.usb_poll 0x03080010      0x400 platform/device/CMakeFiles/rippl_usb_overlay.dir/board/usb_port.c.obj
 
-.bss            0x0307d000     0x9000
+.bss            0x03083000     0x9000
  .bss.write_buffer
-                0x0307d000     0x8000 platform/device/CMakeFiles/rippl_usb_overlay.dir/board/usb_session.c.obj
+                0x03083000     0x8000 platform/device/CMakeFiles/rippl_usb_overlay.dir/board/usb_session.c.obj
 """
 
 NM = """03050110 00000200 T app_step\tD:/Projects/rippl/src/app/app.c:200
@@ -91,7 +95,7 @@ class ParseMapTest(unittest.TestCase):
         self.assertEqual(by_name[".text.hal_audio_play"].address, 0x030500CC)
         self.assertEqual(by_name[".text.app_step"].size, 0x200)
         self.assertEqual(by_name[".bss.music_ring"].output, ".bss")
-        self.assertEqual(by_name[".high_ram.decoding"].output, ".high_ram")
+        self.assertEqual(by_name[".overlay_ram.decoding"].output, ".overlay_ram")
         fills = [piece for piece in pieces if piece.section == size_report.FILL]
         self.assertEqual([piece.size for piece in fills], [4])
 
@@ -142,41 +146,40 @@ class NamingTest(unittest.TestCase):
 class ReportTest(unittest.TestCase):
     def test_summary_measures_against_each_limit(self):
         lines = size_report.summary(MAP, OVERLAY_MAP)
-        self.assertEqual(lines[0], "code window: 4,096 of 172,032 bytes, 167,936 free")
-        self.assertEqual(lines[1], "data RAM (.data + .bss): 131,080 of 286,720 bytes, "
-                                   "155,640 free")
-        self.assertEqual(lines[2], "resident tables: 15,152 of 24,576 bytes, 9,424 free")
-        self.assertEqual(lines[3], "np_faces: 6,160 of 13,824 bytes, 7,664 free")
-        self.assertEqual(lines[4], ".high_ram: 69,632 of 72,192 bytes, 2,560 free")
-        self.assertEqual(lines[5], "rescan overlay: 81,920 of 86,016 bytes, 4,096 free")
+        self.assertEqual(lines[0], "CODE_RAM: 4,096 of 196,608 bytes, 192,512 free")
+        self.assertEqual(lines[1], "STATE_RAM (.data + .bss + .noinit): 131,128 of 73,728 bytes, "
+                                   "-57,400 free  OVER BY 57,400")
+        self.assertEqual(lines[2], "BUFFER_RAM: 114,688 of 196,608 bytes, 81,920 free")
+        self.assertEqual(lines[3], "RESIDENT_RAM: 15,152 of 24,576 bytes, 9,424 free")
+        self.assertEqual(lines[4], "OVERLAY_RAM (.overlay_ram): 69,632 of 81,920 bytes, 12,288 free")
+        self.assertEqual(lines[5], "GLYPH_RAM: 45,056 of 45,056 bytes, 0 free")
+        self.assertEqual(lines[6], "rescan overlay: 65,536 of 81,920 bytes, 16,384 free")
 
-    def test_summary_omits_the_faces_and_high_ram_lines_a_map_does_not_have(self):
-        bare = MAP.split(".high_ram ")[0]
-        self.assertEqual(["code window", "data RAM (.data + .bss)"],
+    def test_summary_omits_optional_sections_a_map_does_not_have(self):
+        bare = MAP.split(".buffer_ram ")[0]
+        self.assertEqual(["CODE_RAM", "STATE_RAM (.data + .bss + .noinit)"],
                          [line.split(":")[0] for line in size_report.summary(bare)])
 
-    def test_summary_flags_high_ram_and_the_faces_when_they_overflow(self):
-        over = MAP.replace(".high_ram       0x0307a000    0x11000",
-                           ".high_ram       0x0307a000    0x11a10")
-        over = over.replace(".np_faces       0x0308c000     0x1810",
-                            ".np_faces       0x0308c000     0x3610")
+    def test_summary_flags_overlay_ram_when_it_overflows(self):
+        over = MAP.replace(".overlay_ram    0x03080000    0x11000",
+                           ".overlay_ram    0x03080000    0x14010")
         lines = size_report.summary(over)
-        self.assertIn("np_faces: 13,840 of 13,824 bytes, -16 free  OVER BY 16", lines)
-        self.assertIn(".high_ram: 72,208 of 72,192 bytes, -16 free  OVER BY 16", lines)
+        self.assertIn("OVERLAY_RAM (.overlay_ram): 81,936 of 81,920 bytes, -16 free  OVER BY 16",
+                      lines)
 
     def test_summary_measures_the_usb_overlay_in_the_image_and_with_its_zeroed_memory(self):
         lines = size_report.summary(MAP, OVERLAY_MAP, USB_OVERLAY_MAP)
-        self.assertEqual(lines[6], "USB overlay code: 12,288 of 65,536 bytes, 53,248 free")
-        self.assertEqual(lines[7], "USB overlay code + .bss: 49,152 of 86,016 bytes, 36,864 free")
+        self.assertEqual(lines[7], "USB overlay code: 12,288 of 65,536 bytes, 53,248 free")
+        self.assertEqual(lines[8], "USB overlay code + .bss: 49,152 of 81,920 bytes, 32,768 free")
 
     def test_summary_flags_a_limit_that_is_over(self):
         over = MAP.replace(".code           0x03050000     0x1000",
-                           ".code           0x03050000    0x2a094")
+                           ".code           0x03050000    0x30094")
         self.assertIn("OVER BY 148", size_report.summary(over)[0])
 
     def test_report_groups_code_by_object_and_lists_the_biggest_symbols(self):
         text = size_report.report(MAP, OVERLAY_MAP, NM, top=3, objects=10)
-        self.assertIn("code window: 4,096 of 172,032 bytes, 167,936 free", text)
+        self.assertIn("CODE_RAM: 4,096 of 196,608 bytes, 192,512 free", text)
         self.assertIn("code window: .text 1,670, .rodata 768, fill 4, vectors and the rest 1,654",
                       text)
         lines = text.splitlines()

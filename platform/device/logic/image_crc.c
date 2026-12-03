@@ -1,32 +1,16 @@
 #include "device/image_crc.h"
 
-#include <stdbool.h>
-
-#define POLYNOMIAL 0x04C10DB7u
-#define TOP_BIT 0x80000000u
-
-static uint32_t table[256];
-static bool table_ready;
-
-static void build_table(void)
-{
-    for (uint32_t index = 0; index < 256; index++) {
-        uint32_t value = index << 24;
-        for (int bit = 0; bit < 8; bit++) {
-            value = (value & TOP_BIT) != 0 ? (value << 1) ^ POLYNOMIAL : value << 1;
-        }
-        table[index] = value;
-    }
-    table_ready = true;
-}
+static const uint32_t NIBBLE_TABLE[16] = {0x00000000u, 0x04C10DB7u, 0x09821B6Eu, 0x0D4316D9u,
+                                          0x130436DCu, 0x17C53B6Bu, 0x1A862DB2u, 0x1E472005u,
+                                          0x26086DB8u, 0x22C9600Fu, 0x2F8A76D6u, 0x2B4B7B61u,
+                                          0x350C5B64u, 0x31CD56D3u, 0x3C8E400Au, 0x384F4DBDu};
 
 uint32_t image_crc_update(uint32_t crc, const uint8_t *bytes, uint32_t length)
 {
-    if (!table_ready) {
-        build_table();
-    }
     for (uint32_t index = 0; index < length; index++) {
-        crc = (crc << 8) ^ table[((crc >> 24) ^ bytes[index]) & 0xFFu];
+        crc ^= (uint32_t)bytes[index] << 24;
+        crc = (crc << 4) ^ NIBBLE_TABLE[crc >> 28];
+        crc = (crc << 4) ^ NIBBLE_TABLE[crc >> 28];
     }
     return crc;
 }

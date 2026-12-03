@@ -28,17 +28,22 @@ typedef struct CoverSlot {
     int position;
     uint32_t album;
     CoverState state;
-    Color pixels[COVER_HALF_PIXELS];
 } CoverSlot;
+
+typedef struct CoverCachePixels {
+    Color halves[COVER_CACHE_SLOTS][COVER_HALF_PIXELS];
+    Color full[COVER_FULL_PIXELS];
+} CoverCachePixels;
 
 typedef struct CoverCache {
     const Library *library;
     Covers covers;
     bool available;
+    uint32_t wipes;
+    CoverCachePixels *pixels;
     CoverSlot halves[COVER_CACHE_SLOTS];
     uint32_t full_album;
     CoverState full_state;
-    Color full[COVER_FULL_PIXELS];
 } CoverCache;
 
 void cover_cache_open(CoverCache *cache, const Library *library, SegmentStore *store);

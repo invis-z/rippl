@@ -14,12 +14,13 @@ from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 
-CODE_WINDOW = 0x2A000
-DATA_WINDOW = 0x46000
-OVERLAY_CAPACITY = 0x15000
+CODE_WINDOW = 0x30000
+STATE_WINDOW = 0x12000
+DATA_WINDOW = STATE_WINDOW
+BUFFER_CAPACITY = 0x30000
+OVERLAY_CAPACITY = 0x14000
 RESIDENT_CAPACITY = 0x6000
-NP_FACES_CAPACITY = 0x3600
-HIGH_RAM_CAPACITY = 0x11A00
+GLYPH_CAPACITY = 0xB000
 USB_OVERLAY_IMAGE_CAPACITY = 0x10000
 CODE_SECTIONS = (".code",)
 RAM_SECTIONS = (".data", ".bss", ".noinit")
@@ -183,14 +184,17 @@ def summary(device_map, overlay_map=None, usb_overlay_map=None):
     code = sizes.get(".code", 0)
     data = sizes.get(".data", 0)
     bss = sizes.get(".bss", 0)
-    lines = [limit_line("code window", code, CODE_WINDOW),
-             limit_line("data RAM (.data + .bss)", data + bss, DATA_WINDOW)]
+    noinit = sizes.get(".noinit", 0)
+    lines = [limit_line("CODE_RAM", code, CODE_WINDOW),
+             limit_line("STATE_RAM (.data + .bss + .noinit)", data + bss + noinit, STATE_WINDOW)]
+    if ".buffer_ram" in sizes:
+        lines.append(limit_line("BUFFER_RAM", sizes[".buffer_ram"], BUFFER_CAPACITY))
     if ".resident" in sizes:
-        lines.append(limit_line("resident tables", sizes[".resident"], RESIDENT_CAPACITY))
-    if ".np_faces" in sizes:
-        lines.append(limit_line("np_faces", sizes[".np_faces"], NP_FACES_CAPACITY))
-    if ".high_ram" in sizes:
-        lines.append(limit_line(".high_ram", sizes[".high_ram"], HIGH_RAM_CAPACITY))
+        lines.append(limit_line("RESIDENT_RAM", sizes[".resident"], RESIDENT_CAPACITY))
+    if ".overlay_ram" in sizes:
+        lines.append(limit_line("OVERLAY_RAM (.overlay_ram)", sizes[".overlay_ram"], OVERLAY_CAPACITY))
+    if ".glyph_ram" in sizes:
+        lines.append(limit_line("GLYPH_RAM", sizes[".glyph_ram"], GLYPH_CAPACITY))
     if overlay_map is not None:
         overlay = output_sizes(overlay_map).get(".overlay", 0)
         lines.append(limit_line("rescan overlay", overlay, OVERLAY_CAPACITY))

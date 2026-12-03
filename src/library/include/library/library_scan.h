@@ -80,12 +80,15 @@ typedef struct ScanJob {
 
 #define LIBRARY_SCAN_MAGIC 0x4E414353u
 
+#include "library/music_fingerprint.h"
+
 struct RebuildJob;
 struct RebuildStats;
 
 typedef struct LibraryScanEntry {
     uint32_t magic;
     ScanResult (*rebuild)(const struct RebuildJob *job, struct RebuildStats *stats);
+    MusicFingerprint (*fingerprint)(const FingerprintFiles *files, FingerprintWork *work);
 } LibraryScanEntry;
 
 extern const LibraryScanEntry LIBRARY_SCAN_ENTRY;

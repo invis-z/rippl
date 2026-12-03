@@ -34,7 +34,7 @@ static bool matches(const uint8_t *bytes, const char *text, int length)
 
 static bool read_system_mib(const BlockDevice *device, uint32_t *system_mib)
 {
-    static uint32_t words[2 * SECTOR_SIZE / 4];
+    uint32_t words[2 * SECTOR_SIZE / 4];
     const uint8_t *bytes = (const uint8_t *)words;
     for (uint32_t copy = 0; copy < IDB_COPIES; copy++) {
         uint32_t lba = IDB_FIRST + copy * IDB_STRIDE;
@@ -62,7 +62,7 @@ static bool is_volume_start(const uint8_t *sector)
 
 static bool find_volume(const BlockDevice *device, uint32_t first, uint32_t total, uint32_t *start)
 {
-    static uint32_t words[SECTOR_SIZE / 4];
+    uint32_t words[SECTOR_SIZE / 4];
     for (uint32_t lba = first; lba < SCAN_LIMIT && lba < total; lba += SECTORS_PER_MIB) {
         if (device->read(device->context, lba, 1, words) &&
             is_volume_start((const uint8_t *)words)) {
@@ -88,7 +88,7 @@ bool emmc_layout_allows_write(const EmmcLayout *layout, uint32_t lba, uint32_t c
 static bool read_image_header(const BlockDevice *device, uint32_t lba, uint32_t *image_bytes,
                               uint32_t *sum)
 {
-    static uint32_t words[SECTOR_SIZE / 4];
+    uint32_t words[SECTOR_SIZE / 4];
     const uint8_t *bytes = (const uint8_t *)words;
     if (!device->read(device->context, lba, 1, words) ||
         !matches(bytes + IMAGE_MAGIC_AT, "RKnanoFW", 8)) {

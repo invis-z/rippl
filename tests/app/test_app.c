@@ -3134,7 +3134,6 @@ static void start_app_for_shot(ShotSetup setup)
         setup.layout == SHOT_PORTRAIT_LARGE ? STATUS_BAR_LARGE : STATUS_BAR_STANDARD;
     settings.options[OPTION_NOW_PLAYING_FACE] = setup.face;
     start_app_with_settings(&settings);
-    fake_hal_set_np_faces(setup.faces_present);
 }
 
 static void play_for_shot(ShotState state)
@@ -3271,10 +3270,8 @@ static void the_standard_face_is_drawn_when_the_face_code_is_missing_or_unknown(
 {
     for (int layout = 0; layout < SHOT_LAYOUT_COUNT; layout++) {
         uint32_t standard = STANDARD_SHOT_HASHES[layout][SHOT_PLAYING];
-        ShotSetup missing = {(ShotLayout)layout, SHOT_PLAYING, NP_FACE_CASSETTE, false};
         ShotSetup shown = {(ShotLayout)layout, SHOT_PLAYING, NP_FACE_CASSETTE, true};
         ShotSetup newer = {(ShotLayout)layout, SHOT_PLAYING, NP_FACE_OPTION_SLOTS - 1, true};
-        CHECK_EQUAL(standard, shot_hash(missing));
         CHECK(standard != shot_hash(shown));
         CHECK_EQUAL(standard, shot_hash(newer));
     }
@@ -3282,7 +3279,7 @@ static void the_standard_face_is_drawn_when_the_face_code_is_missing_or_unknown(
 
 static const NowPlayingFaces *face_code_in_use(void)
 {
-    return hal_system_load_faces();
+    return &NOW_PLAYING_FACES;
 }
 
 static bool header_shows(Color color)

@@ -6,12 +6,10 @@
 #define RIPPL_RESIDENT
 #endif
 
-#ifdef RIPPL_NP_FACES_SECTIONS
-#define RIPPL_NP_FACES_CODE __attribute__((section(".np_faces.text")))
-#define RIPPL_NP_FACES_DATA __attribute__((section(".np_faces.rodata")))
-#define RIPPL_NP_FACES_ENTRY __attribute__((section(".np_faces.entry"), used))
+#ifdef RIPPL_DEVICE_SECTIONS
+#define RIPPL_BUFFER __attribute__((section(".buffer_ram")))
+#define RIPPL_OVERLAY_DATA __attribute__((section(".overlay_ram")))
 #else
-#define RIPPL_NP_FACES_CODE
-#define RIPPL_NP_FACES_DATA
-#define RIPPL_NP_FACES_ENTRY
+#define RIPPL_BUFFER
+#define RIPPL_OVERLAY_DATA
 #endif

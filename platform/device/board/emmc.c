@@ -123,7 +123,7 @@ static bool wait_for_transfer_state(void)
 
 static bool read_sector_count(void)
 {
-    static uint32_t ext_csd[BLOCK_LENGTH / 4];
+    uint32_t ext_csd[BLOCK_LENGTH / 4];
     if (!mmc_read_block(&EMMC_HOST, CMD_SEND_EXT_CSD, 0, ext_csd)) {
         return false;
     }
