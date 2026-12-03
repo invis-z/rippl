@@ -6,15 +6,13 @@
 #include "core/hash.h"
 #include "hal/storage.h"
 #include "hal/system.h"
+#include "library/library_scan.h"
 #include "library/store_layout.h"
 
 typedef struct MusicWalk {
     HalDir dirs[FINGERPRINT_MAX_DEPTH];
     HalDirEntry entry;
 } MusicWalk;
-
-static MusicWalk walk;
-static FingerprintWork work;
 
 static bool open_dir(void *context, uint32_t level, const char *path)
 {
@@ -47,8 +45,14 @@ static void close_dir(void *context, uint32_t level)
 
 MusicFingerprint music_check_fingerprint(const FolderRoles *roles)
 {
+    const LibraryScanEntry *entry = hal_system_load_rescan_code();
+    if (entry == NULL || entry->magic != LIBRARY_SCAN_MAGIC || entry->fingerprint == NULL) {
+        return (MusicFingerprint){0};
+    }
+    MusicWalk walk;
+    FingerprintWork work;
     FingerprintFiles files = {open_dir, next_entry, close_dir, &walk, roles};
-    return music_fingerprint(&files, &work);
+    return entry->fingerprint(&files, &work);
 }
 
 bool music_check_unchanged(const SegmentStore *segments, const FolderRoles *roles)

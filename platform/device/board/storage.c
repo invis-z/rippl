@@ -41,7 +41,6 @@ static uint8_t file_volume[OPEN_FILE_CAPACITY];
 static FatDirCursor dirs[OPEN_DIR_CAPACITY];
 static bool dir_in_use[OPEN_DIR_CAPACITY];
 static uint8_t dir_volume[OPEN_DIR_CAPACITY];
-static FatDirEntry listed;
 
 static bool start_device(int which, BlockDevice *device)
 {
@@ -294,6 +293,7 @@ bool hal_dir_open(HalDir *dir, const char *path)
 bool hal_dir_next(HalDir *dir, HalDirEntry *entry)
 {
     int slot = dir->handle;
+    FatDirEntry listed;
     if (slot < 0 || slot >= OPEN_DIR_CAPACITY || !dir_in_use[slot] ||
         !fat_next_entry(&volumes[dir_volume[slot]], &dirs[slot], &listed)) {
         return false;

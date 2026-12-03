@@ -2,7 +2,6 @@
 
 #include "core/format.h"
 #include "core/i18n.h"
-#include "core/resident.h"
 #include "core/string_builder.h"
 #include "core/text.h"
 #include "ui/label.h"
@@ -15,7 +14,7 @@ enum {
     HALF = 2
 };
 
-RIPPL_NP_FACES_DATA static const uint8_t BADGE_ICONS[BADGE_ICON_COUNT] = {
+static const uint8_t BADGE_ICONS[BADGE_ICON_COUNT] = {
     [NOW_PLAYING_FEEDBACK_NONE] = FACE_ICON_NONE,
     [NOW_PLAYING_FEEDBACK_VOLUME] = FACE_ICON_NONE,
     [NOW_PLAYING_FEEDBACK_NEXT] = FACE_ICON_NEXT,
@@ -24,23 +23,22 @@ RIPPL_NP_FACES_DATA static const uint8_t BADGE_ICONS[BADGE_ICON_COUNT] = {
     [NOW_PLAYING_FEEDBACK_PLAY] = FACE_ICON_PLAY,
 };
 
-RIPPL_NP_FACES_CODE static int larger(int first, int second)
+static int larger(int first, int second)
 {
     return first > second ? first : second;
 }
 
-RIPPL_NP_FACES_CODE static int smaller(int first, int second)
+static int smaller(int first, int second)
 {
     return first < second ? first : second;
 }
 
-RIPPL_NP_FACES_CODE static bool has_text(const char *text)
+static bool has_text(const char *text)
 {
     return text != NULL && text[0] != '\0';
 }
 
-RIPPL_NP_FACES_CODE int face_scroll_offset(MarqueeTiming timing, int text_width, int view_width,
-                                           uint32_t elapsed_ms)
+int face_scroll_offset(MarqueeTiming timing, int text_width, int view_width, uint32_t elapsed_ms)
 {
     if (text_width <= view_width || timing.speed_px_per_s == 0) {
         return 0;
@@ -54,8 +52,7 @@ RIPPL_NP_FACES_CODE int face_scroll_offset(MarqueeTiming timing, int text_width,
     return (int)((phase - timing.pause_ms) * timing.speed_px_per_s / MILLISECONDS_PER_SECOND);
 }
 
-RIPPL_NP_FACES_CODE Rect face_fitted_area(const Font *font, Rect area, const char *text,
-                                          FaceAlign align)
+Rect face_fitted_area(const Font *font, Rect area, const char *text, FaceAlign align)
 {
     int width = smaller(text_width(font, text), area.width);
     if (align == FACE_ALIGN_CENTRE) {
@@ -67,8 +64,7 @@ RIPPL_NP_FACES_CODE Rect face_fitted_area(const Font *font, Rect area, const cha
     return area;
 }
 
-RIPPL_NP_FACES_CODE static void scroll_draw(Canvas *canvas, const NowPlayingFrame *frame,
-                                            TextStyle style, Label label)
+static void scroll_draw(Canvas *canvas, const NowPlayingFrame *frame, TextStyle style, Label label)
 {
     MarqueeTiming timing = frame->theme->marquee;
     int width = text_width(style.font, label.text);
@@ -77,8 +73,7 @@ RIPPL_NP_FACES_CODE static void scroll_draw(Canvas *canvas, const NowPlayingFram
     label_draw_scrolling(canvas, style, label, (Marquee){offset, timing.gap_px});
 }
 
-RIPPL_NP_FACES_CODE void face_line(Canvas *canvas, const NowPlayingFrame *frame,
-                                   const FaceLine *line, const char *text)
+void face_line(Canvas *canvas, const NowPlayingFrame *frame, const FaceLine *line, const char *text)
 {
     if (text == NULL) {
         return;
@@ -94,8 +89,7 @@ RIPPL_NP_FACES_CODE void face_line(Canvas *canvas, const NowPlayingFrame *frame,
     }
 }
 
-RIPPL_NP_FACES_CODE const char *face_feedback_text(const NowPlayingFrame *frame, char *buffer,
-                                                   size_t capacity)
+const char *face_feedback_text(const NowPlayingFrame *frame, char *buffer, size_t capacity)
 {
     if (frame->scrubbing) {
         return i18n_text(STR_MENU_SEEKING_HINT);
@@ -110,8 +104,8 @@ RIPPL_NP_FACES_CODE const char *face_feedback_text(const NowPlayingFrame *frame,
     return buffer;
 }
 
-RIPPL_NP_FACES_CODE void face_feedback_line(Canvas *canvas, const NowPlayingFrame *frame,
-                                            const FaceLine *line, const char *text)
+void face_feedback_line(Canvas *canvas, const NowPlayingFrame *frame, const FaceLine *line,
+                        const char *text)
 {
     char buffer[FACE_FEEDBACK_CAPACITY];
     const char *feedback = face_feedback_text(frame, buffer, sizeof buffer);
@@ -127,7 +121,7 @@ RIPPL_NP_FACES_CODE void face_feedback_line(Canvas *canvas, const NowPlayingFram
     }
 }
 
-RIPPL_NP_FACES_CODE void face_times_text(const NowPlayingFrame *frame, FaceTimes *times)
+void face_times_text(const NowPlayingFrame *frame, FaceTimes *times)
 {
     uint32_t shown = frame->shown_ms;
     uint32_t duration = frame->status->duration_ms;
@@ -137,8 +131,7 @@ RIPPL_NP_FACES_CODE void face_times_text(const NowPlayingFrame *frame, FaceTimes
                     sizeof times->remaining - 1);
 }
 
-RIPPL_NP_FACES_CODE void face_times_draw(Canvas *canvas, const NowPlayingFrame *frame,
-                                         const FaceLine *line)
+void face_times_draw(Canvas *canvas, const NowPlayingFrame *frame, const FaceLine *line)
 {
     FaceTimes times;
     face_times_text(frame, &times);
@@ -147,18 +140,18 @@ RIPPL_NP_FACES_CODE void face_times_draw(Canvas *canvas, const NowPlayingFrame *
     label_draw(canvas, (TextStyle){line->font, line->color}, (Label){right, times.remaining});
 }
 
-RIPPL_NP_FACES_CODE int face_progress_width(uint32_t position_ms, uint32_t duration_ms, int width)
+int face_progress_width(uint32_t position_ms, uint32_t duration_ms, int width)
 {
     return (int)text_progress_width(position_ms, duration_ms, width);
 }
 
-RIPPL_NP_FACES_CODE int face_volume_width(uint8_t volume, int width)
+int face_volume_width(uint8_t volume, int width)
 {
     int level = volume < SETTINGS_VOLUME_MAX ? volume : SETTINGS_VOLUME_MAX;
     return level * width / SETTINGS_VOLUME_MAX;
 }
 
-RIPPL_NP_FACES_CODE FaceFill face_bar_fill(const NowPlayingFrame *frame, int width)
+FaceFill face_bar_fill(const NowPlayingFrame *frame, int width)
 {
     if (frame->volume_shown) {
         return (FaceFill){face_volume_width(frame->status->volume, width), true};
@@ -167,8 +160,7 @@ RIPPL_NP_FACES_CODE FaceFill face_bar_fill(const NowPlayingFrame *frame, int wid
                       frame->scrubbing};
 }
 
-RIPPL_NP_FACES_CODE void face_bar_draw(Canvas *canvas, const NowPlayingFrame *frame,
-                                       const FaceBar *bar)
+void face_bar_draw(Canvas *canvas, const NowPlayingFrame *frame, const FaceBar *bar)
 {
     FaceFill fill = face_bar_fill(frame, bar->area.width);
     canvas_fill_rect(canvas, bar->area, bar->track);
@@ -176,13 +168,13 @@ RIPPL_NP_FACES_CODE void face_bar_draw(Canvas *canvas, const NowPlayingFrame *fr
                      fill.hot ? bar->hot : bar->normal);
 }
 
-RIPPL_NP_FACES_CODE FaceIcon face_badge_kind(const NowPlayingFrame *frame)
+FaceIcon face_badge_kind(const NowPlayingFrame *frame)
 {
     return (unsigned)frame->feedback < BADGE_ICON_COUNT ? (FaceIcon)BADGE_ICONS[frame->feedback]
                                                         : FACE_ICON_NONE;
 }
 
-RIPPL_NP_FACES_CODE static void triangle(Canvas *canvas, Rect box, Color color, bool points_right)
+static void triangle(Canvas *canvas, Rect box, Color color, bool points_right)
 {
     for (int row = 0; row < box.height; row++) {
         int reach = row < box.height / HALF ? row : box.height - 1 - row;
@@ -192,14 +184,14 @@ RIPPL_NP_FACES_CODE static void triangle(Canvas *canvas, Rect box, Color color, 
     }
 }
 
-RIPPL_NP_FACES_CODE static void pause_icon(Canvas *canvas, Rect box, Color color)
+static void pause_icon(Canvas *canvas, Rect box, Color color)
 {
     int bar = larger(box.width * PAUSE_BAR_PERCENT / 100, 1);
     canvas_fill_rect(canvas, (Rect){box.x, box.y, bar, box.height}, color);
     canvas_fill_rect(canvas, (Rect){box.x + box.width - bar, box.y, bar, box.height}, color);
 }
 
-RIPPL_NP_FACES_CODE static void next_icon(Canvas *canvas, Rect box, Color color)
+static void next_icon(Canvas *canvas, Rect box, Color color)
 {
     int bar = larger(box.width / SKIP_BAR_DIVISOR, 1);
     int half = (box.width - bar) / HALF;
@@ -208,7 +200,7 @@ RIPPL_NP_FACES_CODE static void next_icon(Canvas *canvas, Rect box, Color color)
     canvas_fill_rect(canvas, (Rect){box.x + box.width - bar, box.y, bar, box.height}, color);
 }
 
-RIPPL_NP_FACES_CODE static void previous_icon(Canvas *canvas, Rect box, Color color)
+static void previous_icon(Canvas *canvas, Rect box, Color color)
 {
     int bar = larger(box.width / SKIP_BAR_DIVISOR, 1);
     int half = (box.width - bar) / HALF;
@@ -217,7 +209,7 @@ RIPPL_NP_FACES_CODE static void previous_icon(Canvas *canvas, Rect box, Color co
     triangle(canvas, (Rect){box.x + bar + half, box.y, half, box.height}, color, false);
 }
 
-RIPPL_NP_FACES_CODE void face_icon_draw(Canvas *canvas, FaceIcon icon, Rect box, Color color)
+void face_icon_draw(Canvas *canvas, FaceIcon icon, Rect box, Color color)
 {
     switch (icon) {
     case FACE_ICON_PLAY:
@@ -237,13 +229,12 @@ RIPPL_NP_FACES_CODE void face_icon_draw(Canvas *canvas, FaceIcon icon, Rect box,
     }
 }
 
-RIPPL_NP_FACES_CODE void face_badge_draw(Canvas *canvas, const NowPlayingFrame *frame, Rect box,
-                                         Color color)
+void face_badge_draw(Canvas *canvas, const NowPlayingFrame *frame, Rect box, Color color)
 {
     face_icon_draw(canvas, face_badge_kind(frame), box, color);
 }
 
-RIPPL_NP_FACES_CODE void face_outline(Canvas *canvas, Rect box, Color color)
+void face_outline(Canvas *canvas, Rect box, Color color)
 {
     canvas_fill_rect(canvas, (Rect){box.x, box.y, box.width, 1}, color);
     canvas_fill_rect(canvas, (Rect){box.x, box.y + box.height - 1, box.width, 1}, color);
@@ -251,12 +242,12 @@ RIPPL_NP_FACES_CODE void face_outline(Canvas *canvas, Rect box, Color color)
     canvas_fill_rect(canvas, (Rect){box.x + box.width - 1, box.y, 1, box.height}, color);
 }
 
-RIPPL_NP_FACES_CODE int face_codec_width(const Font *font, const char *codec)
+int face_codec_width(const Font *font, const char *codec)
 {
     return has_text(codec) ? text_width(font, codec) + FACE_CODEC_PADDING : 0;
 }
 
-RIPPL_NP_FACES_CODE void face_codec_draw(Canvas *canvas, const FaceLine *line, const char *codec)
+void face_codec_draw(Canvas *canvas, const FaceLine *line, const char *codec)
 {
     if (!has_text(codec)) {
         return;
@@ -266,7 +257,7 @@ RIPPL_NP_FACES_CODE void face_codec_draw(Canvas *canvas, const FaceLine *line, c
     label_draw(canvas, (TextStyle){line->font, line->color}, (Label){fitted, codec});
 }
 
-RIPPL_NP_FACES_CODE static int format_origin(const FaceLine *line, int box_width, int stream_width)
+static int format_origin(const FaceLine *line, int box_width, int stream_width)
 {
     int total = box_width + (box_width > 0 ? FACE_FORMAT_GAP : 0) + stream_width;
     if (line->align == FACE_ALIGN_CENTRE && total < line->area.width) {
@@ -275,8 +266,7 @@ RIPPL_NP_FACES_CODE static int format_origin(const FaceLine *line, int box_width
     return line->area.x;
 }
 
-RIPPL_NP_FACES_CODE void face_format_row(Canvas *canvas, const NowPlayingFrame *frame,
-                                         const FaceLine *line)
+void face_format_row(Canvas *canvas, const NowPlayingFrame *frame, const FaceLine *line)
 {
     const char *stream = frame->stream;
     int box_width = face_codec_width(line->font, frame->codec);

@@ -51,20 +51,29 @@ void app_show_usb_notice(const char *title, const char *message)
     show_notice(title, message, draw_usb_notice);
 }
 
+typedef struct DacDrawContext {
+    const AppDacView *view;
+    AppDacDraw draw;
+} DacDrawContext;
+
 static void draw_dac(void *context, Canvas *canvas)
 {
-    dac_screen_draw(canvas, app_current_theme(), context);
+    const DacDrawContext *dac = context;
+    if (dac->draw != NULL) {
+        dac->draw(canvas, app_current_theme(), dac->view);
+    }
     draw_usb_status(canvas);
 }
 
-void app_show_dac(const AppDacView *view)
+void app_show_dac(const AppDacView *view, AppDacDraw draw)
 {
     static AppDacView shown;
     shown = *view;
+    DacDrawContext context = {&shown, draw};
     if (!app.display_on) {
         app_set_display(true);
     }
-    app_render((FrameDrawer){.draw = draw_dac, .context = &shown}, true, STRIP_HEIGHT);
+    app_render((FrameDrawer){.draw = draw_dac, .context = &context}, true, STRIP_HEIGHT);
     app_light_after_first_frame();
 }
 

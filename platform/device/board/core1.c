@@ -19,7 +19,7 @@ enum {
     LOWEST_PLL_MHZ = 96,
     FULL_SPEED_MHZ = 200,
     CORE1_RAM_BYTES = 0x60000,
-    STAGING_WORDS = 1024,
+    STAGING_WORDS = 512,
     WORD_BYTES = 4,
     DECODE_TIMEOUT_MS = 10000,
     REPLY_TIMEOUT_MS = 200,
@@ -34,7 +34,6 @@ enum {
     STAGING_SECTORS = STAGING_WORDS * WORD_BYTES / SECTOR_BYTES
 };
 
-static uint32_t staging[STAGING_WORDS];
 static bool streaming;
 static bool accel_known;
 static uint32_t accel_classes;
@@ -96,6 +95,7 @@ static HalCore1Status status_of(Core1Result result)
 
 static bool copy_program_sectors(uint32_t first_sector, uint32_t size, uint32_t expected_crc)
 {
+    uint32_t staging[STAGING_WORDS];
     uint32_t crc = 0;
     for (uint32_t done = 0; done < size; done += sizeof staging) {
         uint32_t chunk = size - done < sizeof staging ? size - done : (uint32_t)sizeof staging;
@@ -128,10 +128,11 @@ static Core1Result place_program(Core1Program program)
         offset = FIT_PROGRAM_OFFSET;
     }
     uint32_t header_sector = info.layout.slot_1 + offset / SECTOR_BYTES;
-    if (!emmc_read(NULL, header_sector, 1, staging)) {
+    uint32_t header_words[SECTOR_BYTES / WORD_BYTES];
+    if (!emmc_read(NULL, header_sector, 1, header_words)) {
         return CORE1_NO_REPLY;
     }
-    const uint8_t *header = (const uint8_t *)staging;
+    const uint8_t *header = (const uint8_t *)header_words;
     uint32_t size = bytes_get32(header + 4);
     uint32_t crc = bytes_get32(header + 8);
     if (bytes_get32(header) != PROGRAM_MAGIC || size == 0 || size > CORE1_CODE_BYTES) {

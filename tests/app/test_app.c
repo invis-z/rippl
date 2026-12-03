@@ -359,9 +359,9 @@ static void the_performance_overlay_takes_two_lines_in_landscape(void)
     char lines[FRAME_OVERLAY_LINES][FRAME_OVERLAY_TEXT_CAPACITY];
     FrameBreakdown breakdown = {
         .total_us = 190400, .update_us = 12000, .draw_us = 119600, .send_us = 58200};
-    uint32_t parts[DRAW_PART_COUNT] = {[DRAW_PART_COVERS] = 9400, [DRAW_PART_REFLECTIONS] = 3100,
-                                       [DRAW_PART_TEXT] = 2000,   [DRAW_PART_BACKDROP] = 600,
-                                       [DRAW_PART_HASH] = 1500,   [DRAW_PART_AUDIO] = 0};
+    uint32_t parts[DRAW_PART_COUNT] = {
+        [DRAW_PART_COVERS] = 9400,  [DRAW_PART_REFLECTIONS] = 3100, [DRAW_PART_TEXT] = 2000,
+        [DRAW_PART_BACKDROP] = 600, [DRAW_PART_HASH] = 1500,        [DRAW_PART_AUDIO] = 0};
     CHECK_EQUAL(2, frame_overlay_lines(breakdown, parts, sample_audio(), false, lines));
     CHECK(strcmp("F190 u12 d120 s058 cv09 r03 t02 bg01 h02 a00", lines[0]) == 0);
     CHECK(strcmp("b340 x002 O007 L64%/83% dec23/038 rd05/012", lines[1]) == 0);
@@ -3114,7 +3114,6 @@ static void start_app_for_shot(ShotSetup setup)
         setup.layout == SHOT_PORTRAIT_LARGE ? STATUS_BAR_LARGE : STATUS_BAR_STANDARD;
     settings.options[OPTION_NOW_PLAYING_FACE] = setup.face;
     start_app_with_settings(&settings);
-    fake_hal_set_np_faces(setup.faces_present);
 }
 
 static void play_for_shot(ShotState state)
@@ -3251,10 +3250,8 @@ static void the_standard_face_is_drawn_when_the_face_code_is_missing_or_unknown(
 {
     for (int layout = 0; layout < SHOT_LAYOUT_COUNT; layout++) {
         uint32_t standard = STANDARD_SHOT_HASHES[layout][SHOT_PLAYING];
-        ShotSetup missing = {(ShotLayout)layout, SHOT_PLAYING, NP_FACE_CASSETTE, false};
         ShotSetup shown = {(ShotLayout)layout, SHOT_PLAYING, NP_FACE_CASSETTE, true};
         ShotSetup newer = {(ShotLayout)layout, SHOT_PLAYING, NP_FACE_OPTION_SLOTS - 1, true};
-        CHECK_EQUAL(standard, shot_hash(missing));
         CHECK(standard != shot_hash(shown));
         CHECK_EQUAL(standard, shot_hash(newer));
     }
@@ -3262,7 +3259,7 @@ static void the_standard_face_is_drawn_when_the_face_code_is_missing_or_unknown(
 
 static const NowPlayingFaces *face_code_in_use(void)
 {
-    return hal_system_load_faces();
+    return &NOW_PLAYING_FACES;
 }
 
 static bool header_shows(Color color)

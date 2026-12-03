@@ -2,16 +2,19 @@
 
 #include "board.h"
 #include "hal/system.h"
+#include "library/covers.h"
 #include "overlay.h"
+#include "ui/cover_flow.h"
 
-#define HIGH_RAM_BASE 0x0307A000u
+#define HIGH_RAM_BASE 0x03080000u
 #define HIGH_RAM_END 0x0309F000u
 #define PATTERN_SEED 0xA5C3F00Fu
 
 enum {
     PROBE_BYTES = 8,
     PROBE_INPUT = 5,
-    PROBE_EXPECTED = 22
+    PROBE_EXPECTED = 22,
+    COVER_CACHE_BYTES = (COVER_FLOW_MAX_VISIBLE * COVER_HALF_PIXELS + COVER_FULL_PIXELS) * 2
 };
 
 __attribute__((naked, noinline)) static uint32_t probe(__attribute__((unused)) uint32_t value)
@@ -47,13 +50,13 @@ static uint32_t call_from_high_ram(void)
         target[index] = source[index];
     }
     __asm__ volatile("dsb\n\tisb" ::: "memory");
-    uint32_t (*copied)(uint32_t) = (uint32_t (*)(uint32_t))(uintptr_t)(HIGH_RAM_BASE | 1u);
+    uint32_t (*copied)(uint32_t) = (uint32_t(*)(uint32_t))(uintptr_t)(HIGH_RAM_BASE | 1u);
     return copied(PROBE_INPUT);
 }
 
 HalHighRamTest hal_system_high_ram_test(void)
 {
-    board_np_faces_forget();
+    board_scratch_forget();
     board_audio_shut_down();
     uint32_t bad = check_memory(0);
     bad = bad != 0 ? bad : check_memory(0xFFFFFFFFu);
@@ -67,10 +70,17 @@ HalHighRamTest hal_system_high_ram_test(void)
         .status = status, .size = HIGH_RAM_END - HIGH_RAM_BASE, .call_result = result};
 }
 
-static uint32_t cover_scratch[HAL_COVER_SCRATCH_BYTES / 4] __attribute__((section(".high_ram")));
+static uint32_t cover_scratch[HAL_COVER_SCRATCH_BYTES / 4] __attribute__((section(".buffer_ram")));
+static uint32_t cover_cache[(COVER_CACHE_BYTES + 3) / 4] __attribute__((section(".overlay_ram")));
 
 void *hal_system_cover_scratch(uint32_t *size)
 {
     *size = (uint32_t)sizeof cover_scratch;
     return cover_scratch;
+}
+
+void *hal_system_cover_cache(uint32_t *size)
+{
+    *size = (uint32_t)sizeof cover_cache;
+    return cover_cache;
 }

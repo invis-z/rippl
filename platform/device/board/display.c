@@ -155,7 +155,7 @@ static uint32_t read_panel_id(void)
 
 void board_display_clear(void)
 {
-    static uint16_t black[HAL_DISPLAY_WIDTH * CLEAR_ROWS] __attribute__((aligned(4)));
+    uint16_t black[HAL_DISPLAY_WIDTH * CLEAR_ROWS] __attribute__((aligned(4))) = {0};
     for (int y = 0; y < HAL_DISPLAY_HEIGHT; y += CLEAR_ROWS) {
         hal_display_write(0, y, HAL_DISPLAY_WIDTH, CLEAR_ROWS, black);
     }

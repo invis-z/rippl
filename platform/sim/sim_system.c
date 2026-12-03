@@ -1,9 +1,11 @@
+#include <stddef.h>
+
 #include "core/wall_clock.h"
 #include "hal/system.h"
+#include "library/covers.h"
 #include "library/library_scan.h"
-#include "np_faces/now_playing_face.h"
-
-extern const NowPlayingFaces NOW_PLAYING_FACES;
+#include "ui/cover_flow.h"
+#include "ui/rippl_logo.h"
 
 enum {
     BOOT_CLOCK_MHZ = 24,
@@ -179,15 +181,34 @@ void hal_system_watchdog_test(void)
 {
 }
 
-const void *hal_system_load_faces(void)
-{
-    return &NOW_PLAYING_FACES;
-}
+enum {
+    SIM_COVER_CACHE_BYTES = (COVER_FLOW_MAX_VISIBLE * COVER_HALF_PIXELS + COVER_FULL_PIXELS) * 2
+};
 
 static uint32_t cover_scratch[HAL_COVER_SCRATCH_BYTES / 4];
+static uint32_t cover_cache[(SIM_COVER_CACHE_BYTES + 3) / 4];
 
 void *hal_system_cover_scratch(uint32_t *size)
 {
     *size = (uint32_t)sizeof cover_scratch;
     return cover_scratch;
+}
+
+void *hal_system_cover_cache(uint32_t *size)
+{
+    *size = (uint32_t)sizeof cover_cache;
+    return cover_cache;
+}
+
+uint32_t hal_system_scratch_wipes(void)
+{
+    return 0;
+}
+
+const uint8_t *hal_system_asset(HalAsset asset)
+{
+    if (asset == HAL_ASSET_SPLASH_LOGO) {
+        return RIPPL_LOGO_SPLASH.coverage;
+    }
+    return NULL;
 }

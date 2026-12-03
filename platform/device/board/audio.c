@@ -72,8 +72,8 @@ typedef struct TrackProbe {
     uint8_t bits;
 } TrackProbe;
 
-static FlacDecoder header_decoder __attribute__((section(".high_ram")));
-static uint32_t music_ring[RING_WORDS];
+static FlacDecoder header_decoder __attribute__((section(".overlay_ram")));
+static uint32_t music_ring[RING_WORDS] __attribute__((section(".buffer_ram")));
 static SourceKind source_kind;
 static bool unknown_format;
 static Core1Source core1_source;

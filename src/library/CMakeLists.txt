@@ -34,6 +34,7 @@ add_library(rippl_library_scan STATIC
     library_rebuild.c
     library_scan.c
     library_scan_entry.c
+    music_fingerprint_walk.c
     segment_scratch.c
     playlist_reader.c
     sort_fold_table.c

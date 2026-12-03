@@ -1,10 +1,11 @@
 #include "ui/rippl_logo.h"
 
+#ifndef RIPPL_EXTERNAL_ASSETS
 #include "rippl_logo_data.h"
+const RipplLogo RIPPL_LOGO_SPLASH = {RIPPL_LOGO_SPLASH_COVERAGE, RIPPL_LOGO_SPLASH_SIDE};
+#endif
 
 _Static_assert((int)RIPPL_LOGO_LEVELS == (int)COLOR_ALPHA_OPAQUE, "a logo level is a blend alpha");
-
-const RipplLogo RIPPL_LOGO_SPLASH = {RIPPL_LOGO_SPLASH_COVERAGE, RIPPL_LOGO_SPLASH_SIDE};
 
 uint8_t rippl_logo_alpha(const RipplLogo *logo, int x, int y)
 {

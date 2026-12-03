@@ -11,12 +11,12 @@
 #include "hal/power.h"
 #include "hal/storage.h"
 #include "hal/time.h"
+#include "library/covers.h"
 #include "library/library_scan.h"
-#include "np_faces/now_playing_face.h"
+#include "ui/cover_flow.h"
+#include "ui/rippl_logo.h"
 #include <stdlib.h>
 #include <string.h>
-
-extern const NowPlayingFaces NOW_PLAYING_FACES;
 
 enum {
     TRANSITION_CAPACITY = 16,
@@ -159,7 +159,6 @@ typedef struct FakeHal {
     int open_files;
     int opens[FILE_CAPACITY];
     int open_file_limit;
-    bool np_faces_missing;
 } FakeHal;
 
 static FakeHal fake;
@@ -1612,22 +1611,36 @@ HalFitState hal_system_fit_poll(EqualizerFit *candidate, bool *found)
     return HAL_FIT_FAILED;
 }
 
-void fake_hal_set_np_faces(bool present)
-{
-    fake.np_faces_missing = !present;
-}
-
-const void *hal_system_load_faces(void)
-{
-    return fake.np_faces_missing ? NULL : &NOW_PLAYING_FACES;
-}
+enum {
+    FAKE_COVER_CACHE_BYTES = (COVER_FLOW_MAX_VISIBLE * COVER_HALF_PIXELS + COVER_FULL_PIXELS) * 2
+};
 
 static uint32_t cover_scratch[HAL_COVER_SCRATCH_BYTES / 4];
+static uint32_t cover_cache[(FAKE_COVER_CACHE_BYTES + 3) / 4];
 
 void *hal_system_cover_scratch(uint32_t *size)
 {
     *size = (uint32_t)sizeof cover_scratch;
     return cover_scratch;
+}
+
+void *hal_system_cover_cache(uint32_t *size)
+{
+    *size = (uint32_t)sizeof cover_cache;
+    return cover_cache;
+}
+
+uint32_t hal_system_scratch_wipes(void)
+{
+    return 0;
+}
+
+const uint8_t *hal_system_asset(HalAsset asset)
+{
+    if (asset == HAL_ASSET_SPLASH_LOGO) {
+        return RIPPL_LOGO_SPLASH.coverage;
+    }
+    return NULL;
 }
 
 uint32_t hal_file_read_start(HalFile file, uint32_t offset, void *buffer, uint32_t length)

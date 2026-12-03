@@ -6,9 +6,9 @@
 #include "board.h"
 #include "core/bytes.h"
 #include "device/image_crc.h"
-#include "device/np_faces_gate.h"
 #include "emmc.h"
 #include "hal/system.h"
+#include "ui/rippl_logo.h"
 
 #define CODE_BASE 0x03050000u
 
@@ -19,10 +19,7 @@ enum {
 
 extern const uint8_t device_code_end[];
 
-static NpFacesGate np_faces_gate;
-
-static const BoardOverlay NP_FACES_OVERLAY = {NP_FACES_IMAGE_OFFSET, NP_FACES_IMAGE_MAGIC,
-                                              (uint8_t *)NP_FACES_BASE, NP_FACES_BYTES};
+static uint32_t scratch_wipes;
 
 static uint32_t running_code_crc(void)
 {
@@ -90,7 +87,7 @@ static uint32_t load_from(uint32_t slot, const BoardOverlay *overlay)
 
 static bool installed_header_matches(const BoardOverlay *overlay, uint32_t slot)
 {
-    static uint32_t sector[SECTOR_BYTES / 4];
+    uint32_t sector[SECTOR_BYTES / 4];
     if (!emmc_read(NULL, slot + overlay->image_offset / SECTOR_BYTES, 1, sector)) {
         return false;
     }
@@ -125,11 +122,21 @@ bool board_overlay_load(const BoardOverlay *overlay)
     return true;
 }
 
+void board_scratch_forget(void)
+{
+    scratch_wipes++;
+}
+
+uint32_t hal_system_scratch_wipes(void)
+{
+    return scratch_wipes;
+}
+
 static const void *load_window(uint32_t image_offset, uint32_t magic)
 {
     uint8_t *base = (uint8_t *)(uintptr_t)OVERLAY_WINDOW_BASE;
     BoardOverlay overlay = {image_offset, magic, base, OVERLAY_WINDOW_BYTES};
-    board_np_faces_forget();
+    board_scratch_forget();
     board_audio_shut_down();
     return board_overlay_load(&overlay) ? base + OVERLAY_HEADER_BYTES : NULL;
 }
@@ -144,39 +151,25 @@ const void *hal_system_load_fit_code(void)
     return load_window(FIT_OVERLAY_IMAGE_OFFSET, FIT_OVERLAY_MAGIC);
 }
 
-void board_np_faces_forget(void)
-{
-    np_faces_gate_forget(&np_faces_gate);
-}
-
-static bool np_faces_header_intact(void)
-{
-    const uint8_t *base = (const uint8_t *)(uintptr_t)NP_FACES_BASE;
-    return bytes_get32(base) == NP_FACES_IMAGE_MAGIC &&
-           bytes_get32(base + 12) == running_code_crc();
-}
-
-static bool np_faces_may_load(void)
-{
-    uint32_t status;
-    return !hal_system_restart_pending() && emmc_status(&status);
-}
-
-__attribute__((noinline)) const void *hal_system_load_faces(void)
-{
-    if (np_faces_gate.state == NP_FACES_READY) {
-        np_faces_gate_checked(&np_faces_gate, np_faces_header_intact());
-    }
-    if (np_faces_gate.state == NP_FACES_UNKNOWN &&
-        np_faces_gate_should_load(&np_faces_gate, np_faces_may_load())) {
-        np_faces_gate_loaded(&np_faces_gate, board_overlay_load(&NP_FACES_OVERLAY));
-    }
-    const void *entry = (const void *)(uintptr_t)NP_FACES_ENTRY;
-    __asm__("" : "+r"(entry));
-    return np_faces_gate.state == NP_FACES_READY ? entry : NULL;
-}
-
 const void *board_usb_overlay_load(void)
 {
     return load_window(USB_OVERLAY_IMAGE_OFFSET, USB_OVERLAY_MAGIC);
+}
+
+const uint8_t *hal_system_asset(HalAsset asset)
+{
+    uint32_t scratch_size = 0;
+    uint8_t *base = hal_system_cover_scratch(&scratch_size);
+    if (base == NULL || scratch_size < ASSETS_IMAGE_CAPACITY) {
+        return NULL;
+    }
+    BoardOverlay assets = {ASSETS_IMAGE_OFFSET, ASSETS_IMAGE_MAGIC, base, ASSETS_IMAGE_CAPACITY};
+    if (!board_overlay_load(&assets)) {
+        return NULL;
+    }
+    uint32_t payload = bytes_get32(base + 4) - OVERLAY_HEADER_BYTES;
+    if (asset == HAL_ASSET_SPLASH_LOGO && payload >= RIPPL_LOGO_SPLASH_BYTES) {
+        return base + OVERLAY_HEADER_BYTES;
+    }
+    return NULL;
 }

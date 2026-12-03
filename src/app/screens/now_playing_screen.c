@@ -903,7 +903,7 @@ static const NowPlayingFaces *face_code(const NowPlayingScreen *now_playing)
         face_of(now_playing) == NP_FACE_STANDARD || face_of(now_playing) >= NP_FACE_COUNT) {
         return NULL;
     }
-    return hal_system_load_faces();
+    return &NOW_PLAYING_FACES;
 }
 
 const ThemeColors *now_playing_face_colors(const NowPlayingScreen *now_playing)

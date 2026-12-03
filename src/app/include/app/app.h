@@ -42,7 +42,13 @@ typedef struct AppDacView {
     const AppDacStats *stats;
 } AppDacView;
 
-void app_show_dac(const AppDacView *view);
+struct Canvas;
+struct Theme;
+
+typedef void (*AppDacDraw)(struct Canvas *canvas, const struct Theme *theme,
+                           const AppDacView *view);
+
+void app_show_dac(const AppDacView *view, AppDacDraw draw);
 void app_wake(void);
 void app_release_audio(void);
 bool app_refit_equalizer_preset(const char *name);

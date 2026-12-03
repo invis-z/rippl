@@ -19,10 +19,14 @@ A map of the Echo Mini hardware Rippl drives, for reading `platform/device`. Mos
 
 | Range | Size | Use |
 |---|---|---|
-| `0x03004000`–`0x0304A000` | 280 KB | Core 0 data RAM (cleared by the boot ROM) |
-| `0x0304A000`–`0x03050000` | 24 KB | Free once Rippl runs: the resident tables. FiiO's loader runs from `0x0304A000`–`0x0304D9DC` while it loads Rippl, so nothing loaded or cleared at boot may reach `0x0304A000` |
-| `0x03050000`–`0x0307A000` | 168 KB | Core 0 code |
-| `0x0307A000`–`0x0309EFFF` | 148 KB | High RAM: overlays (rescan, USB), language pack (`0x0308F000`, 16 KB), glyph cache (`0x03093000`, 48 KB) |
+| `0x03000000`–`0x03004000` | 16 KB | Core 0 stack |
+| `0x03004000`–`0x03016000` | 72 KB | `STATE_RAM`: permanent Core 0 `.data`, `.bss` and `.noinit` state (cleared by the boot ROM) |
+| `0x03016000`–`0x03046000` | 192 KB | `BUFFER_RAM`: overlay-safe DMA and UI buffers (audio ring, display strips, cover scratch) |
+| `0x03046000`–`0x0304A000` | 16 KB | `LANGUAGE_RAM`: active `RPLN` language pack (below `LOADER_START`, untouched by overlays) |
+| `0x0304A000`–`0x03050000` | 24 KB | `RESIDENT_RAM`: permanent read-only tables and fonts (`rw`, no `x`). FiiO's loader runs in `0x0304A000`–`0x0304D9DC` during boot, so nothing loaded or cleared at boot may reach `0x0304A000` |
+| `0x03050000`–`0x03080000` | 192 KB | `CODE_RAM`: all Core 0 permanent and UI code (no UI overlays) |
+| `0x03080000`–`0x03094000` | 80 KB | `OVERLAY_RAM`: reloadable caches (`CoverCache` pixels, FLAC header decoder) during playback; modal overlays (`RESCAN`, `USB`, `FIT`) execute here while playback is stopped |
+| `0x03094000`–`0x0309F000` | 44 KB | `GLYPH_RAM`: dynamic glyph cache (43 KB evictable cache at `0x03094000`, 1 KB table and sector buffer pinned at the top) |
 | `0x01000000`–`0x0105FFFF` | 384 KB | Core 1 RAM; rescan scratch while playback is stopped |
 
 ## Display
@@ -93,16 +97,15 @@ Read through the ADC. Rippl shuts down below 3450 mV, as FiiO's firmware does.
 
 | Offset | Slot | Holds |
 |---|---|---|
-| `0x000000` | 192 KB | Header, load rows, code and data |
-| `0x030000` | 16 KB | Free, for start-up code |
-| `0x034000` | 16 KB | Now Playing faces (`ENPF`) |
-| `0x038000` | 36 KB | Resident tables (`ERES`, up to 24 KB) |
-| `0x041000` | 96 KB | Rescan overlay (`EOVL`) |
-| `0x059000` | 72 KB | USB overlay (`EUSB`) |
-| `0x06B000` | 40 KB | EQ fit overlay (`EEQF`) |
-| `0x075000` | 5 × 132 KB | Core 1 programs: MP3, FLAC, AAC, Opus, EQ fit (`EC1M`) |
-| `0x11A000` | 512 B | Glyph table (`EGPT`) |
-| `0x11A200`–`0x74C000` | | Glyph faces and language packs |
+| `0x000000` | 224 KB | Header, load rows, code and data (up to `0x038000`) |
+| `0x038000` | 36 KB | Resident tables (`RRES`, up to 24 KB) |
+| `0x041000` | 96 KB | Rescan overlay (`ROVL`) |
+| `0x059000` | 72 KB | USB overlay (`RUSB`) |
+| `0x06B000` | 40 KB | EQ fit overlay (`REQF`) |
+| `0x075000` | 5 × 132 KB | Core 1 programs: MP3, FLAC, AAC, Opus, EQ fit (`RC1M`) |
+| `0x11A000` | 8 KB | Built-in UI assets (`RAST`) |
+| `0x11C000` | 512 B | Glyph table (`RGPT`) |
+| `0x11C200`–`0x74C000` | | Glyph faces and language packs |
 
 - Every loaded part starts with a 16-byte header: its magic, size, a CRC-32 of its body and the CRC-32 of the running code, so it only loads with the firmware it was built with.
 - FiiO's firmware installs the highest-numbered `HIFIECnn.IMG` at the top of internal storage. FiiO's own images are 32 MiB.

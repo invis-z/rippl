@@ -197,8 +197,12 @@ set(RIPPL_OVERLAY_IMPORTS
     board_usb_interrupt_attach
     board_wait_for_key
     bookmark_record_decode
+    EQUALIZER_MAP_PATH
+    FONT_INTER_SEMIBOLD_48
+    FONT_MONO_12
     bookmark_shard_path
     bookmark_write_slot
+    canvas_fill_rect
     covers_open
     crc32_ieee
     crc32_update
@@ -224,6 +228,8 @@ set(RIPPL_OVERLAY_IMPORTS
     fat_read
     folder_roles_for_name
     folder_roles_key
+    font_line_height
+    frame_overlay_background
     hal_audio_service
     hal_audio_set_volume
     hal_clock_microseconds
@@ -248,9 +254,12 @@ set(RIPPL_OVERLAY_IMPORTS
     hal_system_keep_alive
     hash64_update
     hash_update
+    header_draw
     i18n_format
     i18n_text
     image_crc_update
+    label_centered_area
+    label_draw
     library_album_key
     library_count
     library_open
@@ -259,6 +268,7 @@ set(RIPPL_OVERLAY_IMPORTS
     library_read_string
     library_read_track
     library_track_id
+    music_fingerprint_counts
     sd_health
     sd_prepare
     sd_read
@@ -275,6 +285,10 @@ set(RIPPL_OVERLAY_IMPORTS
     string_builder_make
     rippl_log_debug
     rippl_log_update
+    text_draw
+    text_width
+    theme_content_area
+    theme_is_portrait
     usb_connect
     usb_flush_fifos
     usb_power_down
@@ -335,7 +349,6 @@ list(TRANSFORM RIPPL_OVERLAY_IMPORTS PREPEND "-Wl,--require-defined=" OUTPUT_VAR
 target_link_options(rippl_device PRIVATE
     -flto -flto-partition=one
     ${RIPPL_OVERLAY_IMPORT_OPTIONS}
-    -Wl,--require-defined=NOW_PLAYING_FACES
     -T${RIPPL_DEVICE_LINKER_SCRIPT}
     -Wl,-Map=${CMAKE_CURRENT_BINARY_DIR}/rippl_device.map
 )
@@ -396,6 +409,7 @@ add_executable(rippl_usb_overlay
     board/usb_dac_session.c
     board/usb_port.c
     board/usb_session.c
+    ${PROJECT_SOURCE_DIR}/src/app/dac_screen.c
 )
 set_target_properties(rippl_usb_overlay PROPERTIES
     SUFFIX .elf
@@ -404,7 +418,11 @@ set_target_properties(rippl_usb_overlay PROPERTIES
 add_dependencies(rippl_usb_overlay rippl_device)
 target_include_directories(rippl_usb_overlay PRIVATE
     board
+    ${PROJECT_SOURCE_DIR}/src/app
     $<TARGET_PROPERTY:rippl_app,INTERFACE_INCLUDE_DIRECTORIES>
+    $<TARGET_PROPERTY:rippl_ui,INTERFACE_INCLUDE_DIRECTORIES>
+    $<TARGET_PROPERTY:rippl_fonts,INTERFACE_INCLUDE_DIRECTORIES>
+    $<TARGET_PROPERTY:rippl_gfx,INTERFACE_INCLUDE_DIRECTORIES>
     $<TARGET_PROPERTY:rippl_settings,INTERFACE_INCLUDE_DIRECTORIES>
     $<TARGET_PROPERTY:rippl_playback,INTERFACE_INCLUDE_DIRECTORIES>
     $<TARGET_PROPERTY:rippl_library,INTERFACE_INCLUDE_DIRECTORIES>
@@ -417,6 +435,29 @@ target_link_options(rippl_usb_overlay PRIVATE
     -Wl,--allow-multiple-definition
     -Wl,-Map=${CMAKE_CURRENT_BINARY_DIR}/rippl_usb_overlay.map
 )
+
+set(RIPPL_ASSETS_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/assets/assets.ld)
+add_executable(rippl_assets ${PROJECT_SOURCE_DIR}/src/ui/rippl_logo_data.c)
+set_target_properties(rippl_assets PROPERTIES
+    SUFFIX .elf
+    LINK_DEPENDS ${RIPPL_ASSETS_LINKER_SCRIPT}
+)
+target_include_directories(rippl_assets PRIVATE
+    ${PROJECT_SOURCE_DIR}/src/ui
+    $<TARGET_PROPERTY:rippl_ui,INTERFACE_INCLUDE_DIRECTORIES>
+    $<TARGET_PROPERTY:rippl_gfx,INTERFACE_INCLUDE_DIRECTORIES>
+    $<TARGET_PROPERTY:rippl_core,INTERFACE_INCLUDE_DIRECTORIES>
+)
+target_link_libraries(rippl_assets PRIVATE rippl_options)
+target_link_options(rippl_assets PRIVATE -fno-lto -T${RIPPL_ASSETS_LINKER_SCRIPT})
+set(RIPPL_ASSETS_BINARY ${CMAKE_CURRENT_BINARY_DIR}/rippl_assets.bin)
+add_custom_command(
+    OUTPUT ${RIPPL_ASSETS_BINARY}
+    COMMAND ${CMAKE_OBJCOPY} -O binary -j .assets $<TARGET_FILE:rippl_assets> ${RIPPL_ASSETS_BINARY}
+    DEPENDS rippl_assets
+    VERBATIM
+)
+add_custom_target(rippl_assets_bin DEPENDS ${RIPPL_ASSETS_BINARY})
 
 set(RIPPL_FIRMWARE_VERSION "0.12.0" CACHE STRING "major.minor.patch written to the image header")
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
@@ -435,13 +476,14 @@ set(RIPPL_IMAGE_ARGUMENTS
     --overlay $<TARGET_FILE:rippl_rescan_overlay>
     --usb-overlay $<TARGET_FILE:rippl_usb_overlay>
     --fit-overlay $<TARGET_FILE:rippl_fit_overlay>
+    --assets ${RIPPL_ASSETS_BINARY}
     --core1-mp3 ${RIPPL_CORE1_MP3_BINARY}
     --core1-flac ${RIPPL_CORE1_BINARY}
     --core1-aac ${RIPPL_CORE1_AAC_BINARY}
     --core1-opus ${RIPPL_CORE1_OPUS_BINARY}
     --core1-fit ${RIPPL_CORE1_FIT_BINARY}
 )
-set(RIPPL_IMAGE_DEPENDS rippl_device rippl_rescan_overlay rippl_usb_overlay rippl_fit_overlay rippl_language_packs
+set(RIPPL_IMAGE_DEPENDS rippl_device rippl_rescan_overlay rippl_usb_overlay rippl_fit_overlay rippl_assets_bin rippl_language_packs
     ${RIPPL_CORE1_FIT_BINARY} ${RIPPL_CORE1_MP3_BINARY} ${RIPPL_CORE1_BINARY}
     ${RIPPL_CORE1_AAC_BINARY} ${RIPPL_CORE1_OPUS_BINARY}
     ${PROJECT_SOURCE_DIR}/tools/make_image.py

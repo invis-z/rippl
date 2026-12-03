@@ -11,8 +11,7 @@
 #include "ui/theme.h"
 
 enum {
-    NP_FACE_TICK_MS = 100,
-    NP_FACES_MAGIC = 0x46504E52u
+    NP_FACE_TICK_MS = 100
 };
 
 typedef enum NowPlayingFeedback {
@@ -50,7 +49,8 @@ typedef struct NowPlayingFrame {
 } NowPlayingFrame;
 
 typedef struct NowPlayingFaces {
-    uint32_t magic;
     void (*draw)(const NowPlayingFrame *frame, Canvas *canvas);
     const ThemeColors *chrome[NP_FACE_COUNT];
 } NowPlayingFaces;
+
+extern const NowPlayingFaces NOW_PLAYING_FACES;

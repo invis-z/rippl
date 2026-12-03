@@ -55,10 +55,14 @@ uint32_t font_pack_attach(FontPackReader reader, void *memory, size_t bytes)
     if (reader.read == NULL || memory == NULL || bytes < sizeof(PackState) + set_bytes) {
         return 0;
     }
-    uint32_t sets = (uint32_t)((bytes - sizeof(PackState)) / set_bytes);
+    size_t state_offset = (bytes - sizeof(PackState)) & ~(size_t)3u;
+    uint32_t sets = (uint32_t)(state_offset / set_bytes);
+    if (sets == 0) {
+        return 0;
+    }
     pack_reader = reader;
-    state = memory;
-    slots = (PackSlot *)(state + 1);
+    slots = memory;
+    state = (PackState *)((uint8_t *)memory + state_offset);
     slot_count = sets * FONT_PACK_WAYS;
     font_pack_forget();
     return slot_count;

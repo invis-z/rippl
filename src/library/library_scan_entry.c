@@ -4,4 +4,5 @@
 const LibraryScanEntry LIBRARY_SCAN_ENTRY = {
     .magic = LIBRARY_SCAN_MAGIC,
     .rebuild = library_rebuild,
+    .fingerprint = music_fingerprint,
 };

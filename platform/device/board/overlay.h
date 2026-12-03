@@ -3,8 +3,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define OVERLAY_WINDOW_BASE 0x0307A000u
-#define OVERLAY_WINDOW_BYTES 0x15000u
+#define OVERLAY_WINDOW_BASE 0x03080000u
+#define OVERLAY_WINDOW_BYTES 0x14000u
 #define OVERLAY_HEADER_BYTES 16u
 #define RESCAN_OVERLAY_IMAGE_OFFSET 0x041000u
 #define RESCAN_OVERLAY_MAGIC 0x4C564F52u
@@ -12,11 +12,9 @@
 #define USB_OVERLAY_MAGIC 0x42535552u
 #define FIT_OVERLAY_IMAGE_OFFSET 0x06B000u
 #define FIT_OVERLAY_MAGIC 0x46514552u
-#define NP_FACES_BASE 0x0308BA00u
-#define NP_FACES_BYTES 0x3600u
-#define NP_FACES_ENTRY (NP_FACES_BASE + OVERLAY_HEADER_BYTES)
-#define NP_FACES_IMAGE_OFFSET 0x034000u
-#define NP_FACES_IMAGE_MAGIC 0x46504E52u
+#define ASSETS_IMAGE_OFFSET 0x11A000u
+#define ASSETS_IMAGE_MAGIC 0x54534152u
+#define ASSETS_IMAGE_CAPACITY 0x2000u
 
 typedef struct BoardOverlay {
     uint32_t image_offset;
@@ -27,4 +25,4 @@ typedef struct BoardOverlay {
 
 bool board_overlay_load(const BoardOverlay *overlay);
 const void *board_usb_overlay_load(void);
-void board_np_faces_forget(void);
+void board_scratch_forget(void);

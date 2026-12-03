@@ -7,12 +7,20 @@
 
 #define RIPPL_ORANGE COLOR_RGB(255, 147, 30)
 
+enum {
+    RIPPL_LOGO_SPLASH_SIDE = 80,
+    RIPPL_LOGO_SPLASH_BYTES = RIPPL_LOGO_SPLASH_SIDE * RIPPL_LOGO_SPLASH_SIDE / 2,
+    RIPPL_LOGO_LEVELS = 15
+};
+
 typedef struct RipplLogo {
     const uint8_t *coverage;
     int side;
 } RipplLogo;
 
+#ifndef RIPPL_EXTERNAL_ASSETS
 extern const RipplLogo RIPPL_LOGO_SPLASH;
+#endif
 
 uint8_t rippl_logo_alpha(const RipplLogo *logo, int x, int y);
 void rippl_logo_draw(Canvas *canvas, const RipplLogo *logo, Point origin, Color color,

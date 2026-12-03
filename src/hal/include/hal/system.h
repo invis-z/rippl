@@ -17,7 +17,7 @@ enum {
     HAL_SAVING_PANEL_SLEEP = 1u << 3,
     HAL_SAVING_AMP_OFF = 1u << 4,
     HAL_SAVINGS_DEFAULT = HAL_SAVING_CORE1_SLEEP | HAL_SAVING_SLOW_CLOCK | HAL_SAVING_PAUSE_OFF |
-        HAL_SAVING_PANEL_SLEEP
+                          HAL_SAVING_PANEL_SLEEP
 };
 
 typedef struct HalPowerInfo {
@@ -125,6 +125,15 @@ enum {
 };
 
 void *hal_system_cover_scratch(uint32_t *size);
+void *hal_system_cover_cache(uint32_t *size);
+uint32_t hal_system_scratch_wipes(void);
+
+typedef enum HalAsset {
+    HAL_ASSET_SPLASH_LOGO,
+    HAL_ASSET_LABEL_LOGO
+} HalAsset;
+
+const uint8_t *hal_system_asset(HalAsset asset);
 bool hal_system_restart_pending(void);
 const void *hal_system_load_rescan_code(void);
 const void *hal_system_load_fit_code(void);
@@ -138,7 +147,6 @@ typedef enum HalFitState {
 bool hal_system_fit_start(const EqualizerCurve *curve, uint32_t rate, const EqualizerFit *seed,
                           uint32_t part, uint32_t parts);
 HalFitState hal_system_fit_poll(EqualizerFit *candidate, bool *found);
-const void *hal_system_load_faces(void);
 void *hal_system_borrow_scratch(uint32_t *size);
 void *hal_system_borrow_listing(uint32_t *size);
 void hal_system_return_scratch(void);

@@ -185,7 +185,7 @@ static void run_passes(const LibraryScanEntry *entry, const RebuildJob *job, Res
 RescanOutcome library_rescan_run(LibraryStore *store, const FolderRoles *roles,
                                  RescanProgress progress)
 {
-    static RescanFiles files;
+    RescanFiles files = {0};
     RescanOutcome outcome = {.result = SCAN_NO_MUSIC_ROOT, .cover_result = SCAN_OK};
     if (hal_system_restart_pending()) {
         outcome.result = SCAN_RESTART_NEEDED;

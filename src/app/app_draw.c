@@ -1,8 +1,10 @@
 #include "app/app.h"
 
 #include "app_state.h"
+#include "core/resident.h"
 
-static Color strip_pixels[HAL_DISPLAY_WIDTH * STRIP_HEIGHT] __attribute__((aligned(4)));
+RIPPL_BUFFER static Color strip_pixels[HAL_DISPLAY_WIDTH * STRIP_HEIGHT]
+    __attribute__((aligned(4)));
 
 uint32_t app_row_hashes[HAL_DISPLAY_LONG_SIDE];
 
@@ -19,11 +21,15 @@ static void draw_fade(Canvas *canvas, const Fade *fade, const char *text)
 
 static void draw_splash(Canvas *canvas)
 {
+    const uint8_t *coverage = hal_system_asset(HAL_ASSET_SPLASH_LOGO);
+    if (coverage == NULL) {
+        return;
+    }
     Rect screen = app_whole_screen();
-    const RipplLogo *logo = &RIPPL_LOGO_SPLASH;
-    Point origin = {screen.x + (screen.width - logo->side) / 2,
-                    screen.y + (screen.height - logo->side) / 2};
-    rippl_logo_draw(canvas, logo, origin, app_current_theme()->colors.text,
+    RipplLogo logo = {coverage, RIPPL_LOGO_SPLASH_SIDE};
+    Point origin = {screen.x + (screen.width - logo.side) / 2,
+                    screen.y + (screen.height - logo.side) / 2};
+    rippl_logo_draw(canvas, &logo, origin, app_current_theme()->colors.text,
                     fade_alpha(&app.splash, app.now_ms));
 }
 

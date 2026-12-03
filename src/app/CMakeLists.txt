@@ -12,7 +12,6 @@ add_library(rippl_app STATIC
     bluetooth_link.c
     browse_screen.c
     cover_cache.c
-    dac_screen.c
     default_theme.c
     diagnostics_values.c
     diagnostics_rows.c
@@ -45,9 +44,12 @@ add_library(rippl_app STATIC
     screens/stopwatch_screen.c
     screens/test_pattern_screen.c
 )
+if(NOT CMAKE_CROSSCOMPILING)
+    target_sources(rippl_app PRIVATE dac_screen.c)
+endif()
 target_include_directories(rippl_app PUBLIC include PRIVATE .)
 if(CMAKE_CROSSCOMPILING)
-    target_compile_definitions(rippl_app PRIVATE RIPPL_RESIDENT_TABLES)
+    target_compile_definitions(rippl_app PRIVATE RIPPL_RESIDENT_TABLES RIPPL_DEVICE_SECTIONS)
 endif()
 target_link_libraries(rippl_app
     PUBLIC rippl_core rippl_gfx rippl_ui rippl_fonts rippl_library rippl_playback rippl_np_faces rippl_settings rippl_sound rippl_hal

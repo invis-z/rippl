@@ -55,7 +55,6 @@ static bool every_badge_kind_keeps_the_invariants(const NpTestScene *scene)
 
 static void the_faces_carry_their_magic_and_a_draw(void)
 {
-    CHECK_EQUAL(NP_FACES_MAGIC, NOW_PLAYING_FACES.magic);
     CHECK(NOW_PLAYING_FACES.draw != NULL);
 }
 
