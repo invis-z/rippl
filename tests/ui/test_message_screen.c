@@ -121,6 +121,45 @@ static void a_new_message_is_wrapped_again(void)
     CHECK(same_pixels());
 }
 
+static const uint8_t CJK_SOLID[8] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+static const Glyph CJK_GLYPHS[] = {
+    {0x0020, 0, 0, 0, 0, 0, 2},
+    {0x3002, 0, 4, 4, 0, 4, 6},
+    {0x4E00, 0, 4, 4, 0, 4, 6},
+    {0xFF0C, 0, 4, 4, 0, 4, 6},
+};
+static const Font CJK_FONT = {
+    .glyphs = CJK_GLYPHS,
+    .bitmap = CJK_SOLID,
+    .glyph_count = 4,
+    .bitmap_size = 8,
+    .ascent = 4,
+    .descent = 1,
+};
+
+static void cjk_text_breaks_after_clause_punctuation_without_leading_periods(void)
+{
+    Theme theme = TEST_THEME;
+    theme.fonts.body = &CJK_FONT;
+    MessageConfig clause = {.title = "Note", .message = "一一一一，一一一一", .theme = &theme};
+    Screen *screen = message_screen_init(&message, clause);
+    Canvas canvas = ui_test_canvas();
+    screen->draw(screen->context, &canvas);
+    CHECK_EQUAL(2, message.layout.count);
+    CHECK_EQUAL(15, message.layout.length[0]);
+    CHECK_EQUAL(15, message.layout.start[1]);
+    CHECK_EQUAL(12, message.layout.length[1]);
+
+    MessageConfig kinsoku = {
+        .title = "Note", .message = "一一一一一一。一一一一一一", .theme = &theme};
+    screen = message_screen_init(&message, kinsoku);
+    canvas = ui_test_canvas();
+    screen->draw(screen->context, &canvas);
+    CHECK(message.layout.count >= 2);
+    CHECK_EQUAL(15, message.layout.length[0]);
+    CHECK(kinsoku.message[message.layout.start[1]] != (char)0xE3);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -131,6 +170,7 @@ int main(void)
         TEST_CASE(a_message_too_wide_for_the_screen_wraps_onto_more_lines),
         TEST_CASE(a_message_drawn_in_strips_matches_one_drawn_whole),
         TEST_CASE(a_new_message_is_wrapped_again),
+        TEST_CASE(cjk_text_breaks_after_clause_punctuation_without_leading_periods),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }
