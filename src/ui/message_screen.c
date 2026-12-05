@@ -2,6 +2,7 @@
 
 #include <stddef.h>
 
+#include "text_wrap.h"
 #include "ui/header.h"
 #include "ui/label.h"
 #include "ui/navigation.h"
@@ -24,48 +25,43 @@ static void update(void *context, uint32_t now_ms)
     (void)now_ms;
 }
 
-static size_t word_end(const char *text, size_t from)
-{
-    while (text[from] != '\0' && text[from] != ' ') {
-        from++;
-    }
-    return from;
-}
-
 static void copy_span(char *line, const char *text, size_t count)
 {
     size_t length = count < LINE_CAPACITY - 1 ? count : LINE_CAPACITY - 1;
     for (size_t index = 0; index < length; index++) {
         line[index] = text[index];
     }
+    while (length > 0 && line[length - 1] == ' ') {
+        length--;
+    }
     line[length] = '\0';
 }
 
-static size_t next_line(const Font *font, const char *text, int width, bool last, char *line)
-{
-    size_t fitted = word_end(text, 0);
-    while (text[fitted] == ' ') {
-        size_t end = word_end(text, fitted + 1);
-        copy_span(line, text, end);
-        if (!last && text_width(font, line) > width) {
-            break;
-        }
-        fitted = end;
-    }
-    copy_span(line, text, fitted);
-    while (text[fitted] == ' ') {
-        fitted++;
-    }
-    return fitted;
-}
-
-static size_t line_length(const char *line)
+static size_t segment_length(const char *text)
 {
     size_t length = 0;
-    while (line[length] != '\0') {
+    while (text[length] != '\0' && text[length] != '\n') {
         length++;
     }
     return length;
+}
+
+static size_t trimmed_length(const char *text, size_t length)
+{
+    while (length > 0 && text[length - 1] == ' ') {
+        length--;
+    }
+    return length;
+}
+
+static void add_line(MessageLayout *layout, const char *message, const char *start, size_t length)
+{
+    if (length >= LINE_CAPACITY) {
+        length = LINE_CAPACITY - 1;
+    }
+    layout->start[layout->count] = (uint16_t)(start - message);
+    layout->length[layout->count] = (uint16_t)length;
+    layout->count++;
 }
 
 static void lay_out(MessageLayout *layout, const char *message, const Font *font, int width)
@@ -74,16 +70,32 @@ static void lay_out(MessageLayout *layout, const char *message, const Font *font
         return;
     }
     *layout = (MessageLayout){.font = font, .width = width};
-    char line[LINE_CAPACITY];
     const char *rest = message;
-    bool fits = text_width(font, rest) <= width;
     while (*rest != '\0' && layout->count < MESSAGE_SCREEN_LINES) {
-        bool last = fits || layout->count == MESSAGE_SCREEN_LINES - 1;
-        size_t taken = next_line(font, rest, width, last, line);
-        layout->start[layout->count] = (uint16_t)(rest - message);
-        layout->length[layout->count] = (uint16_t)line_length(line);
-        layout->count++;
-        rest += taken;
+        size_t seg = segment_length(rest);
+        bool has_newline = rest[seg] == '\n';
+        size_t trimmed = trimmed_length(rest, seg);
+        if (layout->count == MESSAGE_SCREEN_LINES - 1) {
+            add_line(layout, message, rest, trimmed);
+            break;
+        }
+        TextWrapResult step;
+        if (!text_wrap_line(font, rest, trimmed, width, false, &step)) {
+            add_line(layout, message, rest, trimmed);
+            rest += seg + (has_newline ? 1u : 0u);
+            continue;
+        }
+        if (!has_newline && layout->count <= MESSAGE_SCREEN_LINES - 2 &&
+            text_wrap_line(font, rest, trimmed, width, true, &step)) {
+            add_line(layout, message, rest, step.length);
+            add_line(layout, message, rest + step.advance, trimmed - step.advance);
+            break;
+        }
+        add_line(layout, message, rest, step.length);
+        rest += step.advance;
+        if (step.advance == seg && has_newline) {
+            rest++;
+        }
     }
 }
 
