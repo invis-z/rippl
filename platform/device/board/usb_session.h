@@ -43,6 +43,7 @@ typedef struct UsbOverlayEntry {
     void (*dac)(UsbShared *shared);
 } UsbOverlayEntry;
 
+void usb_session_prepare(void);
 bool usb_session_listen(void);
 bool usb_dac_session_listen(bool high_resolution);
 bool usb_session_host_seen(void);

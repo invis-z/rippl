@@ -13,12 +13,17 @@ UsbShared *usb_session_shared(void)
     return &shared;
 }
 
-bool usb_session_listen(void)
+void usb_session_prepare(void)
 {
     shared.report = (UsbReport){.internal_ready = emmc_start(&shared.internal)};
     shared.link = (UsbLink){.high_speed_allowed = !shared.high_speed_failed};
     usb_power_up();
     shared.report.after_power_up = usb_probe();
+}
+
+bool usb_session_listen(void)
+{
+    usb_session_prepare();
     bool connected = usb_connect(&shared.link);
     shared.report.connect_step = shared.link.step;
     if (!connected) {

@@ -119,7 +119,6 @@ set(RIPPL_DEVICE_LOGIC_SOURCES
     key_scanner.c
     mp3_decoder.c
     mp3_probe.c
-    msc.c
     panel.c
     panic_text.c
     pcf8563.c
@@ -137,6 +136,7 @@ set(RIPPL_DEVICE_LOGIC_SOURCES
     usb_device.c
     usb_fallback.c
     usb_feedback.c
+    usb_storage.c
     vbus_debounce.c
     wav_format.c
 )
@@ -156,7 +156,6 @@ if(CMAKE_CROSSCOMPILING)
         image_crc.c
         image_date.c
         mp3_probe.c
-        msc.c
         panel.c
         panic_text.c
         pcf8563.c
@@ -167,6 +166,7 @@ if(CMAKE_CROSSCOMPILING)
         usb_audio.c
         usb_audio2.c
         usb_device.c
+        usb_storage.c
         PROPERTIES COMPILE_OPTIONS -Os
     )
 endif()

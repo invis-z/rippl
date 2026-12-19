@@ -174,9 +174,6 @@ static void handle_reset(UsbPort *port)
     port->in_busy = false;
     port->report_busy = false;
     port->control_out_pending = false;
-    if (port->msc != NULL) {
-        msc_reset(port->msc);
-    }
     if (port->audio != NULL) {
         usb_audio_reset(port->audio);
     }
@@ -248,7 +245,6 @@ static void apply_action(UsbPort *port, UsbReply reply)
         clear_halt(reply.value);
         break;
     case USB_ACTION_MSC_RESET:
-        msc_reset(port->msc);
         port->in_busy = false;
         break;
     case USB_ACTION_NONE:
@@ -299,8 +295,6 @@ static void deliver(UsbPort *port, uint32_t endpoint, uint32_t length)
     const uint8_t *bytes = (const uint8_t *)port->out_packet;
     if (endpoint == 0 && port->control_out_pending) {
         finish_control_out(port, port->out_packet, length);
-    } else if (endpoint == BULK_ENDPOINT && port->audio == NULL) {
-        msc_receive(port->msc, bytes, length);
     } else if (endpoint == BULK_ENDPOINT && port->receive_stream != NULL) {
         port->receive_stream(bytes, length);
     }
@@ -396,53 +390,6 @@ static void handle_in_endpoints(UsbPort *port)
     }
 }
 
-static bool wait_for_space(const UsbPort *port, uint32_t endpoint, uint32_t words)
-{
-    uint32_t start = hal_clock_milliseconds();
-    while (tx_space(port, endpoint) < words) {
-        if (hal_clock_milliseconds() - start > SPACE_TIMEOUT_MS) {
-            return false;
-        }
-    }
-    return true;
-}
-
-static bool send_bulk(const UsbPort *port, const uint32_t *words, uint32_t length)
-{
-    uint32_t packet = port->bulk_packet;
-    uint32_t packets = length == 0 ? 1 : (length + packet - 1) / packet;
-    uint32_t total_words = (length + 3) / 4;
-    write_register(in_control(BULK_ENDPOINT) + 0x10u, packets << PACKET_COUNT_SHIFT | length);
-    set_bits(in_control(BULK_ENDPOINT), EP_ENABLE | EP_CLEAR_NAK);
-    for (uint32_t sent = 0; sent < total_words;) {
-        uint32_t chunk = total_words - sent < PACKET_WORDS ? total_words - sent : PACKET_WORDS;
-        if (!wait_for_space(port, BULK_ENDPOINT, chunk)) {
-            return false;
-        }
-        for (uint32_t index = 0; index < chunk; index++) {
-            write_register(fifo(BULK_ENDPOINT), words[sent + index]);
-        }
-        sent += chunk;
-    }
-    return true;
-}
-
-static void pump_bulk_in(UsbPort *port)
-{
-    static uint32_t chunk[BULK_CHUNK_BYTES / 4];
-    uint32_t length = 0;
-    if (!port->configured || port->msc == NULL) {
-        return;
-    }
-    if (port->in_busy) {
-        msc_prefetch(port->msc);
-        return;
-    }
-    if (msc_next_in(port->msc, (uint8_t *)chunk, BULK_CHUNK_BYTES, &length)) {
-        port->in_busy = send_bulk(port, chunk, length);
-    }
-}
-
 bool usb_wait_for_host(UsbPort *port, uint32_t timeout_ms)
 {
     uint32_t start = hal_clock_milliseconds();
@@ -503,7 +450,6 @@ void usb_poll(UsbPort *port)
         handle_incomplete_iso();
     }
     deliver_control_data(port);
-    pump_bulk_in(port);
 }
 
 static UsbPort *interrupt_port;
@@ -640,11 +586,6 @@ void usb_feedback_send(UsbPort *port, uint32_t value)
     write_register(fifo(BULK_ENDPOINT), value);
     port->feedback_armed = true;
     port->feedback_armed_ms = hal_clock_milliseconds();
-}
-
-bool usb_reply_pending(const UsbPort *port)
-{
-    return port->in_busy || port->msc->phase == MSC_PHASE_STATUS;
 }
 
 bool usb_send_report(UsbPort *port, uint8_t report)

@@ -3,7 +3,6 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#include "device/msc.h"
 #include "device/usb_audio.h"
 #include "device/usb_device.h"
 
@@ -51,7 +50,6 @@ typedef struct UsbPort {
     UsbSetup control_out;
     uint32_t out_packet[USB_PORT_PACKET_WORDS];
     UsbDevice device;
-    Msc *msc;
     UsbAudio *audio;
     volatile bool control_data_ready;
     uint16_t control_data_length;
@@ -84,6 +82,5 @@ void usb_receive_interrupts_stop(UsbPort *port);
 bool usb_feedback_wanted(UsbPort *port);
 void usb_feedback_send(UsbPort *port, uint32_t value);
 UsbProbe usb_probe(void);
-bool usb_reply_pending(const UsbPort *port);
 bool usb_send_report(UsbPort *port, uint8_t report);
 bool usb_port_suspended(void);

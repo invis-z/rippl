@@ -83,10 +83,10 @@ The player has a PCF8563-style clock chip (I2C address `0xA2`) on I2C1 at `0x400
 
 ## USB
 
-- **Storage:** both drives as one mass-storage device, high speed.
+- **Storage:** both drives as one mass-storage device, high speed, on TinyUSB's device stack, which reads and writes 4 KB at a time. The controller has one transmit FIFO shared by all IN endpoints, so Rippl's DWC2 port (`platform/device/board/usb_dwc2.c`) shares it between them. `GHWCFG3` is `0x01340480`: an 11-bit transfer size and a 4-bit packet count, so one transfer holds at most 2047 bytes and 15 packets. The port splits longer transfers into pieces of 1536 bytes at high speed or 960 at full speed and reports them to TinyUSB as one. The player connects only once both drives are ready to answer.
 - **DAC:** USB Audio Class 1.0, full speed, 16 or 24-bit at 44.1 or 48 kHz, with a HID consumer-control interface for media keys.
 - **Hi-Res DAC:** USB Audio Class 2.0, high speed, 44.1–384 kHz at 16, 24 or 32 bits (up to 96 kHz at full speed), with an explicit feedback endpoint and its own product ID.
-- Audio packets are taken in the controller's interrupt (IRQ 5), one per microframe in Hi-Res DAC mode, straight into the output ring. The FIFO RAM is small: at reset, RX 147 words and TX FIFO 0 128 words.
+- Audio packets are taken in the controller's interrupt (IRQ 5), one per microframe in Hi-Res DAC mode, straight into the output ring. The FIFO RAM is small: 308 words in all, at reset RX 147 words and TX FIFO 0 128 words. Storage mode splits it 160 words RX and 148 TX.
 - rippl-boot's recovery presents a drive named `RIPPLBOOT` for UF2 installs, and can jump to the boot ROM's maskrom, `2207:262d` with `bcdUSB` 2.00 ([recovery](../development/recovery.md)). On a player that still has FiiO's boot loader, the buttons held with USB connected at power-up start FiiO's recovery mode instead, the same ID with `bcdUSB` 2.01.
 
 ## Bluetooth

@@ -188,6 +188,7 @@ set(RIPPL_OVERLAY_IMPORTS
     board_audio_stream_position
     board_audio_stream_ring
     board_audio_volume_level
+    board_delay_ms
     board_display_service
     board_restart
     board_usb_interrupt_attach
@@ -263,6 +264,7 @@ set(RIPPL_OVERLAY_IMPORTS
     library_read_string
     library_read_track
     library_track_id
+    memmove
     music_fingerprint_counts
     sd_health
     sd_prepare
@@ -395,12 +397,27 @@ target_link_options(rippl_fit_overlay PRIVATE
     -Wl,-Map=${CMAKE_CURRENT_BINARY_DIR}/rippl_fit_overlay.map
 )
 
+set(RIPPL_TINYUSB_DIR ${PROJECT_SOURCE_DIR}/third_party/tinyusb/src)
+add_library(rippl_tinyusb STATIC
+    ${RIPPL_TINYUSB_DIR}/tusb.c
+    ${RIPPL_TINYUSB_DIR}/common/tusb_fifo.c
+    ${RIPPL_TINYUSB_DIR}/device/usbd.c
+    ${RIPPL_TINYUSB_DIR}/class/msc/msc_device.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/board/usb_dwc2.c
+)
+target_include_directories(rippl_tinyusb SYSTEM
+    PUBLIC ${RIPPL_TINYUSB_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/board
+)
+target_compile_definitions(rippl_tinyusb PRIVATE DWC2_PORT_HEADER="usb_dwc2_port.h")
+target_compile_options(rippl_tinyusb PRIVATE -w -Os -ffunction-sections -fdata-sections)
+
 set(RIPPL_USB_OVERLAY_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/overlay/usb_overlay.ld)
 add_executable(rippl_usb_overlay
     overlay/usb_overlay.c
     board/usb_dac_session.c
     board/usb_port.c
     board/usb_session.c
+    board/usb_storage_device.c
     ${PROJECT_SOURCE_DIR}/src/app/dac_screen.c
 )
 set_target_properties(rippl_usb_overlay PROPERTIES
@@ -419,7 +436,7 @@ target_include_directories(rippl_usb_overlay PRIVATE
     $<TARGET_PROPERTY:rippl_playback,INTERFACE_INCLUDE_DIRECTORIES>
     $<TARGET_PROPERTY:rippl_library,INTERFACE_INCLUDE_DIRECTORIES>
 )
-target_link_libraries(rippl_usb_overlay PRIVATE rippl_device_logic_plain rippl_options gcc)
+target_link_libraries(rippl_usb_overlay PRIVATE rippl_device_logic_plain rippl_tinyusb rippl_options gcc)
 target_link_options(rippl_usb_overlay PRIVATE
     -fno-lto
     -T${RIPPL_USB_OVERLAY_LINKER_SCRIPT}

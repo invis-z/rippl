@@ -17,9 +17,10 @@
 #include "sd.h"
 #include "usb.h"
 #include "usb_report.h"
+#include "usb_storage_device.h"
 
 enum {
-    HOST_TIMEOUT_MS = 3000,
+    HOST_TIMEOUT_MS = 5000,
     LAST_REPLY_TIMEOUT_MS = 200,
     COUNTER_REFRESH_MS = 1000,
     COUNTER_TEXT_CAPACITY = 48,
@@ -29,7 +30,6 @@ enum {
     INTERNAL_LUN = 0,
     CARD_LUN = 1,
     LUN_COUNT = 2,
-    WRITE_BUFFER_SECTORS = 64,
     WORKING_COMMANDS = 2,
     SCREEN_DARK_MS = 30000,
     SUSPEND_QUIET_MS = 200,
@@ -38,8 +38,10 @@ enum {
 
 static UsbShared *shared;
 static bool card_present;
-static UsbPort port;
-static Msc msc;
+static UsbStorage storage;
+static char serial_number[SERIAL_DIGITS + 1];
+static bool full_speed;
+static const char *connected_message = "";
 static UsbFallback fallback;
 static VbusDebounce vbus;
 static SdHealth card_at_start;
@@ -49,7 +51,6 @@ static uint32_t shown_ms;
 static char shown_title[COUNTER_TEXT_CAPACITY];
 static char shown_message[MESSAGE_CAPACITY];
 static uint32_t screen_used_ms;
-static uint32_t write_buffer[WRITE_BUFFER_SECTORS * MSC_SECTOR_SIZE / 4];
 
 static void serial_text(uint32_t serial, char *text)
 {
@@ -62,11 +63,8 @@ static void serial_text(uint32_t serial, char *text)
 
 static void prepare_port(void)
 {
-    char serial[SERIAL_DIGITS + 1];
-    serial_text(shared->internal.serial, serial);
-    port = (UsbPort){.link = shared->link, .msc = &msc, .bulk_packet = USB_PACKET_SIZE};
-    usb_device_init(&port.device, serial, LUN_COUNT);
-    usb_device_allow_high_speed(&port.device, port.link.high_speed_allowed);
+    serial_text(shared->internal.serial, serial_number);
+    full_speed = !shared->link.high_speed_allowed;
 }
 
 static void prepare_luns(void)
@@ -74,21 +72,20 @@ static void prepare_luns(void)
     BlockDevice card;
     card_at_start = sd_health();
     bool card_ready = sd_prepare(&card);
-    MscLun luns[LUN_COUNT] = {
-        {emmc_volume_read, emmc_volume_write, NULL, shared->internal.layout.volume_sectors, true,
+    UsbStorageLun luns[LUN_COUNT] = {
+        {emmc_volume_read, emmc_volume_write, NULL, shared->internal.layout.volume_sectors,
          shared->report.internal_ready, "Internal storage"},
-        {sd_read, sd_write, NULL, sd_sector_count(), true, card_ready, "SD card"},
+        {sd_read, sd_write, NULL, sd_sector_count(), card_ready, "SD card"},
     };
     card_present = card_ready;
-    msc_init(&msc, luns, LUN_COUNT);
-    msc_use_write_buffer(&msc, write_buffer, WRITE_BUFFER_SECTORS);
+    usb_storage_init(&storage, luns, LUN_COUNT);
 }
 
 static void finish_last_reply(void)
 {
     uint32_t start = hal_clock_milliseconds();
-    while (usb_reply_pending(&port) && hal_clock_milliseconds() - start < LAST_REPLY_TIMEOUT_MS) {
-        usb_poll(&port);
+    while (hal_clock_milliseconds() - start < LAST_REPLY_TIMEOUT_MS) {
+        usb_storage_device_task();
     }
 }
 
@@ -97,17 +94,6 @@ static void append_count(StringBuilder *builder, char label, uint32_t value)
     string_builder_append_char(builder, label);
     string_builder_append_unsigned(builder, value);
     string_builder_append_char(builder, ' ');
-}
-
-static void append_history(StringBuilder *line)
-{
-    MscHistory history = msc_history(&msc);
-    for (uint32_t index = 0; index < history.count; index++) {
-        MscHistoryEntry entry = history.entries[index];
-        usb_report_append_hex(line, entry.opcode, 2);
-        string_builder_append_unsigned(line, entry.status);
-        string_builder_append_char(line, entry.lun == 0 ? ' ' : '+');
-    }
 }
 
 static void light_screen(void)
@@ -161,7 +147,7 @@ static void show_storage(const char *message)
     show(title, message);
 }
 
-static void show_counters(MscStats stats)
+static void show_counters(UsbStorageStats stats)
 {
     light_screen();
     char title[COUNTER_TEXT_CAPACITY];
@@ -172,34 +158,30 @@ static void show_counters(MscStats stats)
     append_count(&top, 'W', stats.sectors_written);
     append_count(&top, 'E', stats.read_failures + stats.write_failures);
     StringBuilder line = string_builder_make(message, sizeof message);
-    append_history(&line);
+    string_builder_append(&line, connected_message);
     show(title, message);
 }
 
-static bool stats_changed(MscStats now, MscStats shown)
+static bool stats_changed(UsbStorageStats now, UsbStorageStats shown)
 {
     return now.write_failures != shown.write_failures || now.read_failures != shown.read_failures;
 }
 
 static bool session_works(void)
 {
-    return port.configured && msc_stats(&msc).commands >= WORKING_COMMANDS;
+    return usb_storage_device_mounted() && usb_storage_stats(&storage).commands >= WORKING_COMMANDS;
 }
 
 static void fall_back_to_full_speed(void)
 {
     shared->high_speed_failed = true;
-    port.link.high_speed_allowed = false;
-    port.configured = false;
-    port.in_busy = false;
-    usb_device_allow_high_speed(&port.device, false);
-    msc_reset(&msc);
-    usb_port_connect(&port);
+    full_speed = true;
+    usb_storage_device_use_full_speed();
 }
 
 static UsbSessionEnd serve(void)
 {
-    MscStats shown = msc_stats(&msc);
+    UsbStorageStats shown = usb_storage_stats(&storage);
     uint32_t refreshed = hal_clock_milliseconds();
     host_suspended = false;
     bool suspending = false;
@@ -211,7 +193,7 @@ static UsbSessionEnd serve(void)
         if (!vbus_debounce_present(&vbus, vbus_now, now)) {
             break;
         }
-        if (vbus_now && usb_port_suspended()) {
+        if (vbus_now && usb_storage_device_suspended()) {
             if (!suspending) {
                 suspending = true;
                 suspended_since = now;
@@ -222,19 +204,20 @@ static UsbSessionEnd serve(void)
             suspending = false;
             host_suspended = false;
         }
-        if (now - refreshed >= COUNTER_REFRESH_MS && stats_changed(msc_stats(&msc), shown)) {
-            shown = msc_stats(&msc);
+        if (now - refreshed >= COUNTER_REFRESH_MS &&
+            stats_changed(usb_storage_stats(&storage), shown)) {
+            shown = usb_storage_stats(&storage);
             show_counters(shown);
             refreshed = hal_clock_milliseconds();
         }
-        usb_poll(&port);
+        usb_storage_device_task();
         board_display_service();
         dim_when_idle();
         refresh_status();
         if (usb_fallback_due(&fallback, session_works(), hal_clock_milliseconds())) {
             fall_back_to_full_speed();
         }
-        if (msc_finished(&msc)) {
+        if (usb_storage_finished(&storage)) {
             finish_last_reply();
             return USB_SESSION_EJECTED;
         }
@@ -252,12 +235,12 @@ static HalUsbEnd hal_end(UsbSessionEnd end)
 
 static void remember_session(UsbSessionEnd end)
 {
-    MscStats stats = msc_stats(&msc);
+    UsbStorageStats stats = usb_storage_stats(&storage);
     SdHealth card = sd_health();
     bool card_failed = card.failures != card_at_start.failures;
     shared->last_session =
         (HalUsbLast){.end = hal_end(end),
-                     .left_mounted = msc_left_mounted(&msc),
+                     .left_mounted = usb_storage_left_mounted(&storage),
                      .internal_written = stats.lun_sectors_written[INTERNAL_LUN],
                      .card_written = stats.lun_sectors_written[CARD_LUN],
                      .writes_after_eject = stats.writes_after_eject,
@@ -267,10 +250,22 @@ static void remember_session(UsbSessionEnd end)
                      .card_starts = card.starts - card_at_start.starts,
                      .card_step = card_failed ? (uint8_t)card.failure.step : 0,
                      .card_interrupts = card_failed ? card.failure.interrupts : 0,
-                     .host_resets = port.configured_resets,
+                     .host_resets = usb_storage_device_host_resets(),
                      .vbus_dips = vbus.dips,
                      .fell_back = fallback.fired,
-                     .full_speed = !port.link.high_speed_allowed};
+                     .full_speed = full_speed};
+}
+
+static bool wait_for_host(void)
+{
+    uint32_t start = hal_clock_milliseconds();
+    while (hal_clock_milliseconds() - start < HOST_TIMEOUT_MS && usb_vbus_present()) {
+        usb_storage_device_task();
+        if (usb_storage_device_host_seen()) {
+            return true;
+        }
+    }
+    return false;
 }
 
 static UsbSessionEnd run(void)
@@ -281,14 +276,17 @@ static UsbSessionEnd run(void)
     prepare_port();
     prepare_luns();
     usb_silence_audio();
+    usb_storage_device_start(&storage, serial_number, !full_speed);
     UsbSessionEnd end = USB_SESSION_NO_HOST;
-    if (usb_wait_for_host(&port, HOST_TIMEOUT_MS)) {
-        usb_fallback_start(&fallback, port.link.high_speed_allowed, hal_clock_milliseconds());
-        show_storage(
-            i18n_text(card_present ? STR_USB_CONNECTED_EJECT_BOTH : STR_USB_CONNECTED_EJECT_ONE));
+    if (wait_for_host()) {
+        usb_fallback_start(&fallback, !full_speed, hal_clock_milliseconds());
+        connected_message =
+            i18n_text(card_present ? STR_USB_CONNECTED_EJECT_BOTH : STR_USB_CONNECTED_EJECT_ONE);
+        show_storage(connected_message);
         end = serve();
         light_screen();
     }
+    usb_storage_device_stop();
     usb_session_stop_listening();
     remember_session(end);
     return end;
@@ -296,7 +294,7 @@ static UsbSessionEnd run(void)
 
 static bool card_changed(void)
 {
-    MscStats stats = msc_stats(&msc);
+    UsbStorageStats stats = usb_storage_stats(&storage);
     return stats.lun_sectors_written[CARD_LUN] > 0 || stats.lun_sectors_written[INTERNAL_LUN] > 0 ||
            sd_health().starts != card_at_start.starts;
 }

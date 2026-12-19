@@ -177,6 +177,14 @@ static bool listen(int choice)
     return false;
 }
 
+static void start_storage_session(void)
+{
+    raise_clock_for_usb();
+    dac_session = false;
+    usb_session_prepare();
+    run_usb_session();
+}
+
 static void start_listening(void)
 {
     if (!listen(resume_storage ? USB_CHOICE_STORAGE : saved_choice())) {
@@ -204,9 +212,13 @@ static void keep_listening(void)
         resume_storage = false;
         if (ask) {
             start_asking();
-        } else {
+        } else if (dac_session) {
             usb_state = USB_STATE_HANDLED;
             run_session();
+        } else {
+            usb_state = USB_STATE_HANDLED;
+            stop_listening();
+            start_storage_session();
         }
     } else if (hal_clock_milliseconds() - listen_started_ms >= HOST_WAIT_MS) {
         resume_storage = false;
@@ -221,6 +233,8 @@ static void start_chosen_session(int choice)
         app_wake();
     } else if (choice == USB_CHOICE_UPDATE) {
         board_restart_to_recovery();
+    } else if (choice == USB_CHOICE_STORAGE) {
+        start_storage_session();
     } else if (listen(choice)) {
         run_session();
     }

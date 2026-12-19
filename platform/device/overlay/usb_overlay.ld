@@ -13,10 +13,9 @@ SECTIONS
         KEEP(*(.rodata.USB_OVERLAY_ENTRY))
         *(.text .text.*)
         *(.rodata .rodata.*)
+        *(.data .data.*)
         . = ALIGN(4);
     } > OVERLAY_RAM
-
-    .data : { *(.data .data.*) } > OVERLAY_RAM
 
     .bss (NOLOAD) :
     {
@@ -36,5 +35,4 @@ SECTIONS
 
 ASSERT(ADDR(.overlay) == 0x03080000, "the overlay must start at 0x03080000")
 ASSERT(USB_OVERLAY_ENTRY == 0x03080010, "the entry table must follow the 16-byte header")
-ASSERT(SIZEOF(.data) == 0, "the overlay may not hold initialised data")
 ASSERT(ADDR(.bss) >= ADDR(.overlay) + SIZEOF(.overlay), "the overlay's .bss must follow its code")
