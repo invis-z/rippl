@@ -21,6 +21,19 @@ Copying an image to Rippl's own drive installs nothing: Rippl has no updater of 
 - **After an install:** press the RST hole once and start it. Then turn on Diagnostics ([settings](settings.md#diagnostics)) and photograph Diagnostics → Boot.
 - **Not at all:** hold Menu at power-on for rippl-boot's recovery. If that doesn't come up either, the chip's maskrom can repair rippl-boot ([recovery](../development/recovery.md)).
 
+## "Started from backup"
+
+rippl-boot keeps two copies of the firmware. When copy A can't start, it starts copy B, and Rippl says so for 10 seconds (any key closes it). The player works normally from copy B. To repair copy A, hold Menu while switching the player on: rippl-boot's recovery copies the good copy over the damaged one when it starts.
+
+| Error | Copy A was |
+|---|---|
+| 1 | missing from rippl-boot's layout |
+| 2 | unreadable |
+| 3 | not a valid image (header) |
+| 4 | damaged (CRC mismatch) |
+
+If the notice comes back after a repair, the storage may be failing: copy off what you want to keep.
+
 ## A STALL or FAULT screen
 
 White text on black with PC and LR lines: photograph it, then press RST rather than holding Power. RST keeps the player's memory, so Diagnostics → Boot → Last start and Last stack still show what stopped; holding Power on battery wipes it.

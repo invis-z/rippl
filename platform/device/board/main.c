@@ -3,6 +3,7 @@
 #include "app/app.h"
 #include "board.h"
 #include "core/i18n.h"
+#include "core/string_builder.h"
 #include "device/battery_gauge.h"
 #include "device/sleep_meter.h"
 #include "emmc.h"
@@ -20,6 +21,9 @@ enum {
     HOST_WAIT_MS = 3000,
     ASK_TIMEOUT_MS = 5000,
     EMPTY_NOTICE_MS = 2000,
+    BACKUP_NOTICE_MS = 10000,
+    NUMBER_CAPACITY = 4,
+    BACKUP_TEXT_CAPACITY = 256,
     DARK_PASS_MS = 4,
     USB_CHOICE_STORAGE = 0,
     USB_CHOICE_DAC = 1,
@@ -299,6 +303,24 @@ uint8_t board_dark_sleep_percent(void)
     return dark_sleep_percent;
 }
 
+static void tell_when_started_from_backup(void)
+{
+    BootHandoff handoff = board_boot_handoff();
+    if (!handoff.fell_back) {
+        return;
+    }
+    char number[NUMBER_CAPACITY];
+    StringBuilder digits = string_builder_make(number, sizeof number);
+    string_builder_append_unsigned(&digits, (uint32_t)handoff.slot_a_fault);
+    char text[BACKUP_TEXT_CAPACITY];
+    StringBuilder builder = string_builder_make(text, sizeof text);
+    const char *arguments[] = {number};
+    i18n_format(&builder, STR_BOOT_BACKUP_MESSAGE, arguments, 1);
+    app_show_notice(i18n_text(STR_BOOT_BACKUP_TITLE), text);
+    board_wait_for_key(BACKUP_NOTICE_MS);
+    app_wake();
+}
+
 void board_main(void)
 {
     board_start_record_boot();
@@ -321,6 +343,7 @@ void board_main(void)
     board_glyphs_start();
     switch_off_when_empty(boot_millivolts);
     app_start();
+    tell_when_started_from_backup();
     app_show_splash();
     board_stall_pause(false);
     for (;;) {
