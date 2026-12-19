@@ -113,9 +113,11 @@ static void prompt_choose(void *context, int index)
     state->prompt_result = index;
 }
 
-void app_choice_show(const char *title, const StringId *options, int count, int current)
+void app_choice_show(const char *title, const StringId *options, int count, int current,
+                     int on_back)
 {
     app.prompt_default = current;
+    app.prompt_on_back = on_back;
     app.prompt_result = -1;
     ChoiceConfig config = {.title = title,
                            .options = NULL,
@@ -151,7 +153,7 @@ static void follow_prompt_keys(uint32_t now_ms)
         bool dismissed =
             action.type == SCREEN_ACTION_POP || action.type == SCREEN_ACTION_POP_TO_ROOT;
         if (dismissed && app.prompt_result < 0) {
-            app.prompt_result = app.prompt_default;
+            app.prompt_result = app.prompt_on_back;
         }
     }
 }

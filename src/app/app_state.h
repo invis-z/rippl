@@ -111,6 +111,7 @@ typedef struct AppState {
     ChoiceScreen prompt;
     ChoiceScreen clock_prompt;
     int prompt_default;
+    int prompt_on_back;
     int prompt_result;
     FrameDiff frame_diff;
     Fade splash;

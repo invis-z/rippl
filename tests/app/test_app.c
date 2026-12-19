@@ -1017,7 +1017,7 @@ static const StringId USB_PROMPT_OPTIONS[] = {STR_SETTINGS_STORAGE, STR_SETTINGS
 static void a_usb_choice_is_picked_with_play(void)
 {
     start_app_with_library();
-    app_choice_show("Computer found", USB_PROMPT_OPTIONS, 3, 1);
+    app_choice_show("Computer found", USB_PROMPT_OPTIONS, 3, 1, 2);
     CHECK_EQUAL(-1, app_choice_step());
     int presents = fake_hal_present_count();
     dac_press(KEY_VOLUME_UP, KEY_HOLD_MS);
@@ -1033,13 +1033,13 @@ static void a_usb_choice_is_picked_with_play(void)
     CHECK(title_is("Shuffle"));
 }
 
-static void a_dismissed_usb_choice_keeps_the_saved_one(void)
+static void back_on_the_usb_choice_picks_the_back_option(void)
 {
     start_app_with_library();
-    app_choice_show("Computer found", USB_PROMPT_OPTIONS, 3, 1);
+    app_choice_show("Computer found", USB_PROMPT_OPTIONS, 3, 1, 2);
     dac_press(KEY_BACK, KEY_HOLD_MS);
     dac_release(KEY_BACK);
-    CHECK_EQUAL(1, app_choice_step());
+    CHECK_EQUAL(2, app_choice_step());
     app_choice_close();
 }
 
@@ -1049,7 +1049,7 @@ static void the_usb_choice_lights_the_screen_and_keeps_the_audio_served(void)
     wait_ms(DEFAULT_TIMEOUT_MS + 1000);
     CHECK(!fake_hal_display_on());
     int before = fake_hal_audio_service_count();
-    app_choice_show("Computer found", USB_PROMPT_OPTIONS, 3, 0);
+    app_choice_show("Computer found", USB_PROMPT_OPTIONS, 3, 0, 2);
     app_choice_step();
     CHECK(fake_hal_display_on());
     CHECK(fake_hal_audio_service_count() > before);
@@ -4440,7 +4440,7 @@ int main(void)
         TEST_CASE(dac_keys_keep_changing_the_volume_when_held_right_after_a_tap),
         TEST_CASE(dac_keys_leave_on_a_long_back_press_and_then_serve_the_screens_again),
         TEST_CASE(a_usb_choice_is_picked_with_play),
-        TEST_CASE(a_dismissed_usb_choice_keeps_the_saved_one),
+        TEST_CASE(back_on_the_usb_choice_picks_the_back_option),
         TEST_CASE(the_usb_choice_lights_the_screen_and_keeps_the_audio_served),
         TEST_CASE(the_last_setting_asks_whether_to_prompt_on_usb),
         TEST_CASE(choosing_daylight_saving_keeps_the_time_shown),

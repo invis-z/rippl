@@ -191,7 +191,8 @@ static void start_listening(void)
 static void start_asking(void)
 {
     stop_listening();
-    app_choice_show(i18n_text(STR_USB_PROMPT_TITLE), USB_CHOICES, USB_CHOICE_COUNT, saved_choice());
+    app_choice_show(i18n_text(STR_USB_PROMPT_TITLE), USB_CHOICES, USB_CHOICE_COUNT, saved_choice(),
+                    USB_CHOICE_CHARGE_ONLY);
     ask_started_ms = hal_clock_milliseconds();
     usb_state = USB_STATE_ASKING;
 }
