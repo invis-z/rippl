@@ -2,40 +2,41 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "device/boot_image.h"
 #include "device/image_date.h"
 #include "emmc.h"
 #include "hal/system.h"
 
+#define INFO_MAGIC 0x464E4952u
+
 enum {
-    SECTOR_WORDS = 128,
-    TAG_OFFSET = 0x30,
-    TAG_LENGTH = 8,
+    SECTOR_BYTES = 512,
+    SECTOR_WORDS = SECTOR_BYTES / 4,
+    INFO_OFFSET = 0x037E00,
+    INFO_DATE_WORD = 1,
     THEME_MEMORY_WORDS = HAL_THEME_MEMORY_BYTES / sizeof(uint32_t)
 };
 
-static char tag[TAG_LENGTH + 1];
+static char tag[BOOT_IMAGE_TAG_BYTES];
 static uint32_t theme_memory[THEME_MEMORY_WORDS];
 static uint32_t asset_memory[HAL_THEME_ASSET_BYTES / sizeof(uint32_t)]
     __attribute__((section(".buffer_ram")));
 static uint32_t build_day;
 static bool tried;
 
-static bool is_printable(uint8_t value)
-{
-    return value >= 0x20 && value < 0x7F;
-}
-
 static void read_tag(void)
 {
-    uint32_t header[SECTOR_WORDS];
+    uint32_t sector[SECTOR_WORDS];
     EmmcInfo info;
-    if (!emmc_start(&info) || !emmc_read(NULL, info.layout.slot_1, 1, header)) {
+    if (!emmc_start(&info)) {
         return;
     }
-    build_day = image_date_day(header[0]);
-    const uint8_t *bytes = (const uint8_t *)header + TAG_OFFSET;
-    for (int index = 0; index < TAG_LENGTH && is_printable(bytes[index]); index++) {
-        tag[index] = (char)bytes[index];
+    if (emmc_read(NULL, info.layout.booted_slot, 1, sector)) {
+        boot_image_tag((const uint8_t *)sector, tag);
+    }
+    if (emmc_read(NULL, info.layout.booted_slot + INFO_OFFSET / SECTOR_BYTES, 1, sector) &&
+        sector[0] == INFO_MAGIC) {
+        build_day = image_date_day(sector[INFO_DATE_WORD]);
     }
 }
 

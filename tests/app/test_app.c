@@ -1895,32 +1895,6 @@ static void a_full_card_says_it_is_full(void)
     CHECK(toast_is("The card is full"));
 }
 
-static void a_rescan_after_an_installed_update_asks_for_a_restart(void)
-{
-    start_app_with_library();
-    int writes = fake_hal_library_writes();
-    fake_hal_set_empty_card(true);
-    fake_hal_set_restart_pending(true);
-    app_request_rescan();
-    step();
-    CHECK_EQUAL(0, fake_hal_scratch_borrow_count());
-    CHECK_EQUAL(writes, fake_hal_library_writes());
-    CHECK(toast_is("Restart the player to finish the update"));
-}
-
-static void the_music_check_after_an_installed_update_skips_the_walk(void)
-{
-    start_app_with_library();
-    fake_hal_set_empty_card(true);
-    fake_hal_set_restart_pending(true);
-    int before = fake_hal_dir_open_count();
-    int equalizer_folder = 1;
-    app_request_rescan_if_music_changed();
-    step();
-    CHECK_EQUAL(before + equalizer_folder, fake_hal_dir_open_count());
-    CHECK(toast_is("Restart the player to finish the update"));
-}
-
 static void a_rescan_without_scratch_memory_says_so(void)
 {
     start_app_with_library();
@@ -4363,14 +4337,12 @@ int main(void)
         TEST_CASE(a_rescan_of_an_empty_card_writes_an_empty_library),
         TEST_CASE(a_rescan_keeps_the_stall_watch_fed),
         TEST_CASE(a_rescan_replaces_the_covers),
-        TEST_CASE(a_rescan_after_an_installed_update_asks_for_a_restart),
         TEST_CASE(a_rescan_without_scratch_memory_says_so),
         TEST_CASE(a_rescan_borrows_the_idle_audio_buffer_for_its_listing),
         TEST_CASE(each_way_a_scan_runs_out_has_its_own_message),
         TEST_CASE(pressing_back_once_does_not_cancel_a_rescan),
         TEST_CASE(pressing_back_twice_cancels_a_rescan_and_shows_boot_toast_next_start),
         TEST_CASE(scan_and_cover_cancel_warnings_revert_after_timeout),
-        TEST_CASE(the_music_check_after_an_installed_update_skips_the_walk),
         TEST_CASE(a_fresh_card_gets_the_player_files_and_a_first_scan),
         TEST_CASE(a_card_that_has_the_files_is_not_rescanned),
         TEST_CASE(unchanged_music_is_not_rescanned_after_usb),

@@ -39,7 +39,14 @@ cmake --preset host && cmake --build --preset host && ctest --preset host
 cmake --preset device && cmake --build --preset device
 ```
 
-A firmware build writes `RIPPL.IMG` (8 MiB) and prints how full each memory region is. [Device testing](device-testing.md) covers installing it.
+A firmware build prints how full each memory region is and writes two files:
+
+| File | Holds |
+|---|---|
+| `build/device/rippl.rbfw` | The firmware image in rippl-boot's RBFW format ([hardware](../reference/hardware.md#firmware-image)) |
+| `build/device/RIPPL.UF2` | The same image as a UF2 for rippl-boot's 8 GB firmware family, `0xA7BA167B` |
+
+`tools/make_image.py` builds both; `--uf2` names the UF2 file. Rippl runs only under [rippl-boot](https://github.com/invis-z/rippl-boot). [Device testing](device-testing.md) covers installing it.
 
 The `host` build also packs the themes from `assets/themes` into `build/host/themes` (including `mixtape.rippltheme`, `turntable.rippltheme`, `cassette_player.rippltheme`), ready to copy to the player's internal drive's `Themes` folder.
 

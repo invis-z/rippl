@@ -21,7 +21,7 @@ extern const uint8_t device_code_end[];
 
 static uint32_t scratch_wipes;
 
-static uint32_t running_code_crc(void)
+uint32_t board_code_crc(void)
 {
     static uint32_t crc;
     static bool known;
@@ -50,8 +50,7 @@ static uint32_t header_size(const BoardOverlay *overlay)
     uint32_t size = bytes_get32(base + 4);
     uint32_t sectors = (size + SECTOR_BYTES - 1) / SECTOR_BYTES;
     if (bytes_get32(base) != overlay->magic || size < OVERLAY_HEADER_BYTES ||
-        sectors * SECTOR_BYTES > overlay->capacity ||
-        bytes_get32(base + 12) != running_code_crc()) {
+        sectors * SECTOR_BYTES > overlay->capacity || bytes_get32(base + 12) != board_code_crc()) {
         return 0;
     }
     return size;
@@ -105,12 +104,12 @@ bool board_overlay_load(const BoardOverlay *overlay)
     EmmcInfo info;
     bool storage = emmc_start(&info);
     uint32_t size = already_loaded(overlay);
-    if (size != 0 && storage && !installed_header_matches(overlay, info.layout.slot_1)) {
+    if (size != 0 && storage && !installed_header_matches(overlay, info.layout.booted_slot)) {
         size = 0;
     }
     if (size == 0 && storage) {
-        size = load_from(info.layout.slot_1, overlay);
-        size = size != 0 ? size : load_from(info.layout.slot_2, overlay);
+        size = load_from(info.layout.booted_slot, overlay);
+        size = size != 0 ? size : load_from(info.layout.other_slot, overlay);
     }
     if (size == 0) {
         return false;

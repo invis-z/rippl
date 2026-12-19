@@ -6,15 +6,15 @@ Rippl is early firmware made by one person and tested on one player. Read this b
 
 - **Volume:** the top volume is close to FiiO's maximum, and sensitive earphones get very loud. Turn it down before putting them in.
 - **Battery:** Rippl switches off when the battery runs low, but doesn't yet refuse to start on an almost empty one. If it switches off by itself, charge it first.
-- **Bricking:** custom firmware can leave an Echo Mini unable to start; maskrom is the way back ([recovery](../development/recovery.md)). A power cut during an install is a risk: install with the battery charged.
+- **Bricking:** custom firmware can leave an Echo Mini unable to start; maskrom is the way back ([recovery](../development/recovery.md)). A power cut while rippl-boot is being installed is a risk: install with the battery charged.
 
 ## Installing
 
-- Tested on one Echo Mini 8 GB.
-- FiiO's updater hasn't been tried with the 8 MiB `RIPPL.IMG`.
-- Rippl can't be installed from EchoPod, which accepts only 5 MiB images ([install](install.md#from-echopod)).
-- Going back to FiiO's firmware hasn't been tried with Rippl.
-- Another custom firmware can't be installed from Rippl: go back to FiiO first.
+- **Tested on one player.** The install and Rippl's start under rippl-boot have run on one player; the fallback to Slot B has run only in rippl-boot's emulator.
+- Rippl runs only under [rippl-boot](https://github.com/invis-z/rippl-boot), which is itself early and replaces FiiO's boot loader ([install](install.md#install-rippl-boot)).
+- Rippl has no updater of its own: install and update it through rippl-boot's recovery.
+- Going back to FiiO's firmware uses rippl-boot's tools and a backup of FiiO's boot area made before installing rippl-boot. It hasn't been tried with Rippl.
+- Rippl can't be installed from FiiO's updater or EchoPod.
 
 ## USB
 
@@ -30,7 +30,6 @@ Rippl is early firmware made by one person and tested on one player. Read this b
 - **Chapters** come from the `chpl` list only (up to 255 per file, to the second, without names).
 - **Equaliser load** has been measured only at 96 kHz 24-bit, with a 10-filter preset on white noise, the hardest case for FLAC: the second core was 82 % busy (16 % with the equaliser off).
 - **Gapless MP3** needs a LAME tag. After a seek, that track's silent end isn't trimmed.
-- After a firmware update, nothing plays until the player restarts, which it does by itself once USB is unplugged.
 
 ## Display
 

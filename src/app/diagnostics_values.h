@@ -26,7 +26,6 @@ void diagnostics_last_step_text(HalStartInfo info, char *text, size_t capacity);
 void diagnostics_last_battery_text(HalStartInfo info, char *text, size_t capacity);
 void diagnostics_last_stack_text(HalStartInfo info, char *text, size_t capacity);
 void diagnostics_stack_text(HalStackUsage usage, HalStartInfo info, char *text, size_t capacity);
-void diagnostics_update_text(HalUpdateRecord update, char *text, size_t capacity);
 void diagnostics_core1_accel_text(bool run, HalCore1Accel result, char *text, size_t capacity);
 void diagnostics_power_text(HalPowerInfo info, char *text, size_t capacity);
 void diagnostics_savings_text(uint32_t savings, char *text, size_t capacity);

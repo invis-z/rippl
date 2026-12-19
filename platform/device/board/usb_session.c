@@ -51,11 +51,6 @@ static char shown_message[MESSAGE_CAPACITY];
 static uint32_t screen_used_ms;
 static uint32_t write_buffer[WRITE_BUFFER_SECTORS * MSC_SECTOR_SIZE / 4];
 
-uint32_t *usb_session_buffer(void)
-{
-    return write_buffer;
-}
-
 static void serial_text(uint32_t serial, char *text)
 {
     static const char DIGITS[] = "0123456789ABCDEF";
@@ -317,9 +312,6 @@ UsbStorageOutcome usb_storage_session(UsbShared *state)
         written && !host_suspended) {
         app_show_notice(i18n_text(STR_USB_UNPLUGGED_TITLE), i18n_text(STR_USB_UNPLUGGED_MESSAGE));
         board_wait_for_key(UNPLUG_NOTICE_MS);
-    }
-    if (end == USB_SESSION_EJECTED || end == USB_SESSION_UNPLUGGED) {
-        update_after_usb(shared);
     }
     return (UsbStorageOutcome){.cable_back = cable_back, .card_changed = card_changed()};
 }

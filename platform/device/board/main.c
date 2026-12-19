@@ -5,6 +5,7 @@
 #include "core/i18n.h"
 #include "device/battery_gauge.h"
 #include "device/sleep_meter.h"
+#include "emmc.h"
 #include "hal/clock.h"
 #include "hal/power.h"
 #include "hal/system.h"
@@ -23,8 +24,9 @@ enum {
     USB_CHOICE_STORAGE = 0,
     USB_CHOICE_DAC = 1,
     USB_CHOICE_HIRES_DAC = 2,
-    USB_CHOICE_CHARGE_ONLY = 3,
-    USB_CHOICE_COUNT = 4
+    USB_CHOICE_UPDATE = 3,
+    USB_CHOICE_CHARGE_ONLY = 4,
+    USB_CHOICE_COUNT = 5
 };
 
 typedef enum UsbState {
@@ -34,8 +36,9 @@ typedef enum UsbState {
     USB_STATE_HANDLED
 } UsbState;
 
-static const StringId USB_CHOICES[USB_CHOICE_COUNT] = {STR_SETTINGS_STORAGE, STR_SETTINGS_DAC,
-                                                       STR_SETTINGS_HIRES_DAC, STR_USB_CHARGE_ONLY};
+static const StringId USB_CHOICES[USB_CHOICE_COUNT] = {
+    STR_SETTINGS_STORAGE, STR_SETTINGS_DAC, STR_SETTINGS_HIRES_DAC, STR_USB_UPDATE_FIRMWARE,
+    STR_USB_CHARGE_ONLY};
 
 static UsbState usb_state;
 static uint32_t listen_started_ms;
@@ -85,14 +88,12 @@ static const UsbOverlayEntry *load_usb_code(void)
 {
     app_release_audio();
     board_audio_shut_down();
-    bool restart_pending = hal_system_restart_pending();
     const UsbOverlayEntry *entry = board_usb_overlay_load();
     if (entry != NULL && entry->magic == USB_OVERLAY_MAGIC) {
         return entry;
     }
     usb_power_down();
-    app_show_notice("USB",
-                    i18n_text(restart_pending ? STR_RESCAN_RESTART_NEEDED : STR_USB_NO_MODULE));
+    app_show_notice("USB", i18n_text(STR_USB_NO_MODULE));
     board_wait_for_key(0);
     return NULL;
 }
@@ -213,6 +214,8 @@ static void start_chosen_session(int choice)
 {
     if (choice == USB_CHOICE_CHARGE_ONLY) {
         app_wake();
+    } else if (choice == USB_CHOICE_UPDATE) {
+        board_restart_to_recovery();
     } else if (listen(choice)) {
         run_session();
     }
@@ -308,6 +311,10 @@ void board_main(void)
     board_stall_pause(true);
     hal_system_set_clock_mhz(START_CLOCK_MHZ);
     board_watchdog_start();
+    EmmcInfo storage;
+    if (!emmc_start(&storage)) {
+        board_restart_to_recovery();
+    }
     uint32_t boot_millivolts = battery_millivolts(board_battery_boot_reading());
     board_input_start();
     board_display_start();

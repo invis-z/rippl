@@ -9,12 +9,13 @@ The first Rippl release.
 ### Before you update
 
 - **Files move from `/.echo` to `/.rippl`.** The first start sets the card up again: settings, the equaliser, resume, Up Next, favourites, bookmarks, Bluetooth devices, music folder choices and the library start fresh. Old `/.echo` files can be deleted.
-- **The firmware is an 8 MiB `RIPPL.IMG`.** It can't be installed from EchoPod, which accepts only 5 MiB images ([install](docs/user/install.md#from-echopod)).
+- **Rippl runs only under [rippl-boot](https://github.com/invis-z/rippl-boot).** Install rippl-boot first, then copy `RIPPL.UF2` to its recovery drive `RIPPLBOOT`. FiiO's updater and EchoPod can't install Rippl, and going back to FiiO uses rippl-boot's tools ([install](docs/user/install.md)).
 - **The Now Playing face is part of the theme.** Settings → Display → Now Playing is gone: copy the Mixtape, Turntable or Cassette Player theme to `Themes` on the internal drive and choose it under Theme ([themes](docs/user/themes.md#face-themes)).
 - **Only English and Simplified Chinese are built in.** Copy your language's pack to `Languages` on the internal drive first ([languages](docs/user/settings.md)), or the player starts in English.
 
 ### Added
 
+- **Update firmware** in the USB prompt restarts the player into rippl-boot's recovery drive.
 - 352.8 and 384 kHz WAV, FLAC and ALAC, and 32-bit FLAC and ALAC up to 96 kHz. 32-bit WAV goes to the DAC with all 32 bits.
 - **Hi-Res DAC** USB mode: a USB Audio Class 2.0 sound card at 44.1–384 kHz and 16, 24 or 32 bits, with clock feedback to the computer.
 - Cassette Player, a Now Playing face that turns the screen into the player's window onto a cassette.
@@ -39,12 +40,14 @@ The first Rippl release.
 - **Buttons:** in portrait, the rocker's top end is louder either way up, while holds skip and seek as in landscape. Portrait and Portrait, flipped have changed places, so Portrait suits the right hand. Swap volume buttons reverses only the volume.
 - **Languages:** extra languages load as packs from the internal drive; the remaining English strings are translated; GBK and JIS X 0213 names draw.
 - **Memory:** overhauled Core 0 SRAM into `STATE_RAM`, overlay-safe `BUFFER_RAM`, `LANGUAGE_RAM`, `RESIDENT_RAM`, 192 KB `CODE_RAM`, `OVERLAY_RAM`, and reversed `GLYPH_RAM`, removing all UI and start-up overlays.
-- **Firmware image:** rearranged so each loaded part has a slot with room to grow and all glyph data is in one region.
-- Updates: the install percentage has its own line, and the player restarts by itself after an update.
+- **Firmware image:** a rippl-boot RBFW image, `RIPPL.UF2` for rippl-boot's recovery, in place of FiiO's `RKnanoFW` format. Each loaded part has a slot with room to grow and all glyph data is in one region. Rippl reads its parts from the slot rippl-boot started, so a fallback to Slot B still works.
+- **Start-up:** Rippl checks rippl-boot's handoff and restarts into rippl-boot's recovery if it wasn't started by rippl-boot or its image doesn't match its slot.
+- Rippl writes only inside the user volume, never to the firmware slots or boot areas.
 - **Folders:** Music → Folders is read live from the card, folders first, sorted by name.
 
 ### Removed
 
+- Rippl's own updater: copying `RIPPL.IMG`, `HIFIECnn.IMG` or `ECHOMINI.IMG` to the player installs nothing. The `update:` lines in `rippl.log` are gone with it.
 - The listen history and `.scrobbler.log`.
 - The built-in and 7-band Custom equaliser presets.
 - The VU meter and LCD deck faces, whose animation never followed the music.

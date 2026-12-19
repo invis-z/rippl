@@ -78,11 +78,6 @@ void board_stall_report(const uint32_t *frame)
     board_panic_show("STALL", frame, register_read(SCB_CFSR));
 }
 
-void board_start_record_update(HalUpdateRecord update)
-{
-    start_record_update(&record, update);
-}
-
 __attribute__((naked)) void device_fault_entry(void)
 {
     __asm__ volatile("mrs r0, msp\n\tb device_fault_handler");
@@ -106,6 +101,5 @@ HalStartInfo hal_system_start_info(void)
         .stall_lr = info.stall_lr,
         .stall_sp = info.stall_sp,
         .stall_stack = {info.stall_words[0], info.stall_words[1], info.stall_words[2]},
-        .stall_stack_used = info.stall_stack_used,
-        .last_update = info.last_update};
+        .stall_stack_used = info.stall_stack_used};
 }

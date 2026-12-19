@@ -34,7 +34,6 @@ SECTIONS
 
     .data :
     {
-        KEEP(*(.entry_vector))
         *(.data .data.*)
         . = ALIGN(4);
     } > STATE_RAM AT > CODE_RAM
@@ -89,7 +88,7 @@ SECTIONS
 }
 
 ASSERT(ADDR(.code) == 0x03050000, "the code vector table must be at 0x03050000")
-ASSERT(ADDR(.data) == 0x03004000, "the entry vector must be at 0x03004000")
-ASSERT(SIZEOF(.data) == 8, "only the entry vector may be in .data: make initialised globals const")
+ASSERT(ADDR(.data) == 0x03004000, ".data must start at 0x03004000")
+ASSERT(SIZEOF(.data) == 0, "nothing may be in .data: make initialised globals const")
 ASSERT(device_noinit_end <= 0x03016000, ".data, .bss and .noinit must fit in STATE_RAM")
 ASSERT(ADDR(.resident) == 0x0304A000, "the resident tables must start at 0x0304A000")

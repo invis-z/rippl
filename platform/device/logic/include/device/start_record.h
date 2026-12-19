@@ -5,8 +5,6 @@
 
 #include "hal/system.h"
 
-#define START_RECORD_NO_EMMC_REPLY 0xFFFFFFFFu
-
 enum {
     START_RECORD_STACK_WORDS = 3
 };
@@ -29,9 +27,6 @@ typedef struct StartRecord {
     uint32_t stall_sp;
     uint32_t stall_words[START_RECORD_STACK_WORDS];
     uint32_t stall_stack_used;
-    uint32_t update_result;
-    uint32_t update_detail;
-    uint32_t update_emmc;
 } StartRecord;
 
 typedef struct StallSnapshot {
@@ -59,7 +54,6 @@ typedef struct StartInfo {
     uint32_t stall_sp;
     uint32_t stall_words[START_RECORD_STACK_WORDS];
     uint32_t stall_stack_used;
-    HalUpdateRecord last_update;
 } StartInfo;
 
 StartInfo start_record_boot(StartRecord *record);
@@ -71,4 +65,3 @@ void start_record_stall(StartRecord *record, const StallSnapshot *snapshot);
 void start_record_step_begin(StartRecord *record, HalStartStep step);
 void start_record_step_end(StartRecord *record);
 void start_record_battery(StartRecord *record, uint32_t millivolts);
-void start_record_update(StartRecord *record, HalUpdateRecord update);

@@ -195,10 +195,6 @@ RescanOutcome library_rescan_run(LibraryStore *store, const FolderRoles *roles,
 {
     RescanFiles files = {0};
     RescanOutcome outcome = {.result = SCAN_NO_MUSIC_ROOT, .cover_result = SCAN_OK};
-    if (hal_system_restart_pending()) {
-        outcome.result = SCAN_RESTART_NEEDED;
-        return outcome;
-    }
     if (!music_root_exists()) {
         return outcome;
     }
@@ -264,8 +260,6 @@ static const char *error_text(ScanResult result)
         return i18n_text(STR_RESCAN_NO_ROOM);
     case SCAN_NO_CODE:
         return i18n_text(STR_RESCAN_NO_MODULE);
-    case SCAN_RESTART_NEEDED:
-        return i18n_text(STR_RESCAN_RESTART_NEEDED);
     case SCAN_CARD_UNREADABLE:
         return i18n_text(STR_RESCAN_CARD_UNREADABLE);
     case SCAN_CANCELLED:

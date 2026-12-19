@@ -13,6 +13,7 @@
 #include "hal/audio.h"
 #include "hal/clock.h"
 #include "hal/system.h"
+#include "overlay.h"
 #include "registers.h"
 
 enum {
@@ -114,7 +115,7 @@ static bool copy_program_sectors(uint32_t first_sector, uint32_t size, uint32_t 
 static Core1Result place_program(Core1Program program)
 {
     EmmcInfo info;
-    if (hal_system_restart_pending() || !emmc_start(&info)) {
+    if (!emmc_start(&info)) {
         return CORE1_NO_REPLY;
     }
     uint32_t offset = FLAC_PROGRAM_OFFSET;
@@ -127,7 +128,7 @@ static Core1Result place_program(Core1Program program)
     } else if (program == CORE1_PROGRAM_FIT) {
         offset = FIT_PROGRAM_OFFSET;
     }
-    uint32_t header_sector = info.layout.slot_1 + offset / SECTOR_BYTES;
+    uint32_t header_sector = info.layout.booted_slot + offset / SECTOR_BYTES;
     uint32_t header_words[SECTOR_BYTES / WORD_BYTES];
     if (!emmc_read(NULL, header_sector, 1, header_words)) {
         return CORE1_NO_REPLY;
@@ -135,7 +136,8 @@ static Core1Result place_program(Core1Program program)
     const uint8_t *header = (const uint8_t *)header_words;
     uint32_t size = bytes_get32(header + 4);
     uint32_t crc = bytes_get32(header + 8);
-    if (bytes_get32(header) != PROGRAM_MAGIC || size == 0 || size > CORE1_CODE_BYTES) {
+    if (bytes_get32(header) != PROGRAM_MAGIC || size == 0 || size > CORE1_CODE_BYTES ||
+        bytes_get32(header + 12) != board_code_crc()) {
         return CORE1_BAD_REPLY;
     }
     core1_hold(&BUS);
@@ -393,7 +395,7 @@ static volatile Core1FitJob *fit_job(void)
 bool hal_system_fit_start(const EqualizerCurve *curve, uint32_t rate, const EqualizerFit *seed,
                           uint32_t part, uint32_t parts)
 {
-    if (fitting || hal_system_restart_pending()) {
+    if (fitting) {
         return false;
     }
     board_core1_stop();

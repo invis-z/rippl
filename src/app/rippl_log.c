@@ -36,7 +36,6 @@ static uint32_t last_entry;
 static uint32_t banner_flags;
 static uint32_t banner_session;
 static char card_full_time[20];
-static char update_detail[RIPPL_LOG_UPDATE_DETAIL_MAX + 1];
 
 static uint32_t banner_crc(uint32_t flags, uint32_t session)
 {
@@ -224,15 +223,7 @@ static void encode_banner(uint8_t *banner)
         fill_line(banner, 3, NULL);
     }
 
-    if ((banner_flags & RIPPL_LOG_FLAG_UPDATE_FAILED) != 0) {
-        StringBuilder builder = string_builder_make(line, sizeof line);
-        string_builder_append(&builder, " Update failed: ");
-        string_builder_append(&builder, update_detail);
-        fill_line(banner, 4, line);
-    } else {
-        fill_line(banner, 4, NULL);
-    }
-
+    fill_line(banner, 4, NULL);
     fill_line(banner, 5, NULL);
     fill_line(banner, 6, NULL);
     char bottom[BANNER_LINE_BYTES];
@@ -326,7 +317,6 @@ bool rippl_log_prepare(bool *created, bool *card_full)
         banner_flags = 0;
         banner_session = 0;
         card_full_time[0] = '\0';
-        update_detail[0] = '\0';
         return write_banner();
     }
     HalFile file;
@@ -388,7 +378,6 @@ void rippl_log_forget(void)
     banner_flags = 0;
     banner_session = 0;
     card_full_time[0] = '\0';
-    update_detail[0] = '\0';
 }
 
 static uint32_t entry_of(const char *what, const char *path)
@@ -512,28 +501,6 @@ void rippl_log_debug(const char *text)
     busy = false;
 }
 
-static void copy_detail(char *destination, size_t capacity, const char *source)
-{
-    size_t index = 0;
-    if (source != NULL) {
-        while (index + 1 < capacity && source[index] != '\0') {
-            char c = source[index];
-            destination[index] = c == '\n' || c == '\r' ? ' ' : c;
-            index++;
-        }
-    }
-    destination[index] = '\0';
-}
-
-static bool same_text(const char *left, const char *right)
-{
-    size_t index = 0;
-    while (left[index] != '\0' && left[index] == right[index]) {
-        index++;
-    }
-    return left[index] == right[index];
-}
-
 void rippl_log_set_card_full(bool full)
 {
     if (busy) {
@@ -583,30 +550,6 @@ void rippl_log_clear_save_failed(uint32_t flag)
     if (ensure_banner() && (banner_flags & flag) != 0) {
         banner_flags &= ~flag;
         (void)write_banner();
-    }
-    busy = false;
-}
-
-void rippl_log_update(HalUpdateRecord record)
-{
-    if (record.result == HAL_UPDATE_NONE || busy) {
-        return;
-    }
-    char detail[DIAGNOSTICS_VALUE_CAPACITY];
-    diagnostics_update_text(record, detail, sizeof detail);
-    busy = true;
-    if (ensure_banner()) {
-        bool failed = record.result == HAL_UPDATE_FAILED || record.result == HAL_UPDATE_REFUSED;
-        uint32_t wanted = failed ? (banner_flags | RIPPL_LOG_FLAG_UPDATE_FAILED)
-                                 : (banner_flags & ~(uint32_t)RIPPL_LOG_FLAG_UPDATE_FAILED);
-        char clipped[RIPPL_LOG_UPDATE_DETAIL_MAX + 1];
-        copy_detail(clipped, sizeof clipped, failed ? detail : "");
-        if (wanted != banner_flags || !same_text(update_detail, clipped)) {
-            banner_flags = wanted;
-            copy_detail(update_detail, sizeof update_detail, clipped);
-            (void)write_banner();
-        }
-        (void)write_error_line("update", detail);
     }
     busy = false;
 }

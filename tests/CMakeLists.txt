@@ -337,17 +337,13 @@ rippl_add_unit_test(NAME test_test_pattern_screen
     PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app
 )
 
-foreach(device_test audio_math backlight image_date battery_gauge watchdog panic_text stall_watch bt_module card_write core1_control start_record stack_mark dac_sequence dma_loop flac_accel jack_sense key_ladder key_scanner msc panel pcf8563 pll sd_card sleep_meter stream_drift tick_clock updater usb_audio usb_audio2 usb_audio_sink usb_device usb_fallback usb_feedback wav_format vbus_debounce)
+foreach(device_test audio_math backlight boot_image emmc_layout image_date battery_gauge watchdog panic_text stall_watch bt_module card_write core1_control start_record stack_mark dac_sequence dma_loop flac_accel jack_sense key_ladder key_scanner msc panel pcf8563 pll sd_card sleep_meter stream_drift tick_clock usb_audio usb_audio2 usb_audio_sink usb_device usb_fallback usb_feedback wav_format vbus_debounce)
     rippl_add_unit_test(NAME test_${device_test}
         SOURCES device/test_${device_test}.c
         LIBRARIES rippl_device_logic
     )
 endforeach()
 
-rippl_add_unit_test(NAME test_emmc_layout
-    SOURCES device/test_emmc_layout.c device/fake_disk.c
-    LIBRARIES rippl_device_logic
-)
 rippl_add_unit_test(NAME test_flac
     SOURCES codec/test_flac.c codec/flac_writer.c
     LIBRARIES rippl_codec
@@ -522,15 +518,6 @@ if(ARM_GCC)
             -P ${PROJECT_SOURCE_DIR}/cmake/check_device_build.cmake
     )
     set_tests_properties(device_build PROPERTIES FIXTURES_SETUP device_image)
-    add_executable(check_device_image device/check_device_image.c)
-    target_link_libraries(check_device_image PRIVATE rippl_device_logic rippl_options)
-    add_test(NAME device_image_passes_the_updater_check
-        COMMAND check_device_image ${PROJECT_SOURCE_DIR}/build/device/RIPPL.IMG
-    )
-    set_tests_properties(device_image_passes_the_updater_check PROPERTIES
-        FIXTURES_REQUIRED device_image
-        SKIP_RETURN_CODE 77
-    )
 else()
     message(STATUS "arm-none-eabi-gcc not found: the target_audit test is skipped")
 endif()

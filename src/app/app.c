@@ -482,13 +482,10 @@ void app_step(void)
     if (app.music_check_requested && fade_finished(&app.splash, hal_clock_milliseconds())) {
         app.music_check_requested = false;
         app_check_debug_file();
-        bool changed = hal_system_restart_pending();
-        if (!changed) {
-            app_show_notice(i18n_text(STR_RESCAN_MUSIC_TITLE), i18n_text(STR_RESCAN_CHECKING));
-            changed =
-                !library_store_open(&app.library) ||
-                !music_check_unchanged(&app.library.segments, &app.settings.settings.folder_roles);
-        }
+        app_show_notice(i18n_text(STR_RESCAN_MUSIC_TITLE), i18n_text(STR_RESCAN_CHECKING));
+        bool changed =
+            !library_store_open(&app.library) ||
+            !music_check_unchanged(&app.library.segments, &app.settings.settings.folder_roles);
         if (!changed) {
             app_prepare_equalizer_fits();
             equalizer_store_apply(&app.equalizer);

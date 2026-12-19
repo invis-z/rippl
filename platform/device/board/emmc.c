@@ -4,7 +4,9 @@
 
 #include "board.h"
 #include "cru.h"
+#include "device/boot_image.h"
 #include "device/card_write.h"
+#include "device/emmc_layout.h"
 #include "mmc.h"
 #include "registers.h"
 
@@ -22,6 +24,7 @@
 #define OCR_SECTOR_MODE (1u << 30)
 #define RCA_ARGUMENT 0x00020000u
 #define SWITCH_BUS_WIDTH_8 0x03B70200u
+#define SWITCH_PARTITION_CONFIG 0x03B30000u
 #define STATUS_READY_FOR_DATA (1u << 8)
 #define STATUS_STATE_SHIFT 9
 #define STATUS_STATE_MASK 0xFu
@@ -45,6 +48,12 @@ enum {
     OCR_TRIES = 8000,
     STATUS_TRIES = 1000,
     EXT_CSD_SECTOR_COUNT = 212,
+    EXT_CSD_PARTITION_CONFIG = 179,
+    PARTITION_ACCESS_MASK = 0x07,
+    PARTITION_USER = 0,
+    PARTITION_BOOT1 = 2,
+    BOOT1_INFO_A = 0x0000,
+    BOOT1_INFO_B = 0x0400,
     MUX_SETTLE_US = 10,
     IDLE_SETTLE_US = 100,
     BLOCK_LENGTH = 512
@@ -55,6 +64,7 @@ static const MmcHost EMMC_HOST = {EMMC_BASE, CRU_EMMC_IDENTIFY, CRU_EMMC_TRANSFE
                                   &emmc_fifo_depth};
 static EmmcInfo emmc;
 static bool started;
+static uint8_t partition_config;
 
 static bool command(uint8_t index, uint32_t argument, SdResponse response, uint32_t words[4])
 {
@@ -128,6 +138,8 @@ static bool read_sector_count(void)
         return false;
     }
     emmc.sector_count = ext_csd[EXT_CSD_SECTOR_COUNT / 4];
+    const uint8_t *bytes = (const uint8_t *)ext_csd;
+    partition_config = (uint8_t)(bytes[EXT_CSD_PARTITION_CONFIG] & ~PARTITION_ACCESS_MASK);
     return emmc.sector_count != 0;
 }
 
@@ -194,11 +206,6 @@ bool emmc_write(void *context, uint32_t lba, uint32_t count, const void *buffer)
     return card_write(&WRITER, lba, count, buffer);
 }
 
-BlockDevice emmc_device(void)
-{
-    return (BlockDevice){emmc_read, NULL, NULL};
-}
-
 static bool inside_volume(uint32_t lba, uint32_t count)
 {
     return lba < emmc.layout.volume_sectors && count <= emmc.layout.volume_sectors - lba;
@@ -216,23 +223,51 @@ bool emmc_volume_write(void *context, uint32_t lba, uint32_t count, const void *
            emmc_write(context, emmc.layout.volume_start + lba, count, buffer);
 }
 
-bool emmc_status(uint32_t *status)
+static bool select_partition(uint32_t partition)
 {
     uint32_t words[4] = {0, 0, 0, 0};
-    if (!started || !command(CMD_SEND_STATUS, RCA_ARGUMENT, SD_RESPONSE_SHORT, words)) {
+    uint32_t value = partition_config | partition;
+    return command(CMD_SWITCH, SWITCH_PARTITION_CONFIG | value << 8, SD_RESPONSE_SHORT_BUSY,
+                   words) &&
+           wait_for_transfer_state();
+}
+
+static bool read_raw(uint32_t lba, uint32_t *words)
+{
+    return mmc_read_block(&EMMC_HOST, CMD_READ_SINGLE_BLOCK, lba, words);
+}
+
+static bool running_image_matches(BootHandoff handoff)
+{
+    uint32_t header[BLOCK_LENGTH / 4];
+    return read_raw(emmc.layout.booted_slot, header) &&
+           boot_image_is_running((const uint8_t *)header, handoff);
+}
+
+static bool read_layout(void)
+{
+    uint32_t copy_a[BLOCK_LENGTH / 4];
+    uint32_t copy_b[BLOCK_LENGTH / 4];
+    BootHandoff handoff = board_boot_handoff();
+    if (!handoff.from_boot_loader || !select_partition(PARTITION_BOOT1)) {
         return false;
     }
-    *status = words[0];
-    return true;
+    bool have_a = read_raw(BOOT1_INFO_A, copy_a);
+    bool have_b = read_raw(BOOT1_INFO_B, copy_b);
+    if (!select_partition(PARTITION_USER)) {
+        return false;
+    }
+    return emmc_layout_from_records(&emmc.layout, have_a ? (const uint8_t *)copy_a : NULL,
+                                    have_b ? (const uint8_t *)copy_b : NULL, emmc.sector_count,
+                                    handoff.slot_b) &&
+           running_image_matches(handoff);
 }
 
 bool emmc_start(EmmcInfo *info)
 {
     if (!started) {
         power_controller();
-        started = identify() && select_and_widen();
-        BlockDevice device = emmc_device();
-        started = started && emmc_layout_read(&emmc.layout, &device, emmc.sector_count);
+        started = identify() && select_and_widen() && read_layout();
     }
     *info = emmc;
     return started;

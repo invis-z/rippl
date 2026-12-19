@@ -1,308 +1,184 @@
 #include <string.h>
 
 #include "check.h"
+#include "core/bytes.h"
 #include "device/emmc_layout.h"
-#include "fake_disk.h"
+#include "device/ieee_crc.h"
 
 enum {
-    TOTAL_SECTORS = 15269888,
-    RECHORD_SYSTEM_MIB = 0x44
+    TOTAL_SECTORS = 0x00E90000,
+    SLOT_A = 0x2000,
+    SLOT_B = 0x13000,
+    SLOT_SECTORS = 0x11000,
+    VOLUME = 0x24000,
+    SECTOR = 512
 };
 
-static void write_idb(FakeDisk *disk, int copy, uint16_t system_mib)
+typedef struct Record {
+    uint8_t bytes[SECTOR];
+} Record;
+
+static void seal(Record *record)
 {
-    uint32_t lba = 0x40u + (uint32_t)copy * 0x400u;
-    uint8_t *first = fake_disk_sector(disk, lba);
-    uint8_t *second = fake_disk_sector(disk, lba + 1);
-    first[0] = 0x3B;
-    first[1] = 0x8C;
-    first[2] = 0xDC;
-    first[3] = 0xFC;
-    second[0x02] = (uint8_t)system_mib;
-    second[0x03] = (uint8_t)(system_mib >> 8);
-    memcpy(second + 0x0A, "NANO", 4);
+    bytes_put32(record->bytes + SECTOR - 4, ieee_crc32(record->bytes, SECTOR - 4));
 }
 
-static void write_fat_boot_sector(FakeDisk *disk, uint32_t lba)
+static void put_region(Record *record, uint32_t index, uint32_t type, uint32_t start,
+                       uint32_t sectors)
 {
-    uint8_t *sector = fake_disk_sector(disk, lba);
-    sector[0] = 0xEB;
-    sector[11] = 0x00;
-    sector[12] = 0x02;
-    sector[510] = 0x55;
-    sector[511] = 0xAA;
+    uint8_t *entry = record->bytes + 20 + index * 16;
+    bytes_put32(entry, type);
+    bytes_put32(entry + 8, start);
+    bytes_put32(entry + 12, sectors);
 }
 
-static void write_save_block(FakeDisk *disk, uint32_t lba)
+static Record make_record(uint32_t sequence)
 {
-    uint8_t *sector = fake_disk_sector(disk, lba);
-    memcpy(sector, "SAVE", 4);
+    Record record;
+    memset(&record, 0, sizeof record);
+    memcpy(record.bytes, "RBIN", 4);
+    bytes_put16(record.bytes + 4, 1);
+    bytes_put16(record.bytes + 6, 1);
+    bytes_put32(record.bytes + 8, sequence);
+    bytes_put32(record.bytes + 12, TOTAL_SECTORS);
+    record.bytes[17] = 3;
+    put_region(&record, 0, 1, SLOT_A, SLOT_SECTORS);
+    put_region(&record, 1, 2, SLOT_B, SLOT_SECTORS);
+    put_region(&record, 2, 3, VOLUME, TOTAL_SECTORS - VOLUME);
+    seal(&record);
+    return record;
 }
 
-static bool read_layout(FakeDisk *disk, EmmcLayout *layout)
+static bool layout_of(const Record *a, const Record *b, bool slot_b, EmmcLayout *layout)
 {
-    BlockDevice device = fake_disk_device(disk);
-    return emmc_layout_read(layout, &device, TOTAL_SECTORS);
+    return emmc_layout_from_records(layout, a != NULL ? a->bytes : NULL,
+                                    b != NULL ? b->bytes : NULL, TOTAL_SECTORS, slot_b);
 }
 
-static void the_firmware_area_and_slots_follow_the_idb_system_size(void)
+static void slot_a_booted_reads_its_parts_from_slot_a(void)
 {
-    static FakeDisk disk;
-    fake_disk_init(&disk, TOTAL_SECTORS);
-    write_idb(&disk, 0, RECHORD_SYSTEM_MIB);
-    write_fat_boot_sector(&disk, 0x24000);
+    Record record = make_record(1);
     EmmcLayout layout;
-    CHECK(read_layout(&disk, &layout));
-    CHECK_EQUAL(0x2000, layout.slot_1);
-    CHECK_EQUAL(0x13000, layout.slot_2);
-    CHECK_EQUAL(0x11000, layout.slot_sectors);
-    CHECK_EQUAL(0x24000, layout.firmware_end);
+    CHECK(layout_of(&record, &record, false, &layout));
+    CHECK_EQUAL(SLOT_A, layout.booted_slot);
+    CHECK_EQUAL(SLOT_B, layout.other_slot);
+    CHECK_EQUAL(SLOT_SECTORS, layout.slot_sectors);
+    CHECK_EQUAL(VOLUME, layout.volume_start);
+    CHECK_EQUAL(TOTAL_SECTORS - VOLUME, layout.volume_sectors);
 }
 
-static void write_image_header(FakeDisk *disk, uint32_t lba)
+static void slot_b_booted_reads_its_parts_from_slot_b(void)
 {
-    uint8_t *sector = fake_disk_sector(disk, lba);
-    memcpy(sector + 0x1F8, "RKnanoFW", 8);
-    sector[0x1F4] = 0x00;
-    sector[0x1F5] = 0xC0;
-    sector[0x1F6] = 0x44;
-    sector[0x1F7] = 0x00;
-}
-
-static void a_valid_second_slot_where_it_is_assumed_stays_there(void)
-{
-    static FakeDisk disk;
-    fake_disk_init(&disk, TOTAL_SECTORS);
-    write_idb(&disk, 0, RECHORD_SYSTEM_MIB);
-    write_fat_boot_sector(&disk, 0x24000);
-    write_image_header(&disk, 0x2000);
-    write_image_header(&disk, 0x13000);
+    Record record = make_record(1);
     EmmcLayout layout;
-    CHECK(read_layout(&disk, &layout));
-    CHECK_EQUAL(0x13000, layout.slot_2);
-    CHECK_EQUAL(0x11000, layout.slot_sectors);
+    CHECK(layout_of(&record, &record, true, &layout));
+    CHECK_EQUAL(SLOT_B, layout.booted_slot);
+    CHECK_EQUAL(SLOT_A, layout.other_slot);
 }
 
-static void a_second_slot_found_by_its_header_replaces_the_assumed_one(void)
+static void the_newer_valid_copy_wins(void)
 {
-    static FakeDisk disk;
-    fake_disk_init(&disk, TOTAL_SECTORS);
-    write_idb(&disk, 0, RECHORD_SYSTEM_MIB);
-    write_fat_boot_sector(&disk, 0x24000);
-    write_image_header(&disk, 0x2000);
-    write_image_header(&disk, 0x6000);
+    Record older = make_record(0xFFFFFFFFu);
+    Record newer = make_record(0);
+    put_region(&newer, 2, 3, VOLUME + 0x400, TOTAL_SECTORS - VOLUME - 0x400);
+    seal(&newer);
     EmmcLayout layout;
-    CHECK(read_layout(&disk, &layout));
-    CHECK_EQUAL(0x6000, layout.slot_2);
-    CHECK_EQUAL(0x4000, layout.slot_sectors);
-    CHECK(emmc_layout_allows_write(&layout, 0x6000, 8));
-    CHECK(emmc_layout_allows_write(&layout, 0x2000, 8));
-    CHECK(!emmc_layout_allows_write(&layout, 0xB000, 8));
+    CHECK(layout_of(&older, &newer, false, &layout));
+    CHECK_EQUAL(VOLUME + 0x400, layout.volume_start);
+    CHECK(layout_of(&newer, &older, false, &layout));
+    CHECK_EQUAL(VOLUME + 0x400, layout.volume_start);
 }
 
-static void without_any_second_header_the_assumed_slot_is_kept(void)
+static void one_bad_or_missing_copy_leaves_the_other(void)
 {
-    static FakeDisk disk;
-    fake_disk_init(&disk, TOTAL_SECTORS);
-    write_idb(&disk, 0, RECHORD_SYSTEM_MIB);
-    write_fat_boot_sector(&disk, 0x24000);
-    write_image_header(&disk, 0x2000);
+    Record good = make_record(1);
+    Record bad = make_record(2);
+    bad.bytes[30] ^= 1;
     EmmcLayout layout;
-    CHECK(read_layout(&disk, &layout));
-    CHECK_EQUAL(0x13000, layout.slot_2);
+    CHECK(layout_of(&bad, &good, false, &layout));
+    CHECK(layout_of(&good, &bad, false, &layout));
+    CHECK(layout_of(NULL, &good, false, &layout));
+    CHECK(layout_of(&good, NULL, false, &layout));
+    CHECK(!layout_of(&bad, NULL, false, &layout));
+    CHECK(!layout_of(NULL, NULL, false, &layout));
 }
 
-static void the_volume_right_after_the_firmware_is_found(void)
+static void a_record_for_another_size_model_or_version_is_refused(void)
 {
-    static FakeDisk disk;
-    fake_disk_init(&disk, TOTAL_SECTORS);
-    write_idb(&disk, 0, RECHORD_SYSTEM_MIB);
-    write_fat_boot_sector(&disk, 0x24000);
     EmmcLayout layout;
-    CHECK(read_layout(&disk, &layout));
-    CHECK_EQUAL(0x24000, layout.volume_start);
-    CHECK_EQUAL(TOTAL_SECTORS - 0x24000, layout.volume_sectors);
+    Record record = make_record(1);
+    CHECK(!emmc_layout_from_records(&layout, record.bytes, NULL, TOTAL_SECTORS - 1, false));
+    record.bytes[6] = 2;
+    seal(&record);
+    CHECK(!layout_of(&record, NULL, false, &layout));
+    record = make_record(1);
+    record.bytes[4] = 2;
+    seal(&record);
+    CHECK(!layout_of(&record, NULL, false, &layout));
 }
 
-static void a_volume_moved_past_a_save_block_is_found_by_scanning(void)
+static void bad_regions_are_refused(void)
 {
-    static FakeDisk disk;
-    fake_disk_init(&disk, TOTAL_SECTORS);
-    write_idb(&disk, 0, RECHORD_SYSTEM_MIB);
-    write_save_block(&disk, 0x24000);
-    write_fat_boot_sector(&disk, 0x88000);
     EmmcLayout layout;
-    CHECK(read_layout(&disk, &layout));
-    CHECK_EQUAL(0x88000, layout.volume_start);
-    CHECK_EQUAL(TOTAL_SECTORS - 0x88000, layout.volume_sectors);
+    Record record = make_record(1);
+    put_region(&record, 2, 3, SLOT_B + 0x400, 0x400);
+    seal(&record);
+    CHECK(!layout_of(&record, NULL, false, &layout));
+    record = make_record(1);
+    put_region(&record, 0, 1, 0x1000, SLOT_SECTORS);
+    seal(&record);
+    CHECK(!layout_of(&record, NULL, false, &layout));
+    record = make_record(1);
+    put_region(&record, 2, 3, VOLUME + 1, 0x400);
+    seal(&record);
+    CHECK(!layout_of(&record, NULL, false, &layout));
+    record = make_record(1);
+    put_region(&record, 2, 2, VOLUME, 0x400);
+    seal(&record);
+    CHECK(!layout_of(&record, NULL, false, &layout));
+    record = make_record(1);
+    put_region(&record, 2, 3, VOLUME, TOTAL_SECTORS);
+    seal(&record);
+    CHECK(!layout_of(&record, NULL, false, &layout));
 }
 
-static void an_mbr_or_exfat_volume_is_also_accepted(void)
+static void a_record_without_a_volume_gives_no_layout(void)
 {
-    static FakeDisk disk;
-    fake_disk_init(&disk, TOTAL_SECTORS);
-    write_idb(&disk, 0, RECHORD_SYSTEM_MIB);
-    uint8_t *mbr = fake_disk_sector(&disk, 0x24800);
-    mbr[0x1BE] = 0x00;
-    mbr[0x1C2] = 0x0C;
-    mbr[0x1C6] = 0x3F;
-    mbr[510] = 0x55;
-    mbr[511] = 0xAA;
+    Record record = make_record(1);
+    record.bytes[17] = 2;
+    seal(&record);
     EmmcLayout layout;
-    CHECK(read_layout(&disk, &layout));
-    CHECK_EQUAL(0x24800, layout.volume_start);
-
-    fake_disk_init(&disk, TOTAL_SECTORS);
-    write_idb(&disk, 0, RECHORD_SYSTEM_MIB);
-    uint8_t *exfat = fake_disk_sector(&disk, 0x25000);
-    memcpy(exfat + 3, "EXFAT   ", 8);
-    exfat[510] = 0x55;
-    exfat[511] = 0xAA;
-    CHECK(read_layout(&disk, &layout));
-    CHECK_EQUAL(0x25000, layout.volume_start);
+    CHECK(!layout_of(&record, NULL, false, &layout));
 }
 
-static void the_first_valid_idb_copy_is_used(void)
+static void writes_go_only_inside_the_volume(void)
 {
-    static FakeDisk disk;
-    fake_disk_init(&disk, TOTAL_SECTORS);
-    write_idb(&disk, 2, 0x20);
-    write_idb(&disk, 3, RECHORD_SYSTEM_MIB);
-    write_fat_boot_sector(&disk, 0x2000u + 0x20u * 0x800u);
+    Record record = make_record(1);
     EmmcLayout layout;
-    CHECK(read_layout(&disk, &layout));
-    CHECK_EQUAL(0x2000u + 0x20u * 0x800u, layout.firmware_end);
-}
-
-static void an_idb_without_the_nano_tag_is_ignored(void)
-{
-    static FakeDisk disk;
-    fake_disk_init(&disk, TOTAL_SECTORS);
-    write_idb(&disk, 0, RECHORD_SYSTEM_MIB);
-    memcpy(fake_disk_sector(&disk, 0x41) + 0x0A, "NONO", 4);
-    write_fat_boot_sector(&disk, 0x24000);
-    EmmcLayout layout;
-    CHECK(!read_layout(&disk, &layout));
-}
-
-static void no_volume_within_the_scan_limit_fails(void)
-{
-    static FakeDisk disk;
-    fake_disk_init(&disk, TOTAL_SECTORS);
-    write_idb(&disk, 0, RECHORD_SYSTEM_MIB);
-    write_fat_boot_sector(&disk, 0x2000u + 0x100000u);
-    EmmcLayout layout;
-    CHECK(!read_layout(&disk, &layout));
-}
-
-static void a_volume_is_never_accepted_inside_the_firmware_area(void)
-{
-    static FakeDisk disk;
-    fake_disk_init(&disk, TOTAL_SECTORS);
-    write_idb(&disk, 0, RECHORD_SYSTEM_MIB);
-    write_fat_boot_sector(&disk, 0x13000);
-    write_fat_boot_sector(&disk, 0x30000);
-    EmmcLayout layout;
-    CHECK(read_layout(&disk, &layout));
-    CHECK_EQUAL(0x30000, layout.volume_start);
-}
-
-static EmmcLayout rechord_layout(void)
-{
-    return (EmmcLayout){.slot_1 = 0x2000,
-                        .slot_2 = 0x13000,
-                        .slot_sectors = 0x11000,
-                        .firmware_end = 0x24000,
-                        .volume_start = 0x88000,
-                        .volume_sectors = TOTAL_SECTORS - 0x88000};
-}
-
-static void writes_inside_the_user_volume_are_allowed(void)
-{
-    EmmcLayout layout = rechord_layout();
-    CHECK(emmc_layout_allows_write(&layout, 0x88000, 8));
-    CHECK(emmc_layout_allows_write(&layout, TOTAL_SECTORS - 1, 1));
-    CHECK(!emmc_layout_allows_write(&layout, TOTAL_SECTORS - 1, 2));
-}
-
-static void writes_inside_one_firmware_slot_are_allowed(void)
-{
-    EmmcLayout layout = rechord_layout();
-    CHECK(emmc_layout_allows_write(&layout, 0x2000, 16));
-    CHECK(emmc_layout_allows_write(&layout, 0x13000 + 0x11000 - 1, 1));
-    CHECK(!emmc_layout_allows_write(&layout, 0x13000 - 1, 2));
-}
-
-static void writes_to_the_idb_the_save_block_or_the_gap_are_refused(void)
-{
-    EmmcLayout layout = rechord_layout();
+    CHECK(layout_of(&record, NULL, false, &layout));
+    CHECK(emmc_layout_allows_write(&layout, VOLUME, 1));
+    CHECK(emmc_layout_allows_write(&layout, TOTAL_SECTORS - 8, 8));
+    CHECK(!emmc_layout_allows_write(&layout, TOTAL_SECTORS - 8, 9));
+    CHECK(!emmc_layout_allows_write(&layout, VOLUME - 1, 2));
+    CHECK(!emmc_layout_allows_write(&layout, VOLUME, 0));
+    CHECK(!emmc_layout_allows_write(&layout, SLOT_A, 1));
+    CHECK(!emmc_layout_allows_write(&layout, SLOT_B, 1));
     CHECK(!emmc_layout_allows_write(&layout, 0x40, 1));
-    CHECK(!emmc_layout_allows_write(&layout, 0x1FFF, 1));
-    CHECK(!emmc_layout_allows_write(&layout, 0x24000, 1));
-    CHECK(!emmc_layout_allows_write(&layout, 0x87FFF, 2));
-    CHECK(!emmc_layout_allows_write(&layout, 0x88000, 0));
-}
-
-static void a_corrupt_system_size_is_rejected(void)
-{
-    static FakeDisk disk;
-    fake_disk_init(&disk, TOTAL_SECTORS);
-    write_idb(&disk, 0, 0xFFFF);
-    write_fat_boot_sector(&disk, 0x24000);
-    EmmcLayout layout;
-    CHECK(!read_layout(&disk, &layout));
-}
-
-static void a_stale_header_loses_to_the_copy_that_matches_slot_1(void)
-{
-    static FakeDisk disk;
-    fake_disk_init(&disk, TOTAL_SECTORS);
-    write_idb(&disk, 0, RECHORD_SYSTEM_MIB);
-    write_fat_boot_sector(&disk, 0x24000);
-    write_image_header(&disk, 0x2000);
-    write_image_header(&disk, 0x6000);
-    fake_disk_sector(&disk, 0x6000)[0] = 0x26;
-    write_image_header(&disk, 0x7000);
-    EmmcLayout layout;
-    CHECK(read_layout(&disk, &layout));
-    CHECK_EQUAL(0x7000, layout.slot_2);
-    CHECK_EQUAL(0x5000, layout.slot_sectors);
-}
-
-static void without_a_matching_copy_the_first_header_found_is_used(void)
-{
-    static FakeDisk disk;
-    fake_disk_init(&disk, TOTAL_SECTORS);
-    write_idb(&disk, 0, RECHORD_SYSTEM_MIB);
-    write_fat_boot_sector(&disk, 0x24000);
-    write_image_header(&disk, 0x2000);
-    write_image_header(&disk, 0x6000);
-    fake_disk_sector(&disk, 0x6000)[0] = 0x26;
-    EmmcLayout layout;
-    CHECK(read_layout(&disk, &layout));
-    CHECK_EQUAL(0x6000, layout.slot_2);
+    CHECK(!emmc_layout_allows_write(&layout, 0, 1));
+    CHECK(!emmc_layout_allows_write(&layout, VOLUME, 0xFFFFFFFFu));
 }
 
 int main(void)
 {
     static const TestCase cases[] = {
-        TEST_CASE(a_stale_header_loses_to_the_copy_that_matches_slot_1),
-        TEST_CASE(without_a_matching_copy_the_first_header_found_is_used),
-        TEST_CASE(the_firmware_area_and_slots_follow_the_idb_system_size),
-        TEST_CASE(a_valid_second_slot_where_it_is_assumed_stays_there),
-        TEST_CASE(a_second_slot_found_by_its_header_replaces_the_assumed_one),
-        TEST_CASE(without_any_second_header_the_assumed_slot_is_kept),
-        TEST_CASE(the_volume_right_after_the_firmware_is_found),
-        TEST_CASE(a_volume_moved_past_a_save_block_is_found_by_scanning),
-        TEST_CASE(an_mbr_or_exfat_volume_is_also_accepted),
-        TEST_CASE(the_first_valid_idb_copy_is_used),
-        TEST_CASE(an_idb_without_the_nano_tag_is_ignored),
-        TEST_CASE(a_corrupt_system_size_is_rejected),
-        TEST_CASE(no_volume_within_the_scan_limit_fails),
-        TEST_CASE(a_volume_is_never_accepted_inside_the_firmware_area),
-        TEST_CASE(writes_inside_the_user_volume_are_allowed),
-        TEST_CASE(writes_inside_one_firmware_slot_are_allowed),
-        TEST_CASE(writes_to_the_idb_the_save_block_or_the_gap_are_refused),
+        TEST_CASE(slot_a_booted_reads_its_parts_from_slot_a),
+        TEST_CASE(slot_b_booted_reads_its_parts_from_slot_b),
+        TEST_CASE(the_newer_valid_copy_wins),
+        TEST_CASE(one_bad_or_missing_copy_leaves_the_other),
+        TEST_CASE(a_record_for_another_size_model_or_version_is_refused),
+        TEST_CASE(bad_regions_are_refused),
+        TEST_CASE(a_record_without_a_volume_gives_no_layout),
+        TEST_CASE(writes_go_only_inside_the_volume),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

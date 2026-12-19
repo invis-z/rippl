@@ -164,48 +164,6 @@ static void a_cold_start_has_no_last_step(void)
     CHECK_EQUAL(0u, info.last_millivolts);
 }
 
-static void an_installed_update_survives_with_the_emmc_state_it_left(void)
-{
-    StartRecord record = garbage();
-    start_record_boot(&record);
-    start_record_update(&record, (HalUpdateRecord){.result = HAL_UPDATE_INSTALLED,
-                                                   .detail = 100,
-                                                   .emmc_replied = true,
-                                                   .emmc_status = 0x00000900u});
-    StartInfo info = start_record_boot(&record);
-    CHECK_EQUAL(HAL_UPDATE_INSTALLED, info.last_update.result);
-    CHECK_EQUAL(100, info.last_update.detail);
-    CHECK(info.last_update.emmc_replied);
-    CHECK_EQUAL(0x00000900u, info.last_update.emmc_status);
-    CHECK_EQUAL(HAL_UPDATE_NONE, record.update_result);
-    CHECK_EQUAL(0xFFFFFFFFu, record.update_emmc);
-}
-
-static void a_failed_update_without_an_emmc_reply_says_so(void)
-{
-    StartRecord record = garbage();
-    start_record_boot(&record);
-    start_record_update(&record, (HalUpdateRecord){.result = HAL_UPDATE_FAILED,
-                                                   .detail = 37,
-                                                   .emmc_replied = false,
-                                                   .emmc_status = 0x12345678u});
-    StartInfo info = start_record_boot(&record);
-    CHECK_EQUAL(HAL_UPDATE_FAILED, info.last_update.result);
-    CHECK_EQUAL(37, info.last_update.detail);
-    CHECK(!info.last_update.emmc_replied);
-}
-
-static void a_run_without_an_update_reports_none_and_a_bad_result_reads_as_none(void)
-{
-    StartRecord record = garbage();
-    start_record_boot(&record);
-    StartInfo info = start_record_boot(&record);
-    CHECK_EQUAL(HAL_UPDATE_NONE, info.last_update.result);
-    record.update_result = 99;
-    info = start_record_boot(&record);
-    CHECK_EQUAL(HAL_UPDATE_NONE, info.last_update.result);
-}
-
 int main(void)
 {
     static const TestCase cases[] = {
@@ -221,9 +179,6 @@ int main(void)
         TEST_CASE(a_finished_step_is_marked_finished),
         TEST_CASE(the_last_battery_reading_survives),
         TEST_CASE(a_cold_start_has_no_last_step),
-        TEST_CASE(an_installed_update_survives_with_the_emmc_state_it_left),
-        TEST_CASE(a_failed_update_without_an_emmc_reply_says_so),
-        TEST_CASE(a_run_without_an_update_reports_none_and_a_bad_result_reads_as_none),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

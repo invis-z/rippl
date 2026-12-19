@@ -15,6 +15,8 @@
 #define CONTROL_STOPPED 0x14u
 #define CONTROL_RUNNING 0x15u
 #define RESTART_KEY 0x76u
+#define PMU_BOOT_REQUEST 0x5002004Cu
+#define BOOT_REQUEST_RECOVERY 0xFFFF5255u
 
 enum {
     RESET_PULSE_US = 1000
@@ -60,4 +62,10 @@ void board_restart(void)
     register_write(WDT_RESTART, RESTART_KEY);
     for (;;) {
     }
+}
+
+void board_restart_to_recovery(void)
+{
+    register_write(PMU_BOOT_REQUEST, BOOT_REQUEST_RECOVERY);
+    board_restart();
 }

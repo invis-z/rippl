@@ -14,21 +14,18 @@ typedef void (*Handler)(void);
 extern uint32_t device_bss_start;
 extern uint32_t device_bss_end;
 
-void device_reset(void);
+void device_reset(uint32_t handoff_word, uint32_t handoff_crc);
 void device_default_handler(void);
 void device_usb_entry(void);
 
 static void (*volatile usb_interrupt_handler)(void);
-
-__attribute__((section(".entry_vector"), used)) static const Handler ENTRY_VECTOR[2] = {
-    (Handler)STACK_TOP,
-    device_reset,
-};
+static uint32_t boot_handoff_word;
+static uint32_t boot_handoff_crc;
 
 __attribute__((section(".code_vectors"), used,
                aligned(256))) static const Handler CODE_VECTORS[22] = {
     (Handler)STACK_TOP,
-    device_reset,
+    (Handler)device_reset,
     device_fault_entry,
     device_fault_entry,
     device_fault_entry,
@@ -103,10 +100,17 @@ static void use_code_vectors(void)
     __asm__ volatile("dsb\n\tisb" ::: "memory");
 }
 
-void device_reset(void)
+BootHandoff board_boot_handoff(void)
+{
+    return boot_handoff_decode(boot_handoff_word, boot_handoff_crc);
+}
+
+void device_reset(uint32_t handoff_word, uint32_t handoff_crc)
 {
     quiet_interrupts();
     zero_bss();
+    boot_handoff_word = handoff_word;
+    boot_handoff_crc = handoff_crc;
     use_code_vectors();
     board_main();
     for (;;) {

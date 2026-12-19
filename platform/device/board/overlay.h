@@ -24,5 +24,6 @@ typedef struct BoardOverlay {
 } BoardOverlay;
 
 bool board_overlay_load(const BoardOverlay *overlay);
+uint32_t board_code_crc(void);
 const void *board_usb_overlay_load(void);
 void board_scratch_forget(void);

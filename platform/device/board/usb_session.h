@@ -27,7 +27,6 @@ typedef struct UsbShared {
     EmmcInfo internal;
     HalUsbLast last_session;
     bool high_speed_failed;
-    bool flash_rewritten;
     bool dac_volume_known;
     bool high_resolution;
     uint8_t dac_volume;
@@ -53,5 +52,3 @@ UsbShared *usb_session_shared(void);
 
 UsbStorageOutcome usb_storage_session(UsbShared *shared);
 void usb_dac_session(UsbShared *shared);
-uint32_t *usb_session_buffer(void);
-void update_after_usb(UsbShared *shared);

@@ -15,7 +15,6 @@ int app_screen_depth(void);
 void app_show_notice(const char *title, const char *message);
 void app_show_progress(const char *title, const char *message, uint32_t done, uint32_t total);
 void app_show_usb_notice(const char *title, const char *message);
-void app_prepare_notice(const char *title, const char *message);
 typedef struct AppDacStats {
     uint32_t missed;
     uint32_t dropped;

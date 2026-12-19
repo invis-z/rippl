@@ -114,31 +114,27 @@ static void multiline_messages_are_split_into_stamped_lines(void)
                  body_text()) == 0);
 }
 
-static void banner_flags_update_short_names_card_full_and_update_status(void)
+static void banner_flags_name_card_full_and_failed_saves(void)
 {
     start(true);
     fake_hal_set_milliseconds(65000);
     rippl_log_set_card_full(true);
     rippl_log_mark_save_failed(RIPPL_LOG_FLAG_SAVE_BOOKMARK);
     rippl_log_mark_save_failed(RIPPL_LOG_FLAG_SAVE_SETTINGS);
-    rippl_log_update((HalUpdateRecord){.result = HAL_UPDATE_REFUSED, .detail = 3});
     uint32_t size = 0;
     const uint8_t *bytes = file_bytes(&size);
     RipplLogBanner banner = {0};
     CHECK(rippl_log_parse_banner(bytes, size, &banner));
     CHECK_EQUAL(RIPPL_LOG_FLAG_CARD_FULL | RIPPL_LOG_FLAG_SAVE_BOOKMARK |
-                    RIPPL_LOG_FLAG_SAVE_SETTINGS | RIPPL_LOG_FLAG_UPDATE_FAILED,
+                    RIPPL_LOG_FLAG_SAVE_SETTINGS,
                 banner.flags);
     char banner_text[RIPPL_LOG_BANNER_BYTES + 1];
     memcpy(banner_text, bytes, RIPPL_LOG_BANNER_BYTES);
     banner_text[RIPPL_LOG_BANNER_BYTES] = '\0';
     CHECK(strstr(banner_text, " CARD FULL  0000-00-00 00:01") != NULL);
     CHECK(strstr(banner_text, " Couldn't save: bookmark, settings") != NULL);
-    CHECK(strstr(banner_text, " Update failed: Refused E3") != NULL);
-    CHECK(strstr(body_text(), "update: Refused E3\n") != NULL);
 
     rippl_log_clear_save_failed(RIPPL_LOG_FLAG_SAVE_SETTINGS);
-    rippl_log_update((HalUpdateRecord){.result = HAL_UPDATE_INSTALLED, .emmc_replied = false});
     bytes = file_bytes(&size);
     CHECK(rippl_log_parse_banner(bytes, size, &banner));
     CHECK_EQUAL(RIPPL_LOG_FLAG_CARD_FULL | RIPPL_LOG_FLAG_SAVE_BOOKMARK, banner.flags);
@@ -183,7 +179,7 @@ int main(void)
         TEST_CASE(banner_crc_catches_corruption),
         TEST_CASE(timestamps_use_clock_or_zero_date_uptime),
         TEST_CASE(multiline_messages_are_split_into_stamped_lines),
-        TEST_CASE(banner_flags_update_short_names_card_full_and_update_status),
+        TEST_CASE(banner_flags_name_card_full_and_failed_saves),
         TEST_CASE(debug_log_is_gated_by_toggle_and_write_failure_stops_retrying),
         TEST_CASE(prepare_reports_card_full_when_growing_runs_out_of_space),
     };

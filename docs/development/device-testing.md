@@ -2,37 +2,28 @@
 
 Installing your own builds, checking them, and what to do when one fails. Make sure you can [recover the player](recovery.md) before you start.
 
-## First install
+## Install a build
 
-Follow [install](../user/install.md). FiiO's updater hasn't been tried with the 8 MiB image.
+Rippl runs only under [rippl-boot](https://github.com/invis-z/rippl-boot). Install it first ([install](../user/install.md#install-rippl-boot)), and keep the backup of FiiO's boot area that makes.
 
-### Direct maskrom write
+1. Build: `cmake --preset device && cmake --build --preset device`. This writes `build/device/RIPPL.UF2`.
+2. Hold Menu at power-on for rippl-boot's recovery, then press ◀ for USB UF2 recovery. The `RIPPLBOOT` drive appears.
+3. Copy `build/device/RIPPL.UF2` to it. Recovery writes one slot, verifies it, copies it to the other slot and verifies that too.
+4. Press Power to restart into the build.
 
-If FiiO's updater won't take the file, maskrom can write the image straight into both firmware slots. Each slot holds the image's first `0x800000` bytes. On the unit tested, slot 1 is at rockusb sector 0 and slot 2 at sector 69632 (`0x11000`); check yours first: `rl 0 1` and `rl 69632 1` must both show `RKnanoFW` at `0x1F8`.
+From maskrom, rippl-boot's `tools/maskrom_repair.py --uf2 build/device/RIPPL.UF2` streams the same file; rippl-boot's README covers it. Rippl has no updater of its own, and `rkdeveloptool` writes of Rippl images are no longer a way in.
 
-```sh
-cmake --preset device && cmake --build --preset device
-head -c 8388608 build/device/RIPPL.IMG > build/device/slot.bin
-cd external/rkdeveloptool
-./rkdeveloptool ld && ./rkdeveloptool td
-./rkdeveloptool wl 69632 ../../build/device/slot.bin
-./rkdeveloptool wl 0 ../../build/device/slot.bin
-./rkdeveloptool rl 0 1 s1.bin && ./rkdeveloptool rl 69632 1 s2.bin
-./rkdeveloptool rd
-```
+## What has been tested
 
-Enter maskrom first ([recovery](recovery.md#2-enter-recovery-mode)). Both read-backs must equal the first 512 bytes of `slot.bin`.
-
-## Updates
-
-1. Connect the player. It shows "USB connected" and two drives appear.
-2. Copy the image to the top level of internal storage and compare hashes:
-   - Windows: `Copy-Item build\device\RIPPL.IMG E:\` and `Get-FileHash E:\RIPPL.IMG`.
-   - macOS: `cp -X build/device/RIPPL.IMG "/Volumes/ECHO MINI/"`, remove the `._RIPPL.IMG` it leaves, and `shasum -a 256` both copies.
-3. Eject both drives. The player shows "Checking RIPPL.IMG", "Installing update" with a percentage, then "Update installed".
-4. Unplug. The player restarts into the new build about half a second later.
-
-Before writing, the updater checks the image's shape, load rows, entry vector, header copy and CRC. It writes slot 2, then slot 1, reading every chunk back. It also accepts FiiO's own 8 GB image and refuses the 512 MB model's.
+| Check | How | Result |
+|---|---|---|
+| Layout from boot1 records, handoff decode, image header, write guard | Host unit tests (`ctest --preset host`) | Pass |
+| Slot A start: rippl-boot's real Stage 2 loads the real image, Rippl reads boot1 and the Slot A header, and runs up to display start | rippl-boot's Unicorn model, with a scratch harness that isn't in this repository | Pass |
+| Slot A corrupted: Stage 2 falls back to Slot B, and Rippl reads its parts from Slot B | Same | Pass |
+| Wrong `r1`, or no handoff: Rippl requests recovery and restarts | Same | Pass |
+| Install from FiiO's firmware: FiiO's recovery mode, `MASKROM.IMG`, dry run, install | One player, following [install](../user/install.md#install-rippl-boot) | Pass |
+| Start under rippl-boot; the volume keeps its place and USB storage shows it | Same player | Pass |
+| Slot B fallback and a wrong or missing handoff on a player | | Not yet tested |
 
 ## After an install
 
@@ -99,8 +90,8 @@ The equaliser is off above 96 kHz: at 192 kHz a 10-filter preset didn't keep up.
 
 | Symptom | Next step |
 |---|---|
-| Black screen, drives appear over USB | Copy a fixed image with the updater |
-| Black screen, nothing over USB | [Maskrom recovery](recovery.md), then a direct maskrom write |
-| "Update not installed" | The file isn't a valid image for this player; rebuild and copy again |
-| "Update failed" | Copy again and retry before switching off |
+| Black screen, drives appear over USB | Install a fixed `RIPPL.UF2` through rippl-boot's recovery |
+| Black screen, nothing over USB | Hold Menu at power-on for rippl-boot's recovery; failing that, maskrom ([recovery](recovery.md)) |
+| The player restarts into rippl-boot's recovery | Rippl wasn't started by rippl-boot, or its image doesn't match its slot; install `RIPPL.UF2` again |
+| `FAILED.TXT` on `RIPPLBOOT` | The install failed; it says why. Rebuild, copy again |
 | A STALL or FAULT screen | Photograph it, then press RST |

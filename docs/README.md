@@ -7,7 +7,7 @@
 
 | Page | Covers |
 |---|---|
-| [Installing](user/install.md) | Supported players, installing, updating, going back to FiiO |
+| [Installing](user/install.md) | Supported players, rippl-boot, installing and updating, going back to FiiO |
 | [Getting started](user/getting-started.md) | First start, buttons, Home, portrait mode, charging |
 | [Library](user/library.md) | Where music goes, scanning, music folders, browsing |
 | [Playback](user/playback.md) | Formats, Now Playing and faces, the queue, lyrics, the equaliser |
@@ -25,7 +25,7 @@
 |---|---|
 | [Building](development/building.md) | Toolchains, presets, tests, the simulator |
 | [Testing on a player](development/device-testing.md) | Installing builds, checks, Diagnostics |
-| [USB recovery](development/recovery.md) | Writing FiiO's firmware back to a player that won't start |
+| [USB recovery](development/recovery.md) | rippl-boot recovery, and FiiO's recovery mode for players without rippl-boot |
 | [Library internals](development/library-internals.md) | Scanning, tags, building, covers and their tests |
 | [Conventions](development/conventions.md) | Code style, tests, translations, commits and documentation |
 

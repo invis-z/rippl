@@ -27,7 +27,7 @@ Every binary file, A/B slot and shard header sector starts with the same 8-byte 
 | `/.rippl/settings.bin` | `RPST` | 2,048 B (A/B 2 × 1 KiB) | Player | Settings, folder roles, active theme and EQ, Bluetooth pairings |
 | `/.rippl/queue.bin` | `RPQU` | 1,024 B | Player | Up Next queue (up to 100 path IDs) |
 | `/.rippl/resume.bin` | `RPRS` | 512 B | Player | Active playback queue and position (event-only saves) |
-| `/.rippl/rippl.log` | *(text)* | 512 B initial | Player | 512 B CRC-32 status banner + errors, update outcomes and debug timings |
+| `/.rippl/rippl.log` | *(text)* | 512 B initial | Player | 512 B CRC-32 status banner + errors, recovery logs and debug timings |
 | `/.rippl/library/Lnnnn.BIN` | `RPLB` *(stream 0)* | 1 MiB (on demand) | Player | Pool 0 segments: library index, album table, bookmark table, scan cache A/B, scratch |
 | `/.rippl/covers/Cnnnn.BIN` | `RPCV` | 4 MiB (on demand) | Player | Pool 1 segments: 512 B header + 132 sector-aligned covers (`31,744 B` each) |
 | `/.rippl/bookmarks/Bnnnn.BIN` | `RPBK` | 16,896 B (on demand) | Player | 512 B header + 512 × 32 B audiobook and podcast bookmark records |
@@ -259,8 +259,8 @@ Packed stream of variable-length records (max 4,096 B each) written in walk orde
 
 Replaces `rescan_times.bin` and `update.bin`.
 
-- **Banner (bytes `0..511`):** 8 lines of 63 ASCII characters + `\n` (`512 B`). Line 0 is `### FFFFFFFF SSSSSSSS CCCCCCCC ################################`, where `FFFFFFFF` is the bitmask of active warnings (bit 0: card full, bit 1: couldn't save bookmark, bit 2: couldn't save settings, bit 3: couldn't save library, bit 4: couldn't save log, bit 5: last update failed), `SSSSSSSS` is the recovery session counter, and `CCCCCCCC` is the IEEE CRC-32 of the 8-byte little-endian pair `(flags, session)`. Lines 1–6 hold human-readable status text (space-padded); line 7 is a `#` border.
-- **Log lines (bytes `512+`):** `[YYYY-MM-DD HH:MM:SS] text\n` (or `[0000-00-00 HH:MM:SS]` uptime when the RTC is unset). Always logs errors (capped at 64 entries per session), card-full events, firmware update outcomes and recovery logs; when **Debug log** is enabled in Diagnostics, also logs rescan and EQ fit timings.
+- **Banner (bytes `0..511`):** 8 lines of 63 ASCII characters + `\n` (`512 B`). Line 0 is `### FFFFFFFF SSSSSSSS CCCCCCCC ################################`, where `FFFFFFFF` is the bitmask of active warnings (bit 0: card full, bit 1: couldn't save bookmark, bit 2: couldn't save settings, bit 3: couldn't save library, bit 4: couldn't save log), `SSSSSSSS` is a session counter, always 0, and `CCCCCCCC` is the IEEE CRC-32 of the 8-byte little-endian pair `(flags, session)`. Lines 1–6 hold human-readable status text (space-padded); line 7 is a `#` border.
+- **Log lines (bytes `512+`):** `[YYYY-MM-DD HH:MM:SS] text\n` (or `[0000-00-00 HH:MM:SS]` uptime when the RTC is unset). Always logs errors (capped at 64 entries per session) and card-full events; when **Debug log** is enabled in Diagnostics, also logs rescan and EQ fit timings.
 
 ## Theme files (`/:internal/Themes/*.rippltheme`, `RPTH`)
 

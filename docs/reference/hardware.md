@@ -23,7 +23,7 @@ A map of the Echo Mini hardware Rippl drives, for reading `platform/device`. Mos
 | `0x03004000`–`0x03016000` | 72 KB | `STATE_RAM`: permanent Core 0 `.data`, `.bss` and `.noinit` state (cleared by the boot ROM) |
 | `0x03016000`–`0x03046000` | 192 KB | `BUFFER_RAM`: overlay-safe DMA and UI buffers (audio ring, display strips, cover scratch, theme assets and package head) |
 | `0x03046000`–`0x0304A000` | 16 KB | `LANGUAGE_RAM`: active `RPLN` language pack (below `LOADER_START`, untouched by overlays) |
-| `0x0304A000`–`0x03050000` | 24 KB | `RESIDENT_RAM`: permanent read-only tables and fonts (`rw`, no `x`). FiiO's loader runs in `0x0304A000`–`0x0304D9DC` during boot, so nothing loaded or cleared at boot may reach `0x0304A000` |
+| `0x0304A000`–`0x03050000` | 24 KB | `RESIDENT_RAM`: permanent read-only tables and fonts (`rw`, no `x`), loaded by Rippl from the image after start. rippl-boot's Stage 2 runs in `0x03098000`–`0x030A0000` while it loads the image, so no load segment may reach it; `GLYPH_RAM` overlaps it but is only filled after start |
 | `0x03050000`–`0x03080000` | 192 KB | `CODE_RAM`: all Core 0 permanent and UI code (no UI overlays) |
 | `0x03080000`–`0x03094000` | 80 KB | `OVERLAY_RAM`: reloadable caches (`CoverCache` pixels, FLAC header decoder, theme scene) during playback; modal overlays (`RESCAN`, `USB`, `FIT`) execute here while playback is stopped |
 | `0x03094000`–`0x0309F000` | 44 KB | `GLYPH_RAM`: dynamic glyph cache (43 KB evictable cache at `0x03094000`, 1 KB table and sector buffer pinned at the top) |
@@ -58,8 +58,18 @@ Timings faster than 2/3/2 cycles (setup/pulse/hold) at 200 MHz corrupt pixels wh
 
 ## Storage
 
-- The eMMC holds, from the start: an ID block, firmware slot 1, firmware slot 2, a SAVE block, then the FAT32 user volume (ECHO MINI). Rippl never writes the ID block, the SAVE block or the gap between them.
-- Each slot is half the firmware area (34 MiB on the unit tested); Rippl's images use 5 or 8 MiB of it. Slot 1 starts at rockusb sector 0, slot 2 at sector 69632.
+- Under rippl-boot the eMMC user area holds, from the start: the ID block area (rippl-boot's Stage 1 and Stage 2), firmware Slot A, firmware Slot B, then the FAT32 user volume (ECHO MINI). The `boot0` partition holds rippl-boot's recovery module and `boot1` its info records and session log.
+- Rippl takes the layout from rippl-boot's two info records in `boot1`, at sectors `0x0000` and `0x0400`: each starts with `RBIN` and is checked with a CRC-32. Rippl uses the valid one with the higher sequence number. On the 8 GB model they hold:
+
+| Region | First sector | Sectors |
+|---|---|---|
+| ID block area | `0x0000` | `0x2000` |
+| Slot A | `0x2000` | `0x11000` |
+| Slot B | `0x13000` | `0x11000` |
+| User volume | `0x24000` | to the end |
+
+- Rippl reads its loaded parts (overlays, core 1 programs, glyphs, language packs and the rest) from the slot it was started from, which is Slot B after a fallback, and uses the other slot as a backup for overlays.
+- Rippl writes only inside the user volume. It never writes the firmware slots, the ID block area, `boot0` or `boot1`.
 - The microSD slot has card detect. Rippl reads and writes FAT16, FAT32 and exFAT.
 
 ## Audio
@@ -77,7 +87,7 @@ The player has a PCF8563-style clock chip (I2C address `0xA2`) on I2C1 at `0x400
 - **DAC:** USB Audio Class 1.0, full speed, 16 or 24-bit at 44.1 or 48 kHz, with a HID consumer-control interface for media keys.
 - **Hi-Res DAC:** USB Audio Class 2.0, high speed, 44.1–384 kHz at 16, 24 or 32 bits (up to 96 kHz at full speed), with an explicit feedback endpoint and its own product ID.
 - Audio packets are taken in the controller's interrupt (IRQ 5), one per microframe in Hi-Res DAC mode, straight into the output ring. The FIFO RAM is small: at reset, RX 147 words and TX FIFO 0 128 words.
-- With the buttons held and USB connected at power-up, FiiO's loader starts its recovery mode, `2207:262d` with `bcdUSB` 2.01 ([recovery](../development/recovery.md)). The boot ROM's own maskrom (`bcdUSB` 2.00) only starts when no storage holds a bootable boot block.
+- rippl-boot's recovery presents a drive named `RIPPLBOOT` for UF2 installs, and can jump to the boot ROM's maskrom, `2207:262d` with `bcdUSB` 2.00 ([recovery](../development/recovery.md)). On a player that still has FiiO's boot loader, the buttons held with USB connected at power-up start FiiO's recovery mode instead, the same ID with `bcdUSB` 2.01.
 
 ## Bluetooth
 
@@ -92,20 +102,32 @@ Read through the ADC. Rippl shuts down below 3450 mV, as FiiO's firmware does.
 
 ## Firmware image
 
-- An image is an 8 MiB `RKnanoFW` container: an outer header, a table of load rows, code and data, a copy of the first 512 bytes at the firmware size (`0x74C000`), and a CRC-32 trailer at `0x800000`. `tools/make_image.py` builds it. The installer still accepts older 5 MiB images.
-- After the code and data, each part the player loads on demand has a slot with room to grow, then the glyph data fills the rest:
+- An image is a rippl-boot RBFW image, written into each firmware slot. `tools/make_image.py` builds it as `rippl.rbfw` and wraps it as `RIPPL.UF2` (UF2 family `0xA7BA167B`, rippl-boot's 8 GB firmware). It is as long as its contents, at most `0x74C000` bytes.
+- The 512-byte header holds the magic `RBFW`, a build tag of up to 15 characters, the entry point, up to four load segments, `image_size` with `body_crc32` over the whole image after the header, `boot_size` with `boot_crc32` over the boot range, and a CRC-32 of the header itself at byte 508.
+- The code is the only load segment: it sits at `0x200` and loads to `0x03050000`. `.data` must be empty; the linker script asserts `SIZEOF(.data) == 0`.
+- The boot range is the header and the code, about 190 KiB. rippl-boot's Stage 2 loads and CRC-checks only the boot range at each start; rippl-boot's recovery installs, mirrors and verifies the whole image.
+- After the code, each part the player loads on demand has a slot with room to grow, then the glyph data fills the rest:
 
 | Offset | Slot | Holds |
 |---|---|---|
-| `0x000000` | 224 KB | Header, load rows, code and data (up to `0x038000`) |
+| `0x000000` | 512 B | RBFW header |
+| `0x000200` | | Code, loaded to `0x03050000` (boot range) |
+| `0x037E00` | 512 B | Info block (`RINF`): build date in BCD and version |
 | `0x038000` | 36 KB | Resident tables (`RRES`, up to 24 KB) |
 | `0x041000` | 96 KB | Rescan overlay (`ROVL`) |
 | `0x059000` | 72 KB | USB overlay (`RUSB`) |
 | `0x06B000` | 40 KB | EQ fit overlay (`REQF`) |
-| `0x075000` | 5 × 132 KB | Core 1 programs: MP3, FLAC, AAC, Opus, EQ fit (`RC1M`) |
+| `0x075000` | 5 × 132 KB | Core 1 programs at `0x075000`, `0x096000`, `0x0B7000`, `0x0D8000` and `0x0F9000`: MP3, FLAC, AAC, Opus, EQ fit (`RC1M`) |
 | `0x11A000` | 8 KB | Built-in UI assets (`RAST`) |
 | `0x11C000` | 512 B | Glyph table (`RGPT`) |
 | `0x11C200`–`0x74C000` | | Glyph faces, language packs and built-in themes |
 
-- Every loaded part starts with a 16-byte header: its magic, size, a CRC-32 of its body and the CRC-32 of the running code, so it only loads with the firmware it was built with.
-- FiiO's firmware installs the highest-numbered `HIFIECnn.IMG` at the top of internal storage. FiiO's own images are 32 MiB.
+- Every loaded part starts with a 16-byte header: its magic, size, a CRC-32 of its body and the CRC-32 of the running code, so it only loads with the firmware it was built with. The image is only as long as its parts, so whatever a slot held past its end stays there; the code CRC keeps a stale part from an older image from loading.
+- A core 1 program's header is a 512-byte sector with the same four words: `RC1M`, the program's size and CRC-32, and the code CRC-32.
+- The glyph table is one sector: `RGPT`, the entry count and the code CRC-32, then up to 41 entries of offset, size and CRC-32 (faces, then language packs, then built-in themes), and a CRC-32 of the first 508 bytes in the last word. A table that fails either CRC is ignored. Language packs are checked against their CRC when loaded; glyph faces and themes are read in pieces and are not checked.
+
+## Start-up
+
+- rippl-boot's Stage 2 tries Slot A, then Slot B, and jumps to the image's entry point with `r0` and `r1` set. `r0` carries rippl-boot's handoff magic and says which slot it started, whether it fell back and why; `r1` is the image's body CRC.
+- Rippl accepts the start only if `r0` carries the handoff magic and `r1` equals `body_crc32` in the header of the slot it was started from. Otherwise it writes `0xFFFF5255` to PMU register `0x5002004C` and restarts, and rippl-boot starts its recovery.
+- Rippl doesn't start from FiiO's boot loader, and has no updater of its own.

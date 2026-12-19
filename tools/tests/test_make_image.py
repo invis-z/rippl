@@ -1,11 +1,9 @@
 import datetime
-import re
-import subprocess
 import struct
 import sys
 import tempfile
 import unittest
-from unittest import mock
+import zlib
 from pathlib import Path
 
 TOOLS_DIRECTORY = Path(__file__).resolve().parents[1]
@@ -14,38 +12,34 @@ sys.path.insert(0, str(TOOLS_DIRECTORY))
 import make_image
 
 RESET = 0x03050101
-IMAGE_SIZE = 0x800004
-FW_SIZE = 0x74C000
-CODE_OFFSET = 0xD68
+CODE_OFFSET = 0x200
+INFO_OFFSET = 0x037E00
 
 
 def word(data, offset):
     return struct.unpack_from("<I", data, offset)[0]
 
 
-def row(data, index):
-    return struct.unpack_from("<4I", data, 0x208 + 16 * index)
+def segment(data, index):
+    return struct.unpack_from("<4I", data, 48 + 16 * index)
+
+
+def boot_fields(image):
+    return image[48:120]
 
 
 def vector_table(stack=0x03004000, reset=RESET, size=256):
     return struct.pack("<II", stack, reset) + bytes(size - 8)
 
 
-def firmware(code_tail=b"\xAA" * 64, data_tail=b"", bss_size=0x100, stack=0x03004000,
-             reset=RESET, code_reset=RESET, resident=b""):
-    return make_image.Firmware(
-        code=vector_table(reset=code_reset) + code_tail,
-        data=struct.pack("<II", stack, reset) + data_tail,
-        bss_size=bss_size, resident=resident)
-
-
-def mock_nm(output):
-    result = subprocess.CompletedProcess([], 0, stdout=output, stderr="")
-    return mock.patch.object(make_image.subprocess, "run", return_value=result)
+def firmware(code_tail=b"\xAA" * 64, data=b"\x55" * 8, bss_size=0x100, stack=0x03004000,
+             reset=RESET, resident=b""):
+    return make_image.Firmware(code=vector_table(stack, reset) + code_tail, data=data,
+                               bss_size=bss_size, resident=resident)
 
 
 def build(firmware_parts=None, **options):
-    settings = {"brand": "ECHOFW", "build_tag": "abc1234", "date": (2026, 10, 14)}
+    settings = {"build_tag": "abc1234", "date": (2026, 10, 14)}
     settings.update(options)
     return make_image.build_image(firmware_parts or firmware(), **settings)
 
@@ -93,6 +87,7 @@ def firmware_elf(parts, extra=()):
     return elf_file(sections)
 
 
+
 class CrcTest(unittest.TestCase):
     def test_the_empty_crc_is_zero(self):
         self.assertEqual(0, make_image.crc32(b""))
@@ -110,128 +105,135 @@ class CrcTest(unittest.TestCase):
         self.assertEqual(0x04C10DB7, make_image.crc32(b"\x01"))
 
 
-class BrandTest(unittest.TestCase):
-    def test_the_default_brand_is_rippl(self):
-        arguments = make_image.parse_arguments(["--elf", "a.elf", "--output", "b.img"])
-        self.assertEqual("Rippl", arguments.brand)
-
-
-class FwEndTest(unittest.TestCase):
-    def test_our_fw_size_ends_at_5_mib(self):
-        self.assertEqual(0x500000, make_image.fw_end(0x44C000))
-
-    def test_the_stock_fw_size_ends_at_32_mib(self):
-        self.assertEqual(0x2000000, make_image.fw_end(0x01FC4000))
-
-
-class LargeLayoutTest(unittest.TestCase):
+class HeaderTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.image = build(shape=make_image.SHAPES[8])
+        cls.parts = firmware()
+        cls.image = build(cls.parts, build_tag="abc1234+")
 
-    def test_the_large_fw_size_ends_at_8_mib(self):
-        self.assertEqual(0x800000, make_image.fw_end(0x74C000))
+    def test_the_header_starts_with_the_magic_version_model_and_flags(self):
+        self.assertEqual(b"RBFW", self.image[:4])
+        self.assertEqual(0x57464252, word(self.image, 0))
+        self.assertEqual((1, 1), struct.unpack_from("<HH", self.image, 4))
+        self.assertEqual(0, word(self.image, 8))
 
-    def test_the_image_is_8_mib_plus_the_trailer(self):
-        self.assertEqual(0x800004, len(self.image))
+    def test_the_build_tag_is_nul_padded_ascii(self):
+        self.assertEqual(b"abc1234+" + bytes(8), self.image[12:28])
 
-    def test_the_fw_size_word_is_the_header_copy_offset(self):
-        self.assertEqual(0x74C000, word(self.image, 0x1F4))
-        self.assertEqual(self.image[:0x200], self.image[0x74C000:0x74C200])
+    def test_the_entry_is_the_stack_and_the_code_reset_handler(self):
+        self.assertEqual(0x03004000, word(self.image, 28))
+        self.assertEqual(RESET, word(self.image, 32))
 
-    def test_the_trailer_is_the_crc_of_everything_before_it(self):
-        self.assertEqual(make_image.crc32(self.image[:0x800000]), word(self.image, 0x800000))
-        self.assertEqual([], make_image.validate_image(self.image))
+    def test_the_header_crc_covers_the_first_508_bytes(self):
+        self.assertEqual(zlib.crc32(self.image[:508]), word(self.image, 508))
 
-    def test_large_faces_fit_8_mib(self):
-        sizes = [1_700_000, 1_700_000, 1_050_000, 1_050_000]
-        offsets = make_image.glyph_face_offsets(sizes)
-        self.assertTrue(all(offset + size <= 0x74C000 for offset, size in zip(offsets, sizes)))
+    def test_every_other_header_byte_is_zero(self):
+        self.assertFalse(any(self.image[48 + 2 * 16:112]))
+        self.assertFalse(any(self.image[120:508]))
 
+    def test_the_image_size_is_the_file_size_in_whole_sectors(self):
+        self.assertEqual(len(self.image), word(self.image, 40))
+        self.assertEqual(0, len(self.image) % 512)
 
-class LayoutTest(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.parts = firmware(data_tail=b"\x55" * 8)
-        cls.image = build(cls.parts)
-        cls.code_size = len(cls.parts.code)
-        cls.data_size = len(cls.parts.data)
+    def test_the_body_crc_covers_everything_after_the_header(self):
+        self.assertEqual(zlib.crc32(self.image[512:]), word(self.image, 44))
 
-    def test_the_image_is_8_mib_plus_the_trailer(self):
-        self.assertEqual(IMAGE_SIZE, len(self.image))
+    def test_the_header_names_the_command_line_constants(self):
+        self.assertEqual((0x200, 0x037E00, 0xA7BA167B, 0x74C000),
+                         (make_image.HEADER_SIZE, make_image.INFO_OFFSET,
+                          make_image.UF2_FAMILY_ID, make_image.IMAGE_LIMIT))
 
-    def test_the_fw_size_word_is_the_header_copy_offset(self):
-        self.assertEqual(FW_SIZE, word(self.image, 0x1F4))
-
-    def test_the_container_header_has_the_magic_base_and_capacity(self):
-        self.assertEqual(b"RKnanoFW", self.image[0x1F8:0x200])
-        self.assertEqual(0x03050000, word(self.image, 0x200))
-        self.assertEqual(91, word(self.image, 0x204))
-
-    def test_row_0_loads_the_code_block(self):
-        self.assertEqual((0x03050B68, 0x03050000, self.code_size, 0x03050B68 + self.code_size),
-                         row(self.image, 0))
-
-    def test_row_1_places_data_and_records_the_data_and_bss_span(self):
-        self.assertEqual((0x03004000, self.data_size, 0x03004000 + self.data_size,
-                          self.data_size + 0x100), row(self.image, 1))
-
-    def test_the_remaining_rows_and_the_prefix_are_zero(self):
-        self.assertFalse(any(self.image[0x208 + 2 * 16:CODE_OFFSET]))
-
-    def test_the_code_starts_at_0xd68_and_the_data_follows_it(self):
-        code_end = CODE_OFFSET + self.code_size
-        self.assertEqual(self.parts.code, self.image[CODE_OFFSET:code_end])
-        self.assertEqual(self.parts.data, self.image[code_end:code_end + self.data_size])
-
-    def test_everything_between_the_payload_and_the_header_copy_is_zero(self):
-        end = CODE_OFFSET + self.code_size + self.data_size
-        self.assertFalse(any(self.image[end:FW_SIZE]))
-
-    def test_the_header_copy_repeats_the_first_512_bytes(self):
-        self.assertEqual(self.image[:0x200], self.image[FW_SIZE:FW_SIZE + 0x200])
-
-    def test_everything_after_the_header_copy_is_zero(self):
-        self.assertFalse(any(self.image[FW_SIZE + 0x200:0x800000]))
-
-    def test_the_trailer_is_the_crc_of_everything_before_it(self):
-        self.assertEqual(make_image.crc32(self.image[:0x800000]), word(self.image, 0x800000))
-
-    def test_the_built_image_passes_the_updater_checks(self):
-        self.assertEqual([], make_image.validate_image(self.image))
-
-
-class HeaderFieldTest(unittest.TestCase):
-    def test_the_date_is_bcd_month_day_year(self):
-        self.assertEqual(0x10142026, word(build(), 0x00))
-
-    def test_the_brand_and_build_tag_are_nul_padded_ascii(self):
-        image = build(brand="ECHOFW", build_tag="abc1234")
-        self.assertEqual(b"ECHOFW\x00\x00", image[0x10:0x18])
-        self.assertEqual(b"abc1234\x00", image[0x30:0x38])
-
-    def test_field_0x80_is_the_end_of_the_data_image(self):
-        parts = firmware()
-        image = build(parts)
-        self.assertEqual(CODE_OFFSET + len(parts.code) + len(parts.data), word(image, 0x80))
-
-    def test_field_0x80_leaves_out_trailing_zero_words_of_the_data(self):
-        parts = firmware(data_tail=bytes(8))
-        image = build(parts)
-        self.assertEqual(CODE_OFFSET + len(parts.code) + 8, word(image, 0x80))
-
-    def test_field_0x80_rounds_the_last_non_zero_byte_up_to_a_word(self):
-        parts = firmware(data_tail=b"\x01\x00\x00\x00")
-        image = build(parts)
-        self.assertEqual(CODE_OFFSET + len(parts.code) + 12, word(image, 0x80))
-
-    def test_a_brand_longer_than_8_bytes_is_refused(self):
+    def test_a_build_tag_of_16_characters_is_refused(self):
+        build(build_tag="x" * 15)
         with self.assertRaises(make_image.ImageError):
-            build(brand="TOOLONGBRAND")
+            build(build_tag="x" * 16)
 
     def test_a_non_ascii_build_tag_is_refused(self):
         with self.assertRaises(make_image.ImageError):
             build(build_tag="é")
+
+
+class SegmentTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.parts = firmware(data=b"\x55" * 12, bss_size=0x100)
+        cls.image = build(cls.parts)
+        cls.code_size = len(cls.parts.code)
+
+    def test_there_are_two_segments(self):
+        self.assertEqual(2, word(self.image, 36))
+
+    def test_segment_0_loads_the_code_from_the_sector_after_the_header(self):
+        self.assertEqual((0x200, 0x03050000, self.code_size, self.code_size),
+                         segment(self.image, 0))
+        self.assertEqual(self.parts.code, self.image[0x200:0x200 + self.code_size])
+
+    def test_segment_1_loads_the_data_after_the_code_and_zeroes_the_bss(self):
+        offset = 0x200 + self.code_size
+        self.assertEqual((offset, 0x03004000, 12, 12 + 0x100), segment(self.image, 1))
+        self.assertEqual(self.parts.data, self.image[offset:offset + 12])
+
+    def test_the_boot_range_ends_with_the_data_and_has_its_own_crc(self):
+        end = 0x200 + self.code_size + 12
+        self.assertEqual(end, word(self.image, 112))
+        self.assertEqual(zlib.crc32(self.image[512:end]), word(self.image, 116))
+
+    def test_bss_without_data_has_no_file_bytes(self):
+        parts = firmware(data=b"", bss_size=0x40)
+        image = build(parts)
+        self.assertEqual((0, 0x03004000, 0, 0x40), segment(image, 1))
+        self.assertEqual(0x200 + len(parts.code), word(image, 112))
+
+    def test_no_data_and_no_bss_means_one_segment(self):
+        parts = firmware(data=b"", bss_size=0)
+        image = build(parts)
+        self.assertEqual(1, word(image, 36))
+        self.assertEqual((0, 0, 0, 0), segment(image, 1))
+        self.assertEqual(0x200 + len(parts.code), word(image, 112))
+
+    def test_a_boot_range_that_reaches_the_info_block_is_refused(self):
+        code_tail = bytes(0x30000 - 256)
+        data = 0x037E00 - 0x200 - 0x30000
+        self.assertEqual(0x037E00, word(build(firmware(code_tail, b"\x01" * data)), 112))
+        with self.assertRaises(make_image.ImageError):
+            build(firmware(code_tail, b"\x01" * (data + 4)))
+
+
+class InfoBlockTest(unittest.TestCase):
+    def test_the_info_block_holds_the_date_and_version(self):
+        image = build(date=(2026, 10, 22), version=(1, 2, 300))
+        self.assertEqual((b"RINF", 0x10222026, 0x01020000, 300),
+                         struct.unpack_from("<4sIII", image, INFO_OFFSET))
+
+    def test_the_info_block_lies_outside_the_boot_range(self):
+        image = build()
+        self.assertLessEqual(word(image, 112), INFO_OFFSET)
+        self.assertFalse(any(image[word(image, 112):INFO_OFFSET]))
+
+    def test_a_version_part_out_of_range_is_refused(self):
+        for version in ((256, 0, 0), (0, 256, 0), (0, 0, 0x10000), (-1, 0, 0)):
+            with self.assertRaises(make_image.ImageError, msg=str(version)):
+                build(version=version)
+
+
+class ImageSizeTest(unittest.TestCase):
+    def test_a_bare_image_ends_after_the_info_block(self):
+        self.assertEqual(0x038000, len(build()))
+
+    def test_the_image_ends_at_the_last_part_rounded_up_to_a_sector(self):
+        image = build(core1_mp3=b"\x01" * 3)
+        end = make_image.CORE1_MP3_OFFSET + 512 + 3
+        self.assertEqual((end + 511) // 512 * 512, len(image))
+        self.assertEqual(len(image), word(image, 40))
+
+    def test_a_part_ending_on_a_sector_boundary_adds_nothing(self):
+        image = build(core1_mp3=b"\x01" * 1024)
+        self.assertEqual(make_image.CORE1_MP3_OFFSET + 512 + 1024, len(image))
+
+    def test_the_body_crc_covers_the_parts(self):
+        image = build(assets=b"\x5A" * 100, glyph_faces=[b"\x01" * 700])
+        self.assertEqual(zlib.crc32(image[512:]), word(image, 44))
+        self.assertEqual(zlib.crc32(image[:508]), word(image, 508))
 
 
 class FirmwareRulesTest(unittest.TestCase):
@@ -239,54 +241,124 @@ class FirmwareRulesTest(unittest.TestCase):
         with self.assertRaises(make_image.ImageError):
             build(parts)
 
-    def test_data_shorter_than_the_entry_vector_is_refused(self):
-        parts = firmware()
-        self.assert_refused(make_image.Firmware(code=parts.code, data=b"\x00" * 4, bss_size=0))
+    def test_code_shorter_than_a_vector_table_is_refused(self):
+        self.assert_refused(make_image.Firmware(code=b"\x00" * 4, data=b"", bss_size=0))
+
+    def test_data_need_not_start_with_a_vector_table(self):
+        image = build(firmware(data=b"\x01\x02\x03\x04"))
+        self.assertEqual(RESET, word(image, 32))
 
     def test_an_entry_stack_other_than_0x03004000_is_refused(self):
         self.assert_refused(firmware(stack=0x03003000))
 
     def test_a_reset_handler_without_the_thumb_bit_is_refused(self):
-        self.assert_refused(firmware(reset=0x03050100, code_reset=0x03050100))
+        self.assert_refused(firmware(reset=0x03050100))
 
     def test_a_reset_handler_outside_the_code_block_is_refused(self):
-        self.assert_refused(firmware(reset=0x03004001, code_reset=0x03004001))
+        self.assert_refused(firmware(reset=0x03004001))
+        self.assert_refused(firmware(reset=0x03050000 + 256 + 64 + 1))
 
-    def test_a_code_vector_that_disagrees_with_the_entry_vector_is_refused(self):
-        self.assert_refused(firmware(code_reset=0x03050201))
-
-    def test_data_of_more_than_180_bytes_is_accepted(self):
-        self.assertEqual(IMAGE_SIZE, len(build(firmware(data_tail=b"\x00" * 1024))))
+    def test_a_reset_handler_on_the_last_code_halfword_is_accepted(self):
+        reset = 0x03050000 + 256 + 64 - 2 + 1
+        self.assertEqual(reset, word(build(firmware(reset=reset)), 32))
 
     def test_code_past_high_ram_is_refused(self):
         limit = make_image.CODE_LIMIT - make_image.CODE_BASE - 256
         self.assert_refused(firmware(code_tail=b"\x00" * (limit + 4)))
 
-    def test_code_that_ends_at_high_ram_is_accepted(self):
-        limit = make_image.CODE_LIMIT - make_image.CODE_BASE - 256
-        self.assertEqual(IMAGE_SIZE, len(build(firmware(code_tail=b"\x00" * limit))))
-
     def test_data_and_bss_reaching_the_boot_loader_are_refused(self):
         self.assert_refused(firmware(bss_size=0x46000 - 8 + 4))
 
     def test_data_and_bss_ending_at_the_boot_loader_are_accepted(self):
-        self.assertEqual(IMAGE_SIZE, len(build(firmware(bss_size=0x46000 - 8))))
-
-    def test_code_data_and_bss_past_the_old_437600_total_are_accepted(self):
-        code = 157000
-        bss = 0x46000 - 8
-        self.assertEqual(IMAGE_SIZE, len(build(firmware(code_tail=b"\x00" * code, bss_size=bss))))
+        build(firmware(bss_size=0x46000 - 8))
 
     def test_unaligned_code_is_refused(self):
         self.assert_refused(firmware(code_tail=b"\x00" * 3))
 
     def test_unaligned_data_is_refused(self):
-        self.assert_refused(firmware(data_tail=b"\x00" * 2))
+        self.assert_refused(firmware(data=b"\x00" * 2))
+
+
+class Uf2Test(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.image = bytes(range(256)) * 4 + b"\xEE" * 100
+        cls.uf2 = make_image.pack_uf2(cls.image)
+
+    def block(self, number):
+        return self.uf2[512 * number:512 * (number + 1)]
+
+    def test_every_256_bytes_take_one_512_byte_block(self):
+        self.assertEqual(5 * 512, len(self.uf2))
+
+    def test_each_block_has_the_magics_flags_address_size_numbers_and_family(self):
+        for number in range(5):
+            block = self.block(number)
+            size = 100 if number == 4 else 256
+            self.assertEqual((0x0A324655, 0x9E5D5157, 0x2000, number * 256, size, number, 5,
+                              0xA7BA167B), struct.unpack_from("<8I", block), number)
+            self.assertEqual(0x0AB16F30, word(block, 508))
+
+    def test_the_last_block_is_short_and_zero_padded(self):
+        block = self.block(4)
+        self.assertEqual(b"\xEE" * 100, block[32:132])
+        self.assertFalse(any(block[132:508]))
+
+    def test_the_payloads_join_back_into_the_image(self):
+        payloads = [self.block(number)[32:32 + word(self.block(number), 16)]
+                    for number in range(5)]
+        self.assertEqual(self.image, b"".join(payloads))
+
+    def test_another_family_can_be_named(self):
+        self.assertEqual(0x12345678, word(make_image.pack_uf2(b"\x01", 0x12345678), 28))
+
+    def test_a_built_image_round_trips_through_uf2(self):
+        image = build(core1_mp3=b"\x07" * 1000)
+        uf2 = make_image.pack_uf2(image)
+        self.assertEqual(len(image) // 256, word(uf2, 24))
+        joined = b"".join(uf2[offset + 32:offset + 32 + word(uf2, offset + 16)]
+                          for offset in range(0, len(uf2), 512))
+        self.assertEqual(image, joined)
+
+
+class CommandTest(unittest.TestCase):
+    def test_the_stock_format_options_are_gone(self):
+        arguments = vars(make_image.parse_arguments(["--elf", "a", "--output", "b"]))
+        for name in ("brand", "nm", "image_mib"):
+            self.assertNotIn(name, arguments)
+        self.assertIsNone(arguments["uf2"])
+
+    def test_the_command_writes_the_image_and_its_uf2(self):
+        with tempfile.TemporaryDirectory() as directory:
+            elf = Path(directory) / "firmware.elf"
+            elf.write_bytes(firmware_elf(firmware()))
+            output = Path(directory) / "RIPPL.BIN"
+            uf2 = Path(directory) / "out" / "RIPPL.UF2"
+            status = make_image.main(["--elf", str(elf), "--output", str(output),
+                                      "--uf2", str(uf2), "--build-tag", "abc1234",
+                                      "--date", "2026-10-22", "--version", "0.1.2"])
+            self.assertEqual(0, status)
+            image = output.read_bytes()
+            self.assertEqual(b"RBFW", image[:4])
+            self.assertEqual(b"abc1234\x00", image[12:20])
+            self.assertEqual((0x10222026, 0x00010000, 2),
+                             struct.unpack_from("<III", image, INFO_OFFSET + 4))
+            self.assertEqual(make_image.pack_uf2(image), uf2.read_bytes())
+
+    def test_the_command_writes_no_uf2_unless_asked(self):
+        with tempfile.TemporaryDirectory() as directory:
+            elf = Path(directory) / "firmware.elf"
+            elf.write_bytes(firmware_elf(firmware()))
+            status = make_image.main(["--elf", str(elf), "--output",
+                                      str(Path(directory) / "RIPPL.BIN"), "--build-tag", "x"])
+            self.assertEqual(0, status)
+            self.assertEqual(["RIPPL.BIN", "firmware.elf"],
+                             sorted(path.name for path in Path(directory).iterdir()))
 
 
 class ElfTest(unittest.TestCase):
     def test_the_code_data_and_bss_sections_become_the_firmware_parts(self):
-        parts = firmware(data_tail=b"\x01\x02\x03\x04", bss_size=0x400)
+        parts = firmware(data=b"\x01\x02\x03\x04", bss_size=0x400)
         self.assertEqual(parts, make_image.firmware_from_elf(firmware_elf(parts)))
 
     def test_a_missing_bss_section_means_no_bss(self):
@@ -346,93 +418,6 @@ class DefaultsTest(unittest.TestCase):
         self.assertEqual((today.year, today.month, today.day), make_image.default_date())
 
 
-class ValidatorTest(unittest.TestCase):
-    def test_a_missing_magic_is_reported(self):
-        image = bytearray(build())
-        image[0x1F8:0x200] = b"XXXXXXXX"
-        self.assertIn("magic", " ".join(make_image.validate_image(bytes(image))))
-
-    def test_a_missing_header_copy_is_reported(self):
-        image = bytearray(build())
-        image[FW_SIZE:FW_SIZE + 0x200] = bytes(0x200)
-        self.assertIn("header copy", " ".join(make_image.validate_image(bytes(image))))
-
-    def test_a_bad_crc_is_reported(self):
-        image = bytearray(build())
-        image[0x800000] ^= 1
-        self.assertIn("crc", " ".join(make_image.validate_image(bytes(image))))
-
-    def test_a_short_file_is_reported(self):
-        self.assertTrue(make_image.validate_image(build()[:0x400000]))
-
-
-class GeneratedHeaderTest(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.image = make_image.build_image(firmware(), brand="ECHOFW", build_tag="abc1234",
-                                           date=(2026, 10, 22), version=(0, 1, 2))
-
-    def test_the_header_holds_the_format_constants(self):
-        self.assertEqual(0x76543210, word(self.image, 0x00C))
-        self.assertEqual(4, word(self.image, 0x050))
-        for offset in (0x054, 0x05C, 0x064, 0x06C):
-            self.assertEqual(0x200, word(self.image, offset), hex(offset))
-        self.assertEqual(1, word(self.image, 0x19C))
-        self.assertEqual(FW_SIZE, word(self.image, 0x1F4))
-
-    def test_the_version_is_major_and_minor_in_0x004_and_the_patch_in_0x008(self):
-        self.assertEqual(0x00010000, word(self.image, 0x004))
-        self.assertEqual(2, word(self.image, 0x008))
-
-    def test_every_other_header_byte_is_zero(self):
-        written = set(range(0x000, 0x010)) | set(range(0x010, 0x018)) | set(range(0x030, 0x038))
-        written |= set(range(0x050, 0x070)) | set(range(0x080, 0x084))
-        written |= set(range(0x19C, 0x1A0)) | set(range(0x1F4, 0x1F8))
-        for offset in range(0x1F4):
-            if offset not in written:
-                self.assertEqual(0, self.image[offset], hex(offset))
-
-    def test_the_part_chain_is_empty(self):
-        for offset in (0x070, 0x074, 0x078, 0x07C, 0x084, 0x088, 0x08C):
-            self.assertEqual(0, word(self.image, offset), hex(offset))
-
-    def test_the_date_brand_tag_and_fw1_end_are_ours(self):
-        self.assertEqual(0x10222026, word(self.image, 0x000))
-        self.assertEqual(b"ECHOFW\0\0", self.image[0x10:0x18])
-        self.assertEqual(b"abc1234\0", self.image[0x30:0x38])
-        self.assertEqual(CODE_OFFSET + 320 + 8, word(self.image, 0x080))
-
-    def test_the_marker_bytes_are_zero(self):
-        self.assertFalse(any(self.image[FW_SIZE + 0x200:FW_SIZE + 0x208]))
-
-    def test_the_header_copy_matches_and_the_image_passes_the_updater_checks(self):
-        self.assertEqual(self.image[:0x200], self.image[FW_SIZE:FW_SIZE + 0x200])
-        self.assertEqual([], make_image.validate_image(self.image))
-
-    def test_a_version_part_out_of_range_is_refused(self):
-        for version in ((256, 0, 0), (0, 256, 0), (0, 0, 0x10000), (-1, 0, 0)):
-            with self.assertRaises(make_image.ImageError, msg=str(version)):
-                make_image.build_image(firmware(), brand="ECHOFW", build_tag="abc1234",
-                                       date=(2026, 10, 22), version=version)
-
-    def test_the_command_builds_an_image(self):
-        self.assertNotIn("reference", vars(make_image.parse_arguments(["--elf", "a", "--output", "b"])))
-
-    def test_the_command_writes_a_valid_image(self):
-        with tempfile.TemporaryDirectory() as directory:
-            elf = Path(directory) / "firmware.elf"
-            elf.write_bytes(firmware_elf(firmware()))
-            output = Path(directory) / "HIFIEC90.IMG"
-            status = make_image.main(["--elf", str(elf), "--output", str(output),
-                                      "--build-tag", "abc1234", "--date", "2026-10-22",
-                                      "--version", "0.1.2"])
-            self.assertEqual(0, status)
-            image = output.read_bytes()
-            self.assertEqual([], make_image.validate_image(image))
-            self.assertEqual(0x00010000, word(image, 0x004))
-            self.assertEqual(0, word(image, 0x070))
-
-
 class SectionCheckTest(unittest.TestCase):
     def sections_with(self, name, kind):
         code = make_image.Section(1, make_image.SHF_ALLOC, 0x03050000, b"\0" * 4, 4)
@@ -449,9 +434,6 @@ class SectionCheckTest(unittest.TestCase):
             make_image.check_sections(self.sections_with(".stray", 1))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class OverlayTest(unittest.TestCase):
     def overlay(self, body=b"\x5A" * 100):
@@ -465,7 +447,6 @@ class OverlayTest(unittest.TestCase):
         self.assertEqual(len(overlay), word(image, offset + 4))
         self.assertEqual(make_image.crc32(overlay[16:]), word(image, offset + 8))
         self.assertEqual(overlay[16:], image[offset + 16:offset + len(overlay)])
-        self.assertEqual([], make_image.validate_image(image))
 
     def test_the_overlay_header_names_the_code_it_was_linked_against(self):
         parts = firmware(code_tail=b"\x11\x22\x33\x44" * 16)
@@ -473,11 +454,11 @@ class OverlayTest(unittest.TestCase):
         offset = make_image.OVERLAY_OFFSET
         self.assertEqual(make_image.crc32(parts.code), word(image, offset + 12))
         self.assertEqual(parts.code, image[CODE_OFFSET:CODE_OFFSET + len(parts.code)])
-        self.assertNotEqual(word(image, offset + 12), word(build(overlay=self.overlay()), offset + 12))
+        self.assertNotEqual(word(image, offset + 12),
+                            word(build(overlay=self.overlay()), offset + 12))
 
-    def test_the_fw1_end_ignores_the_overlay(self):
-        self.assertEqual(word(build(), make_image.FW1_END_OFFSET),
-                         word(build(overlay=self.overlay()), make_image.FW1_END_OFFSET))
+    def test_the_boot_range_ignores_the_overlay(self):
+        self.assertEqual(boot_fields(build()), boot_fields(build(overlay=self.overlay())))
 
     def test_an_overlay_bigger_than_high_ram_is_refused(self):
         with self.assertRaises(make_image.ImageError):
@@ -506,7 +487,6 @@ class OverlayTest(unittest.TestCase):
         self.assertEqual(make_image.crc32(parts.code), word(image, offset + 12))
         self.assertEqual(overlay[16:], image[offset + 16:offset + len(overlay)])
         self.assertEqual(b"ROVL", image[make_image.OVERLAY_OFFSET:make_image.OVERLAY_OFFSET + 4])
-        self.assertEqual([], make_image.validate_image(image))
 
     def test_the_usb_overlay_sits_between_the_rescan_and_fit_overlays(self):
         self.assertEqual(0, make_image.USB_OVERLAY_OFFSET % 512)
@@ -585,7 +565,6 @@ class ResidentTablesTest(unittest.TestCase):
         self.assertEqual(len(resident), word(image, offset + 4))
         self.assertEqual(make_image.crc32(resident[16:]), word(image, offset + 8))
         self.assertEqual(resident[16:], image[offset + 16:offset + len(resident)])
-        self.assertEqual([], make_image.validate_image(image))
 
     def test_the_tables_header_names_the_code_they_belong_to(self):
         parts = firmware(code_tail=b"!C" * 40, resident=self.resident())
@@ -604,20 +583,16 @@ class ResidentTablesTest(unittest.TestCase):
                  (make_image.CORE1_FIT_OFFSET, 512 + make_image.CORE1_FIT_CAPACITY),
                  (make_image.ASSETS_OFFSET, make_image.ASSETS_CAPACITY),
                  (make_image.GLYPH_TABLE_OFFSET, make_image.GLYPH_TABLE_SIZE)]
-        self.assertLessEqual(make_image.GLYPH_PAYLOAD_LIMIT, slots[0][0])
+        self.assertLessEqual(make_image.INFO_OFFSET + 16, slots[0][0])
         for (offset, capacity), (following, _) in zip(slots, slots[1:]):
             self.assertEqual(0, offset % 512)
             self.assertLessEqual(offset + capacity, following)
         self.assertEqual(((make_image.GLYPH_TABLE_OFFSET + make_image.GLYPH_TABLE_SIZE,
-                           make_image.LARGE_FW_SIZE),), make_image.GLYPH_REGIONS)
+                           make_image.IMAGE_LIMIT),), make_image.GLYPH_REGIONS)
 
     def test_the_tables_are_not_loaded_at_start(self):
         with_tables = build(firmware(resident=self.resident()))
-        without = build()
-        self.assertEqual(row(without, 0), row(with_tables, 0))
-        self.assertEqual(row(without, 1), row(with_tables, 1))
-        self.assertEqual(word(without, make_image.FW1_END_OFFSET),
-                         word(with_tables, make_image.FW1_END_OFFSET))
+        self.assertEqual(boot_fields(build()), boot_fields(with_tables))
 
     def test_tables_bigger_than_their_ram_are_refused(self):
         with self.assertRaises(make_image.ImageError):
@@ -655,15 +630,10 @@ class BuiltinAssetsTest(unittest.TestCase):
         self.assertEqual(make_image.crc32(payload), word(image, offset + 8))
         self.assertEqual(make_image.crc32(parts.code), word(image, offset + 12))
         self.assertEqual(payload, image[offset + 16:offset + 16 + len(payload)])
-        self.assertEqual([], make_image.validate_image(image))
 
     def test_assets_bigger_than_their_slot_are_refused(self):
         with self.assertRaises(make_image.ImageError):
             build(assets=bytes(make_image.ASSETS_CAPACITY))
-
-    def test_the_new_fields_come_last_in_the_image_parts(self):
-        self.assertEqual(["usb_overlay", "assets", "fit_overlay", "core1_fit"],
-                         list(make_image.ImageParts.__dataclass_fields__)[-4:])
 
 
 class Core1ModuleTest(unittest.TestCase):
@@ -674,9 +644,9 @@ class Core1ModuleTest(unittest.TestCase):
         self.assertEqual(b"RC1M", image[offset:offset + 4])
         self.assertEqual(len(program), word(image, offset + 4))
         self.assertEqual(make_image.crc32(program), word(image, offset + 8))
+        self.assertEqual(make_image.crc32(firmware().code), word(image, offset + 12))
         start = offset + make_image.CORE1_MODULE_HEADER_SIZE
         self.assertEqual(program, image[start:start + len(program)])
-        self.assertEqual([], make_image.validate_image(image))
 
     def test_the_mp3_program_sits_after_the_overlay_space(self):
         self.assertGreaterEqual(make_image.CORE1_MP3_OFFSET,
@@ -698,7 +668,6 @@ class Core1ModuleTest(unittest.TestCase):
         self.assertEqual(len(program), word(image, offset + 4))
         start = offset + make_image.CORE1_MODULE_HEADER_SIZE
         self.assertEqual(program, image[start:start + len(program)])
-        self.assertEqual([], make_image.validate_image(image))
 
     def test_the_aac_program_sits_between_the_flac_and_opus_slots(self):
         program = bytes(range(250)) * 7
@@ -715,7 +684,6 @@ class Core1ModuleTest(unittest.TestCase):
         self.assertEqual(make_image.crc32(program), word(image, offset + 8))
         start = offset + make_image.CORE1_MODULE_HEADER_SIZE
         self.assertEqual(program, image[start:start + len(program)])
-        self.assertEqual([], make_image.validate_image(image))
 
     def test_an_aac_program_that_reaches_the_glyph_table_is_refused(self):
         with self.assertRaises(make_image.ImageError):
@@ -734,11 +702,11 @@ class Core1ModuleTest(unittest.TestCase):
         self.assertEqual(len(program), word(image, offset + 4))
         start = offset + make_image.CORE1_MODULE_HEADER_SIZE
         self.assertEqual(program, image[start:start + len(program)])
-        self.assertEqual([], make_image.validate_image(image))
 
     def test_no_program_leaves_the_space_empty(self):
+        self.assertLessEqual(len(build()), make_image.CORE1_MP3_OFFSET)
         offset = make_image.CORE1_MP3_OFFSET
-        self.assertEqual(bytes(16), build()[offset:offset + 16])
+        self.assertEqual(bytes(16), build(core1_flac=b"\x01")[offset:offset + 16])
 
 
 class GlyphFaceTest(unittest.TestCase):
@@ -749,24 +717,36 @@ class GlyphFaceTest(unittest.TestCase):
         self.assertEqual(b"RGPT", image[offset:offset + 4])
         self.assertEqual(4, word(image, offset + 4))
         self.assertEqual(faces, make_image.glyph_faces_in(image))
-        self.assertEqual([], make_image.validate_image(image))
 
     def test_faces_start_on_sector_boundaries(self):
         image = build(glyph_faces=[b"\x01" * 700, b"\x02" * 300, b"\x03" * 5])
         table = make_image.GLYPH_TABLE_OFFSET
         for index in range(3):
-            self.assertEqual(0, word(image, table + 8 + 8 * index) % 512)
+            self.assertEqual(0, word(image, table + 12 + 12 * index) % 512)
 
     def test_an_empty_face_has_no_place(self):
         image = build(glyph_faces=[b"", b"\x05" * 8])
         table = make_image.GLYPH_TABLE_OFFSET
-        self.assertEqual((0, 0), (word(image, table + 8), word(image, table + 12)))
+        self.assertEqual((0, 0), (word(image, table + 12), word(image, table + 16)))
+
+    def test_the_table_names_the_code_and_each_face_crc_and_seals_itself(self):
+        faces = [b"\x01" * 700, b"\x02" * 9]
+        parts = firmware()
+        image = build(parts, glyph_faces=faces)
+        table = make_image.GLYPH_TABLE_OFFSET
+        self.assertEqual(make_image.crc32(parts.code), word(image, table + 8))
+        for index, face in enumerate(faces):
+            self.assertEqual(make_image.crc32(face), word(image, table + 20 + 12 * index))
+        self.assertEqual(make_image.crc32(image[table:table + 508]), word(image, table + 508))
+
+    def test_the_table_holds_41_faces(self):
+        self.assertEqual(41, make_image.GLYPH_FACE_LIMIT)
 
     def test_faces_stay_clear_of_everything_else(self):
         sizes = [1_720_000, 1_060_000, 35_000, 51_000, 53_000]
         offsets = make_image.glyph_face_offsets(sizes)
         taken = [(0, make_image.GLYPH_TABLE_OFFSET + make_image.GLYPH_TABLE_SIZE),
-                 (make_image.LARGE_FW_SIZE, make_image.LARGE_IMAGE_SIZE)]
+                 (make_image.IMAGE_LIMIT, 0x800000)]
         placed = sorted(zip(offsets, sizes))
         for (start, size), (next_start, _) in zip(placed, placed[1:]):
             self.assertLessEqual(start + size, next_start)
@@ -780,9 +760,13 @@ class GlyphFaceTest(unittest.TestCase):
 
     def test_no_faces_leave_the_table_empty(self):
         offset = make_image.GLYPH_TABLE_OFFSET
-        self.assertEqual(bytes(8), build()[offset:offset + 8])
+        self.assertLessEqual(len(build()), offset)
         self.assertEqual([], make_image.glyph_faces_in(build()))
+        self.assertEqual([], make_image.glyph_faces_in(build(glyph_faces=[])))
 
-    def test_the_fw1_end_ignores_the_faces(self):
-        self.assertEqual(word(build(), make_image.FW1_END_OFFSET),
-                         word(build(glyph_faces=[b"\x01" * 100]), make_image.FW1_END_OFFSET))
+    def test_the_boot_range_ignores_the_faces(self):
+        self.assertEqual(boot_fields(build()), boot_fields(build(glyph_faces=[b"\x01" * 100])))
+
+
+if __name__ == "__main__":
+    unittest.main()

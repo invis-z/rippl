@@ -60,11 +60,6 @@ HalUsbLast hal_system_usb_last(void)
     return shared.last_session;
 }
 
-bool hal_system_restart_pending(void)
-{
-    return shared.flash_rewritten;
-}
-
 void hal_system_set_dac_volume(uint8_t level)
 {
     shared.dac_volume = level;

@@ -107,9 +107,11 @@ set(RIPPL_DEVICE_LOGIC_SOURCES
     dac_sequence.c
     flac_source.c
     dma_loop.c
+    boot_image.c
     emmc_layout.c
     fat.c
     flac_accel.c
+    ieee_crc.c
     image_crc.c
     image_date.c
     jack_sense.c
@@ -129,7 +131,6 @@ set(RIPPL_DEVICE_LOGIC_SOURCES
     stall_watch.c
     stream_drift.c
     tick_clock.c
-    updater.c
     usb_audio.c
     usb_audio2.c
     usb_audio_sink.c
@@ -146,10 +147,12 @@ if(CMAKE_CROSSCOMPILING)
         battery_gauge.c
         bt_module.c
         core1_control.c
+        boot_image.c
         dac_sequence.c
         emmc_layout.c
         fat.c
         flac_source.c
+        ieee_crc.c
         image_crc.c
         image_date.c
         mp3_probe.c
@@ -161,7 +164,6 @@ if(CMAKE_CROSSCOMPILING)
         sd_card.c
         stack_mark.c
         start_record.c
-        updater.c
         usb_audio.c
         usb_audio2.c
         usb_device.c

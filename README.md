@@ -5,7 +5,7 @@
 Rippl gives the Echo Mini an iPod-style Cover Flow browser, a music library built on the player, favourites, playlists and an Up Next queue, with gapless hi-res playback up to 384 kHz. It's a fork of [EchoPod](https://github.com/BasilSkyWalk/echopod) 0.12.0, and isn't made or supported by FiiO.
 
 > [!WARNING]
-> **Rippl is under active development, tested on one player, and comes with no warranty.** On-card file formats (`/.rippl`, themes, and settings) are unstable and may change or reset without migration between builds. Read the [known issues](docs/user/known-issues.md) before installing, and make sure you can [recover the player](docs/development/recovery.md).
+> **Rippl is under active development, tested on one player, and comes with no warranty.** On-card file formats (`/.rippl`, themes, and settings) are unstable and may change or reset without migration between builds. Read the [known issues](docs/user/known-issues.md) before installing, and make sure you can [recover the player](docs/development/recovery.md). Rippl starts only from the [rippl-boot](https://github.com/invis-z/rippl-boot) boot loader, and hasn't yet been tested on a player that way.
 
 ## Features
 
@@ -17,11 +17,11 @@ Rippl gives the Echo Mini an iPod-style Cover Flow browser, a music library buil
 - **Audiobooks and podcasts:** their own shelves, with a bookmark for every book and episode, and `.m4b` chapters.
 - **Bluetooth headphones:** pairing, six remembered devices, automatic reconnection.
 - **USB:** both drives as mass storage, a USB DAC, or a Hi-Res DAC up to 384 kHz.
-- **And more:** portrait mode, 13 themes, a clock with daylight saving, 18 languages, CJK names, screen-off controls, and updates by copying a file.
+- **And more:** portrait mode, 13 themes, a clock with daylight saving, 18 languages, CJK names, screen-off controls, and updates by copying a file to [rippl-boot](https://github.com/invis-z/rippl-boot)'s recovery drive.
 
 ## Getting started
 
-1. Read the [installation guide](docs/user/install.md) and install `RIPPL.IMG`.
+1. Read the [installation guide](docs/user/install.md), install [rippl-boot](https://github.com/invis-z/rippl-boot), then install `RIPPL.UF2` through its recovery drive.
 2. Put music on a microSD card and insert it.
 3. Switch on. The player builds its library on the first start.
 
@@ -34,7 +34,7 @@ cmake --preset host && cmake --build --preset host && ctest --preset host
 cmake --preset device && cmake --build --preset device
 ```
 
-The first line builds the simulator and runs the tests; the second builds the firmware into `build/device/RIPPL.IMG`. See [building](docs/development/building.md) for requirements on macOS, Windows and Linux.
+The first line builds the simulator and runs the tests; the second builds the firmware into `build/device/rippl.rbfw` and `build/device/RIPPL.UF2`. Rippl runs only under rippl-boot. See [building](docs/development/building.md) for requirements on macOS, Windows and Linux.
 
 ## Repository layout
 

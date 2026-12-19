@@ -2,64 +2,199 @@
 
 How to put Rippl on an Echo Mini, keep it up to date, and go back to FiiO's firmware.
 
-> **Use it at your own risk.** Rippl comes with no warranty (see [LICENSE](../../LICENSE)). Replacing a player's firmware can leave it unable to start; during development that happened, and the player was recovered through maskrom ([recovery](../development/recovery.md)). Read [known issues](known-issues.md) first.
+> **Use it at your own risk.** Rippl comes with no warranty (see [LICENSE](../../LICENSE)). Replacing a player's boot loader and firmware can leave it unable to start. Read [known issues](known-issues.md) first.
+
+> **Tested on one player.** The install below and Rippl's start under rippl-boot have run on one player ([device testing](../development/device-testing.md#what-has-been-tested)).
 
 ## Supported players
 
 | Player | FiiO update file | Supported |
 |---|---|---|
 | Echo Mini 8 GB | `HIFIECnn.IMG` | Yes |
-| Echo Mini 512 MB | `MINIVnnn.IMG` | No: its firmware ignores Rippl's file, and Rippl refuses its firmware |
+| Echo Mini 512 MB | `MINIVnnn.IMG` | No |
 
-Settings → About on the player shows its FiiO version.
+FiiO's Settings → About shows the player's FiiO version.
+
+## How Rippl starts
+
+Rippl doesn't start from FiiO's boot loader. It runs only under [rippl-boot](https://github.com/invis-z/rippl-boot), a separate boot loader with its own USB recovery. rippl-boot keeps two copies of the firmware, Slot A and Slot B, and starts Slot B if Slot A is damaged. Its recovery installs firmware from a UF2 file copied to a drive named `RIPPLBOOT`.
+
+If Rippl finds it wasn't started by rippl-boot, or that its image doesn't match the slot it was started from, it restarts into rippl-boot's recovery.
 
 ## Firmware files
 
-A build produces `RIPPL.IMG`, the 8 MiB firmware image. Rippl's own updater installs it.
+| File | What it is |
+|---|---|
+| `RIPPL.UF2` | The firmware for rippl-boot's recovery drive. This is the file you install. |
+| `rippl.rbfw` | The same image without the UF2 wrapping, for developers |
 
 Releases don't carry the firmware yet; until they do, build it ([building](../development/building.md)). Check a downloaded file against its `SHA256SUMS.txt` line before installing:
 
 ```sh
-shasum -a 256 RIPPL.IMG          # macOS, Linux
-Get-FileHash RIPPL.IMG           # Windows PowerShell
+shasum -a 256 RIPPL.UF2          # macOS, Linux
+Get-FileHash RIPPL.UF2           # Windows PowerShell
 ```
 
 ## Before you install
 
 1. Copy anything you want to keep off the player's internal storage.
 2. Charge the battery.
-3. Delete any `HIFIECnn.IMG` or `ECHOMINI.IMG` file at the top level of internal storage: an updater installs the one with the highest number.
 
-## Install from FiiO's firmware
+## Install rippl-boot
 
-> **Untested.** FiiO's updater hasn't been tried with Rippl's 8 MiB image.
+A player with FiiO's firmware needs rippl-boot once. The install goes through the chip's maskrom, and the only way into maskrom from FiiO's firmware is FiiO's own recovery mode: it writes a small image into the firmware slots that drops into maskrom when FiiO's loader starts it. After the install FiiO's loader is gone, and so is its recovery mode.
 
-1. Connect the player. Its internal storage appears as a drive (named ECHO MINI unless you renamed it).
-2. Rename `RIPPL.IMG` to `HIFIEC90.IMG` and copy it to the top level of that drive, not into a folder.
-3. Eject the drive, unplug, and take the microSD card out.
-4. Switch the player off and on again. FiiO's firmware shows "Updating, Don't power off"; leave it alone until Rippl starts.
-5. Put the microSD card back. The first start with a card builds the library and covers.
+### What you need
 
-If "Updating" flashes for under a second and FiiO's firmware comes back, the install didn't take: see [troubleshooting](troubleshooting.md#the-install-doesnt-take).
+| File | From |
+|---|---|
+| `MASKROM.IMG`, `ramrun_dryrun.bin`, `ramrun.bin`, `recovery_8gb.uf2`, `bootloader_8gb.uf2` | A [rippl-boot](https://github.com/invis-z/rippl-boot) build (`build/device/`) |
+| `tools/maskrom_repair.py` | rippl-boot, with Python and `pyusb` as its README describes |
+| `RIPPL.UF2` | A Rippl build ([firmware files](#firmware-files)) |
+| `rkdeveloptool`, patched for the Echo Mini | Built once, below |
 
-## From EchoPod
+Also a data USB cable in a port on the computer itself, not a hub, and a paperclip for the RST hole.
 
-Rippl can't be installed from EchoPod: EchoPod (up to 0.12.0) accepts only 5 MiB images, and Rippl's is 8 MiB.
+### 1. Build the patched rkdeveloptool (once)
 
-## Update Rippl
+The upstream tool needs three changes for the Echo Mini: a 5000 ms command timeout, 32 sectors per transfer, and detection of recovery mode by its USB ID `2207:262d`, which it then lists as `Maskrom`. `tools/patch_rkdeveloptool.py` makes them, prints `ok: Echo Mini changes applied`, and refuses a source it doesn't recognise or one already patched. Never use another build: the upstream tool doesn't know this device.
 
-1. Copy the new `RIPPL.IMG` to the top level of internal storage.
-2. Eject both drives. The player shows "Checking RIPPL.IMG", then "Installing update" with a percentage, then "Update installed".
-3. Unplug. The player restarts into the new version.
+#### Linux
 
-The updater checks the image before writing, skips an image that is already installed, writes one firmware slot at a time and reads every chunk back. It looks for `RIPPL.IMG` first, then `ECHOMINI.IMG`, then `HIFIEC97.IMG` down to `HIFIEC00.IMG`. Leave no `HIFIECnn.IMG` on the drive afterwards, so FiiO's firmware won't reinstall it if you ever go back. `RIPPL.IMG` can stay.
+```sh
+sudo apt install libusb-1.0-0-dev autoconf automake pkg-config g++
+mkdir -p external && cd external
+git clone https://github.com/rockchip-linux/rkdeveloptool.git
+cd rkdeveloptool
+git checkout 304f073752fd25c854e1bcf05d8e7f925b1f4e14
+python3 ../../tools/patch_rkdeveloptool.py .
+autoreconf -fi && ./configure && make AM_CPPFLAGS='-Wall -Wextra -Wreturn-type -fno-strict-aliasing -D_FILE_OFFSET_BITS=64 -D_LARGE_FILE $(LIBUSB1_CFLAGS)'
+./rkdeveloptool -v
+```
+
+#### Windows
+
+In an MSYS2 CLANG64 shell with the packages from [building](../development/building.md#windows) plus `mingw-w64-clang-x86_64-autotools`, `mingw-w64-clang-x86_64-libusb` and `git`, from the repository's folder:
+
+```sh
+mkdir -p external && cd external
+git clone https://github.com/rockchip-linux/rkdeveloptool.git
+cd rkdeveloptool
+git checkout 304f073752fd25c854e1bcf05d8e7f925b1f4e14
+python ../../tools/patch_rkdeveloptool.py .
+autoreconf -fi
+mkdir -p build-clang64 && cd build-clang64
+../configure --prefix=/clang64
+make AM_CPPFLAGS='-Wall -Wextra -Wreturn-type -fno-strict-aliasing -D_FILE_OFFSET_BITS=64 -D_LARGE_FILE $(LIBUSB1_CFLAGS)'
+./rkdeveloptool -v
+```
+
+The `make` lines drop upstream's `-Werror`, as MSYS2's own package does. The tool prints `rkdeveloptool ver 1.32` and needs `C:\msys64\clang64\bin` on the PATH.
+
+#### macOS
+
+```sh
+brew install libusb automake autoconf pkgconf
+mkdir -p external && cd external
+git clone https://github.com/rockchip-linux/rkdeveloptool.git
+cd rkdeveloptool
+git checkout 304f073752fd25c854e1bcf05d8e7f925b1f4e14
+python3 ../../tools/patch_rkdeveloptool.py .
+./autogen.sh && ./configure && make CXXFLAGS="-g -O2 -Wno-vla-cxx-extension"
+./rkdeveloptool -v
+```
+
+Apple clang rejects two run-time-sized arrays in upstream `main.cpp` without that flag.
+
+### 2. Enter FiiO's recovery mode
+
+1. Unplug USB and press the **RST** hole so the player is fully off. Don't use Power.
+2. Hold **◀**.
+3. Still holding, plug the cable in. Let go after 2–3 seconds. The screen stays black.
+
+FiiO's recovery mode is USB `2207:262d` with `bcdUSB` 2.01; the chip's maskrom has the same ID with `bcdUSB` 2.00.
+
+**Windows only, once per computer:** Windows lists `USB\VID_2207&PID_262D` without a driver. Run [Zadig](https://github.com/pbatard/libwdi/releases), choose Options → List All Devices, pick the entry whose USB ID reads `2207` `262D` (check both numbers: replacing another device's driver breaks it), set WinUSB and click Install Driver.
+
+### 3. Put the maskrom image in both slots
+
+```sh
+./rkdeveloptool ld
+./rkdeveloptool td
+```
+
+Continue only if `ld` shows `Maskrom` and `td` says `Test Device OK.` Then:
+
+```sh
+./rkdeveloptool wl 0 MASKROM.IMG
+./rkdeveloptool wl 69632 MASKROM.IMG
+./rkdeveloptool rd
+```
+
+FiiO's loader starts `MASKROM.IMG`, which drops into the chip's maskrom. From now until the install finishes, every start lands in maskrom, so a step that stops partway can simply be run again.
+
+### 4. Check without writing
+
+```sh
+python3 tools/maskrom_repair.py --ramrun ramrun_dryrun.bin --backup-bootarea BOOTAREA.BIN --uf2 RIPPL.UF2 --uf2 recovery_8gb.uf2 --uf2 bootloader_8gb.uf2
+```
+
+This saves FiiO's boot area to `BOOTAREA.BIN` and checks every image with nothing written; each one ends in `DRY-RUN OK`. Keep `BOOTAREA.BIN`: it is the only way back to FiiO's boot loader.
+
+### 5. Install
+
+```sh
+python3 tools/maskrom_repair.py --ramrun ramrun.bin --uf2 RIPPL.UF2 --uf2 recovery_8gb.uf2 --uf2 bootloader_8gb.uf2 --yes
+```
+
+`--yes` skips the question about a backup, which step 4 took. RAM-run writes Rippl into Slot A and Slot B and lays out the slots and the volume on the first install, keeping the existing volume and its files. Then it writes rippl-boot's recovery, and the ID block last. Any `E:` line stops it without a restart; otherwise the player restarts into Rippl.
+
+FiiO's own updater can't install Rippl, and neither can EchoPod.
+
+## Install or update Rippl
+
+1. Enter rippl-boot's recovery: hold Menu while switching the player on, then press ◀ in the recovery menu for USB UF2 recovery (key names follow rippl-boot's README). With Rippl running and **Ask when connected** on, choosing *Update firmware* when you plug in does the same.
+2. Connect the player. A drive named `RIPPLBOOT` appears.
+3. Copy `RIPPL.UF2` to it.
+4. Wait for recovery to finish. It writes one slot, checks it, copies it to the other slot and checks that too.
+5. Press Power to restart into Rippl.
+
+If the install fails, the drive shows a `FAILED.TXT` that says why. rippl-boot's README covers its recovery in full.
+
+Copying `RIPPL.IMG`, `HIFIECnn.IMG` or `ECHOMINI.IMG` to Rippl's own drive no longer installs anything: Rippl has no updater of its own.
 
 ## Go back to FiiO's firmware
 
-1. Download FiiO's firmware for the **8 GB** Echo Mini from FiiO's website and unzip it.
-2. Delete `RIPPL.IMG` and any `HIFIEC90.IMG` from internal storage.
-3. Copy FiiO's `HIFIECnn.IMG` (for example `HIFIEC40.IMG`) to the top level of internal storage, unchanged. Don't use the `MINIVnnn.IMG` from the same zip: that one is for the 512 MB model.
-4. Eject both drives. The player checks the file and shows "Installing FiiO firmware", then "FiiO firmware installed".
-5. Take the microSD card out, then unplug. The player restarts into FiiO's firmware, which shows "Updating" for a minute or two while it installs the same file, and deletes it.
+1. Enter the chip's maskrom: hold Power with ◀, ▶ or Play while switching on with USB connected, or press Play in rippl-boot's recovery menu.
+2. Put FiiO's boot area back:
 
-To switch to another custom firmware, go back to FiiO's first: Rippl only installs its own images and FiiO's.
+   ```sh
+   python3 tools/maskrom_repair.py --revert-bootarea BOOTAREA.BIN
+   ```
+
+   This restores FiiO's ID block only. The firmware slots still hold Rippl, which FiiO's loader can't start.
+3. FiiO's loader, and with it FiiO's recovery mode, is back. Enter it ([step 2 above](#2-enter-fiios-recovery-mode)) and write FiiO's firmware image for the **8 GB** model (`HIFIECnn.IMG`):
+
+   ```sh
+   ./rkdeveloptool ld
+   ./rkdeveloptool td
+   ./rkdeveloptool wl 0 HIFIECnn.IMG
+   ./rkdeveloptool rd
+   ```
+
+   `wl` writes 32 MiB and prints about 2,000 progress lines up to 100 %. Don't unplug or let the computer sleep until it finishes.
+4. The player starts FiiO's firmware. If it stays black, unplug, press RST, then press Power.
+
+rippl-boot's recovery copies stay in boot0 and its records in boot1; FiiO's firmware doesn't use either.
+
+## Using rkdeveloptool safely
+
+- Never run `db`: it's a maskrom command, FiiO's recovery mode is FiiO's loader, and it can wedge USB. Write only `MASKROM.IMG` or a whole FiiO image: no `ul`, `ef`, `wlx`, unpacked parts or RKAF tools.
+- If a command fails or hangs for more than about a minute, press Ctrl+C, unplug, press RST, enter recovery mode again and start over from `ld`.
+
+| Symptom | Try |
+|---|---|
+| Nothing with `2207:262d` appears | Repeat step 2 with a data cable in a port on the computer |
+| `ld` says `Loader`, not `Maskrom` | The patch didn't apply; rebuild the tool |
+| `ld` lists nothing on Windows | Bind the device to WinUSB with Zadig |
+| `td` hangs or times out | Unplug, press RST and start again; on Linux, disable USB autosuspend |

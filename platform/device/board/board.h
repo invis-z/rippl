@@ -4,6 +4,7 @@
 #include <stdint.h>
 
 #include "device/battery_gauge.h"
+#include "device/boot_image.h"
 #include "dsp/equalizer.h"
 #include "hal/audio.h"
 #include "hal/system.h"
@@ -33,7 +34,7 @@ void board_display_clear(void);
 void board_input_start(void);
 void board_glyphs_start(void);
 bool board_resident_load(void);
-bool board_glyphs_entry(uint32_t entry, uint32_t *offset, uint32_t *size);
+bool board_glyphs_entry(uint32_t entry, uint32_t *offset, uint32_t *size, uint32_t *crc);
 void board_input_sample(uint32_t now_ms);
 bool board_input_pending(void);
 BatteryGauge board_battery_gauge(void);
@@ -48,6 +49,8 @@ void board_panic_show(const char *title, const uint32_t *frame, uint32_t status)
 void board_watchdog_start(void);
 void board_watchdog_kick(void);
 __attribute__((noreturn)) void board_restart(void);
+__attribute__((noreturn)) void board_restart_to_recovery(void);
+BootHandoff board_boot_handoff(void);
 void board_watchdog_after_clock_change(void);
 uint16_t board_battery_boot_reading(void);
 const char *board_audio_current_path(void);
@@ -99,7 +102,6 @@ void board_start_record_power_off(void);
 void board_start_record_step(HalStartStep step);
 void board_start_record_step_done(void);
 void board_start_record_battery(uint32_t millivolts);
-void board_start_record_update(HalUpdateRecord update);
 void board_stack_paint(void);
 uint32_t board_stack_used(void);
 

@@ -110,7 +110,6 @@ typedef struct FakeHal {
     int listing_borrows;
     int keep_alive_count;
     void (*keep_alive_hook)(void);
-    bool restart_pending;
     HalReserveResult reserve_result;
     const char *reserved_paths[FILE_CAPACITY];
     uint32_t reserved_sizes[FILE_CAPACITY];
@@ -1534,16 +1533,6 @@ uint32_t fake_hal_reserved_size(const char *path)
         }
     }
     return 0;
-}
-
-void fake_hal_set_restart_pending(bool pending)
-{
-    fake.restart_pending = pending;
-}
-
-bool hal_system_restart_pending(void)
-{
-    return fake.restart_pending;
 }
 
 static const uint8_t *language_pack;

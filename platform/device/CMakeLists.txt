@@ -176,7 +176,6 @@ set(RIPPL_OVERLAY_IMPORTS
     app_dac_keys_start
     app_dac_keys_stop
     app_dac_next_key
-    app_prepare_notice
     app_remember_dac_volume
     app_show_dac
     app_show_notice
@@ -191,7 +190,6 @@ set(RIPPL_OVERLAY_IMPORTS
     board_audio_volume_level
     board_display_service
     board_restart
-    board_start_record_update
     board_usb_interrupt_attach
     board_wait_for_key
     bookmark_record_decode
@@ -206,7 +204,6 @@ set(RIPPL_OVERLAY_IMPORTS
     crc32_update
     emmc_read
     emmc_start
-    emmc_status
     emmc_volume_read
     emmc_volume_write
     emmc_write
@@ -282,7 +279,6 @@ set(RIPPL_OVERLAY_IMPORTS
     string_builder_append_unsigned
     string_builder_make
     rippl_log_debug
-    rippl_log_update
     text_draw
     text_width
     theme_content_area
@@ -332,7 +328,6 @@ if(CMAKE_CROSSCOMPILING)
         board/start_info.c
         board/storage.c
         board/system.c
-        board/update.c
         board/usb.c
         board/usb_dac_session.c
         board/usb_listen.c
@@ -403,7 +398,6 @@ target_link_options(rippl_fit_overlay PRIVATE
 set(RIPPL_USB_OVERLAY_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/overlay/usb_overlay.ld)
 add_executable(rippl_usb_overlay
     overlay/usb_overlay.c
-    board/update.c
     board/usb_dac_session.c
     board/usb_port.c
     board/usb_session.c
@@ -457,9 +451,10 @@ add_custom_command(
 )
 add_custom_target(rippl_assets_bin DEPENDS ${RIPPL_ASSETS_BINARY})
 
-set(RIPPL_FIRMWARE_VERSION "0.12.0" CACHE STRING "major.minor.patch written to the image header")
+set(RIPPL_FIRMWARE_VERSION "0.12.0" CACHE STRING "major.minor.patch written to the image")
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
-set(RIPPL_DEVICE_IMAGE ${CMAKE_BINARY_DIR}/RIPPL.IMG)
+set(RIPPL_DEVICE_IMAGE ${CMAKE_BINARY_DIR}/rippl.rbfw)
+set(RIPPL_DEVICE_UF2 ${CMAKE_BINARY_DIR}/RIPPL.UF2)
 set(RIPPL_GLYPH_FACE_ARGUMENTS "")
 list(LENGTH RIPPL_GLYPH_FACE_FILES RIPPL_GLYPH_FACE_COUNT)
 list(LENGTH RIPPL_BUILTIN_LANGUAGE_PACK_FILES RIPPL_BUILTIN_LANGUAGE_COUNT)
@@ -472,7 +467,6 @@ endforeach()
 set(RIPPL_IMAGE_ARGUMENTS
     --version ${RIPPL_FIRMWARE_VERSION}
     --elf $<TARGET_FILE:rippl_device>
-    --nm ${CMAKE_NM}
     --overlay $<TARGET_FILE:rippl_rescan_overlay>
     --usb-overlay $<TARGET_FILE:rippl_usb_overlay>
     --fit-overlay $<TARGET_FILE:rippl_fit_overlay>
@@ -492,12 +486,12 @@ set(RIPPL_IMAGE_DEPENDS rippl_device rippl_rescan_overlay rippl_usb_overlay ripp
 add_custom_target(rippl_device_image ALL
     COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/make_image.py
         ${RIPPL_IMAGE_ARGUMENTS}
-        --image-mib 8
         ${RIPPL_GLYPH_FACE_ARGUMENTS}
         --output ${RIPPL_DEVICE_IMAGE}
+        --uf2 ${RIPPL_DEVICE_UF2}
     COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/size_report.py
         --build ${CMAKE_BINARY_DIR} --summary --nm ${CMAKE_NM}
-    BYPRODUCTS ${RIPPL_DEVICE_IMAGE}
+    BYPRODUCTS ${RIPPL_DEVICE_IMAGE} ${RIPPL_DEVICE_UF2}
     DEPENDS ${RIPPL_IMAGE_DEPENDS}
     VERBATIM
 )

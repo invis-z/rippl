@@ -4,16 +4,39 @@ import re
 import struct
 import subprocess
 import sys
-from dataclasses import dataclass, replace
+import zlib
+from dataclasses import dataclass
 from pathlib import Path
 
 POLYNOMIAL = 0x04C10DB7
 HEADER_SIZE = 0x200
-OUTER_HEADER_SIZE = 0x1F8
-MAGIC = b"RKnanoFW"
-MAGIC_OFFSET = 0x1F8
-FW_SIZE_OFFSET = 0x1F4
+SECTOR_SIZE = 512
+RBFW_MAGIC = b"RBFW"
+RBFW_VERSION = 1
+MODEL_ID = 1
+HEADER = struct.Struct("<4sHHI16sIIIII")
+BUILD_TAG_SIZE = 16
+IMAGE_SIZE_OFFSET = 40
+BODY_CRC_OFFSET = 44
+SEGMENTS_OFFSET = 48
+SEGMENT = struct.Struct("<4I")
+BOOT_SIZE_OFFSET = 112
+HEADER_CRC_OFFSET = 508
+INFO_OFFSET = 0x037E00
+INFO = struct.Struct("<4sIII")
+INFO_MAGIC = b"RINF"
+BOOT_LIMIT = INFO_OFFSET
+UF2_MAGIC_START0 = 0x0A324655
+UF2_MAGIC_START1 = 0x9E5D5157
+UF2_MAGIC_END = 0x0AB16F30
+UF2_FLAG_FAMILY_ID = 0x00002000
+UF2_FAMILY_ID = 0xA7BA167B
+UF2_BLOCK_SIZE = 512
+UF2_PAYLOAD_SIZE = 256
+UF2_HEADER = struct.Struct("<IIIIIIII")
+UF2_END_OFFSET = 508
 CODE_BASE = 0x03050000
+CODE_OFFSET = HEADER_SIZE
 OVERLAY_OFFSET = 0x041000
 OVERLAY_BASE = 0x03080000
 OVERLAY_CAPACITY = 0x14000
@@ -27,7 +50,6 @@ FIT_OVERLAY_CAPACITY = 0x8000
 FIT_OVERLAY_MAGIC = b"REQF"
 CORE1_FIT_OFFSET = 0x0F9000
 CORE1_FIT_CAPACITY = 0x10000
-CORE1_FIT_END = CORE1_FIT_OFFSET + 512 + CORE1_FIT_CAPACITY
 CORE1_MP3_OFFSET = 0x075000
 CORE1_FLAC_OFFSET = 0x096000
 CORE1_AAC_OFFSET = 0x0B7000
@@ -48,39 +70,23 @@ GLYPH_TABLE_OFFSET = 0x11C000
 GLYPH_TABLE_MAGIC = b"RGPT"
 CORE1_AAC_CAPACITY = CORE1_MODULE_CAPACITY
 GLYPH_TABLE_SIZE = 512
-GLYPH_FACE_LIMIT = (GLYPH_TABLE_SIZE - 8) // 8
-GLYPH_PAYLOAD_LIMIT = RESIDENT_OFFSET
-LARGE_IMAGE_SIZE = 0x800004
-LARGE_FW_SIZE = 0x74C000
+GLYPH_TABLE_HEADER = struct.Struct("<4sII")
+GLYPH_TABLE_ENTRY = struct.Struct("<III")
+GLYPH_TABLE_CRC_OFFSET = GLYPH_TABLE_SIZE - 4
+GLYPH_FACE_LIMIT = (GLYPH_TABLE_CRC_OFFSET - GLYPH_TABLE_HEADER.size) // GLYPH_TABLE_ENTRY.size
+IMAGE_LIMIT = 0x74C000
 
 
-def glyph_regions(fw_size):
-    return ((GLYPH_TABLE_OFFSET + GLYPH_TABLE_SIZE, fw_size),)
+def glyph_regions(limit=IMAGE_LIMIT):
+    return ((GLYPH_TABLE_OFFSET + GLYPH_TABLE_SIZE, limit),)
 
 
-GLYPH_REGIONS = glyph_regions(LARGE_FW_SIZE)
-TABLE_CAPACITY = 91
-TABLE_OFFSET = 0x208
-ROW = struct.Struct("<4I")
-PAYLOAD_OFFSET = TABLE_OFFSET + TABLE_CAPACITY * ROW.size
-CODE_OFFSET = PAYLOAD_OFFSET + TABLE_CAPACITY * ROW.size
-MARKER_SIZE = 8
-ROW0_TARGET = 0x03050B68
+GLYPH_REGIONS = glyph_regions()
 CODE_LIMIT = OVERLAY_BASE
 DATA_BASE = 0x03004000
+ENTRY_SP = DATA_BASE
 LOADER_START = 0x0304A000
-ENTRY_VECTOR_SIZE = 8
-DATE_OFFSET = 0x00
-BRAND_OFFSET = 0x10
-BUILD_TAG_OFFSET = 0x30
-FW1_END_OFFSET = 0x80
-TEXT_FIELD_SIZE = 8
-VERSION_OFFSET = 0x004
-HEADER_MAGIC = 0x76543210
-SECTOR_FIELDS_OFFSET = 0x050
-SECTOR_FIELDS = (4, 0x200, 0, 0x200, 0, 0x200, 0, 0x200)
-FIELD_19C_OFFSET = 0x19C
-FIELD_19C = 1
+VECTOR_SIZE = 8
 DEFAULT_VERSION = (0, 9, 0)
 ELF_IDENT = b"\x7fELF\x01\x01"
 ELF_HEADER = struct.Struct("<16sHHIIIIIHHHHHH")
@@ -102,39 +108,11 @@ class ImageError(Exception):
 
 
 @dataclass(frozen=True)
-class Shape:
-    image_size: int
-    fw_size: int
-
-
-SHAPES = {8: Shape(LARGE_IMAGE_SIZE, LARGE_FW_SIZE)}
-
-
-@dataclass(frozen=True)
 class Firmware:
     code: bytes
     data: bytes
     bss_size: int
     resident: bytes = b""
-
-
-@dataclass(frozen=True)
-class ImageParts:
-    header: bytes
-    rows: tuple
-    payload: bytes
-    marker: bytes
-    overlay: bytes = b""
-    core1_mp3: bytes = b""
-    core1_flac: bytes = b""
-    glyph_faces: tuple = ()
-    core1_aac: bytes = b""
-    core1_opus: bytes = b""
-    resident: bytes = b""
-    usb_overlay: bytes = b""
-    assets: bytes = b""
-    fit_overlay: bytes = b""
-    core1_fit: bytes = b""
 
 
 def crc_table():
@@ -199,105 +177,60 @@ def crc32(data):
     return crc_bytes(value, data[position:])
 
 
-def fw_end(fw_size):
-    return (fw_size + 0x104000) // 0x100000 * 0x100000
-
-
 def word(data, offset):
     return struct.unpack_from("<I", data, offset)[0]
 
 
-def assemble(parts, shape=SHAPES[8]):
-    if len(parts.header) != OUTER_HEADER_SIZE or len(parts.marker) != MARKER_SIZE:
-        raise ImageError("header or marker has the wrong size")
-    if len(parts.rows) != TABLE_CAPACITY:
-        raise ImageError(f"the scatter table needs {TABLE_CAPACITY} rows")
-    if PAYLOAD_OFFSET + len(parts.payload) > shape.fw_size:
-        raise ImageError("the payload overlaps the header copy")
-    image = bytearray(shape.image_size)
-    image[:OUTER_HEADER_SIZE] = parts.header
-    image[MAGIC_OFFSET:MAGIC_OFFSET + len(MAGIC)] = MAGIC
-    struct.pack_into("<II", image, MAGIC_OFFSET + len(MAGIC), CODE_BASE, TABLE_CAPACITY)
-    for index, row in enumerate(parts.rows):
-        ROW.pack_into(image, TABLE_OFFSET + index * ROW.size, *row)
-    image[PAYLOAD_OFFSET:PAYLOAD_OFFSET + len(parts.payload)] = parts.payload
-    image[shape.fw_size:shape.fw_size + HEADER_SIZE] = image[:HEADER_SIZE]
-    marker = shape.fw_size + HEADER_SIZE
-    image[marker:marker + MARKER_SIZE] = parts.marker
-    place_overlay(image, parts, parts.overlay, OVERLAY_OFFSET, OVERLAY_CAPACITY, OVERLAY_MAGIC)
-    place_overlay(image, parts, parts.usb_overlay, USB_OVERLAY_OFFSET, USB_OVERLAY_CAPACITY,
-                  USB_OVERLAY_MAGIC)
-    if parts.fit_overlay and shape.fw_size < FIT_OVERLAY_OFFSET + FIT_OVERLAY_CAPACITY:
-        raise ImageError("the equaliser fit overlay needs the 8 MiB image")
-    place_overlay(image, parts, parts.fit_overlay, FIT_OVERLAY_OFFSET, FIT_OVERLAY_CAPACITY,
-                  FIT_OVERLAY_MAGIC)
-    if parts.core1_fit and shape.fw_size < CORE1_FIT_END:
-        raise ImageError("the core 1 fit program needs the 8 MiB image")
-    place_core1_module(image, parts.core1_fit, CORE1_FIT_OFFSET, CORE1_FIT_CAPACITY)
-    place_resident(image, parts)
-    place_assets(image, parts)
-    place_core1_module(image, parts.core1_mp3, CORE1_MP3_OFFSET)
-    place_core1_module(image, parts.core1_flac, CORE1_FLAC_OFFSET)
-    place_core1_module(image, parts.core1_aac, CORE1_AAC_OFFSET, CORE1_AAC_CAPACITY)
-    place_core1_module(image, parts.core1_opus, CORE1_OPUS_OFFSET)
-    place_glyph_faces(image, parts, glyph_regions(shape.fw_size))
-    end = fw_end(shape.fw_size)
-    struct.pack_into("<I", image, end, crc32(image[:end]))
-    return bytes(image)
+def round_up(value, unit):
+    return (value + unit - 1) // unit * unit
 
 
-def place_overlay(image, parts, overlay, offset, capacity, magic):
+def place_overlay(image, code_crc, overlay, offset, capacity, magic):
     if not overlay:
-        return
+        return 0
     if len(overlay) > capacity or len(overlay) < OVERLAY_HEADER_SIZE:
         raise ImageError(f"the overlay must be {OVERLAY_HEADER_SIZE} to {capacity:#x} bytes")
-    if PAYLOAD_OFFSET + len(parts.payload) > offset:
-        raise ImageError("the payload reaches the overlay")
     header = magic + struct.pack("<III", len(overlay), crc32(overlay[OVERLAY_HEADER_SIZE:]),
-                                 code_crc(parts))
+                                 code_crc)
     image[offset:offset + len(overlay)] = header + overlay[OVERLAY_HEADER_SIZE:]
+    return offset + len(overlay)
 
 
-def code_crc(parts):
-    start = CODE_OFFSET - PAYLOAD_OFFSET
-    return crc32(parts.payload[start:start + parts.rows[0][2]])
-
-
-def place_headed(image, parts, section):
+def place_headed(image, code_crc, section):
     content, offset, capacity, magic, label = section
     if not content:
-        return
+        return 0
     if len(content) > capacity or len(content) < RESIDENT_HEADER_SIZE:
         raise ImageError(f"the {label} must be {RESIDENT_HEADER_SIZE} to {capacity:#x} bytes")
     header = magic + struct.pack("<III", len(content), crc32(content[RESIDENT_HEADER_SIZE:]),
-                                 code_crc(parts))
+                                 code_crc)
     image[offset:offset + len(content)] = header + content[RESIDENT_HEADER_SIZE:]
+    return offset + len(content)
 
 
-def place_resident(image, parts):
-    if parts.resident and PAYLOAD_OFFSET + len(parts.payload) > RESIDENT_OFFSET:
-        raise ImageError("the payload reaches the resident tables")
-    place_headed(image, parts, (parts.resident, RESIDENT_OFFSET, RESIDENT_CAPACITY,
-                                RESIDENT_MAGIC, "resident tables"))
+def place_resident(image, code_crc, resident):
+    return place_headed(image, code_crc, (resident, RESIDENT_OFFSET, RESIDENT_CAPACITY,
+                                          RESIDENT_MAGIC, "resident tables"))
 
 
-def place_assets(image, parts):
-    if not parts.assets:
-        return
-    headed = bytes(ASSETS_HEADER_SIZE) + parts.assets
-    place_headed(image, parts, (headed, ASSETS_OFFSET, ASSETS_CAPACITY,
-                                ASSETS_MAGIC, "built-in assets"))
+def place_assets(image, code_crc, assets):
+    if not assets:
+        return 0
+    headed = bytes(ASSETS_HEADER_SIZE) + assets
+    return place_headed(image, code_crc, (headed, ASSETS_OFFSET, ASSETS_CAPACITY,
+                                          ASSETS_MAGIC, "built-in assets"))
 
 
-def place_core1_module(image, program, offset, capacity=CORE1_MODULE_CAPACITY):
+def place_core1_module(image, code_crc, program, offset, capacity=CORE1_MODULE_CAPACITY):
     if not program:
-        return
+        return 0
     if len(program) > capacity:
         raise ImageError(f"the core 1 program must fit {capacity:#x} bytes")
-    header = CORE1_MODULE_MAGIC + struct.pack("<III", len(program), crc32(program), 0)
+    header = CORE1_MODULE_MAGIC + struct.pack("<III", len(program), crc32(program), code_crc)
     start = offset + CORE1_MODULE_HEADER_SIZE
     image[offset:offset + len(header)] = header
     image[start:start + len(program)] = program
+    return start + len(program)
 
 
 def glyph_face_offsets(sizes, regions=GLYPH_REGIONS):
@@ -317,75 +250,74 @@ def glyph_face_offsets(sizes, regions=GLYPH_REGIONS):
     return offsets
 
 
-def place_glyph_faces(image, parts, regions=GLYPH_REGIONS):
-    faces = parts.glyph_faces
+def place_glyph_faces(image, code_crc, faces, regions=GLYPH_REGIONS):
     if not faces:
-        return
+        return 0
     if len(faces) > GLYPH_FACE_LIMIT:
         raise ImageError(f"the glyph table holds at most {GLYPH_FACE_LIMIT} faces")
-    if PAYLOAD_OFFSET + len(parts.payload) > GLYPH_PAYLOAD_LIMIT:
-        raise ImageError("the payload reaches the glyph packs")
     offsets = glyph_face_offsets([len(face) for face in faces], regions)
     table = bytearray(GLYPH_TABLE_SIZE)
-    struct.pack_into("<4sI", table, 0, GLYPH_TABLE_MAGIC, len(faces))
+    GLYPH_TABLE_HEADER.pack_into(table, 0, GLYPH_TABLE_MAGIC, len(faces), code_crc)
+    end = GLYPH_TABLE_OFFSET + GLYPH_TABLE_SIZE
     for index, (face, offset) in enumerate(zip(faces, offsets)):
-        struct.pack_into("<II", table, 8 + 8 * index, offset, len(face))
+        GLYPH_TABLE_ENTRY.pack_into(table, GLYPH_TABLE_HEADER.size + GLYPH_TABLE_ENTRY.size * index,
+                                    offset, len(face), crc32(face))
         image[offset:offset + len(face)] = face
+        if face:
+            end = max(end, offset + len(face))
+    struct.pack_into("<I", table, GLYPH_TABLE_CRC_OFFSET, crc32(table[:GLYPH_TABLE_CRC_OFFSET]))
     image[GLYPH_TABLE_OFFSET:GLYPH_TABLE_OFFSET + GLYPH_TABLE_SIZE] = table
+    return end
 
 
 def glyph_faces_in(image):
     """The faces an image's glyph table lists, as bytes (empty for an empty face)."""
-    magic, count = struct.unpack_from("<4sI", image, GLYPH_TABLE_OFFSET)
+    if len(image) < GLYPH_TABLE_OFFSET + 8:
+        return []
+    magic, count, _ = GLYPH_TABLE_HEADER.unpack_from(image, GLYPH_TABLE_OFFSET)
     if magic != GLYPH_TABLE_MAGIC:
         return []
-    entries = [struct.unpack_from("<II", image, GLYPH_TABLE_OFFSET + 8 + 8 * index)
+    entries = [GLYPH_TABLE_ENTRY.unpack_from(image, GLYPH_TABLE_OFFSET + GLYPH_TABLE_HEADER.size
+                                             + GLYPH_TABLE_ENTRY.size * index)
                for index in range(count)]
-    return [image[offset:offset + size] for offset, size in entries]
+    return [image[offset:offset + size] for offset, size, _ in entries]
 
 
 def check_firmware(firmware):
     code, data = firmware.code, firmware.data
     if len(code) % 4 or len(data) % 4:
         raise ImageError("code and data must be multiples of 4 bytes")
-    if len(code) < ENTRY_VECTOR_SIZE or len(data) < ENTRY_VECTOR_SIZE:
-        raise ImageError("code and data must each start with an 8-byte vector table")
+    if len(code) < VECTOR_SIZE:
+        raise ImageError("the code must start with an 8-byte vector table")
     if firmware.resident and (len(firmware.resident) % 4 or
                               len(firmware.resident) < RESIDENT_HEADER_SIZE):
         raise ImageError("the resident tables must start with a 16-byte header, in whole words")
-    stack, reset = struct.unpack_from("<II", data)
-    if stack != DATA_BASE:
-        raise ImageError(f"the entry stack must be {DATA_BASE:#010x}")
+    stack, reset = struct.unpack_from("<II", code)
+    if stack != ENTRY_SP:
+        raise ImageError(f"the entry stack must be {ENTRY_SP:#010x}")
     if not reset & 1:
         raise ImageError("the reset handler needs the Thumb bit")
     if not CODE_BASE <= reset & ~1 < CODE_BASE + len(code):
         raise ImageError("the reset handler must be inside the code block")
-    if struct.unpack_from("<II", code) != (stack, reset):
-        raise ImageError("the code vector table must match the entry vector")
     if CODE_BASE + len(code) > CODE_LIMIT:
         raise ImageError(f"code is {len(code)} bytes and would reach {CODE_LIMIT:#010x}")
     if DATA_BASE + len(data) + firmware.bss_size > LOADER_START:
         raise ImageError(f".data and .bss would reach the boot loader at {LOADER_START:#010x}")
 
 
-def text_field(text, name):
+def text_field(text, name, size):
     try:
         encoded = text.encode("ascii")
     except UnicodeEncodeError:
         raise ImageError(f"the {name} must be ASCII") from None
-    if len(encoded) > TEXT_FIELD_SIZE:
-        raise ImageError(f"the {name} is longer than {TEXT_FIELD_SIZE} bytes")
-    return encoded.ljust(TEXT_FIELD_SIZE, b"\x00")
+    if len(encoded) >= size:
+        raise ImageError(f"the {name} is longer than {size - 1} characters")
+    return encoded.ljust(size, b"\x00")
 
 
 def bcd_date(date):
     year, month, day = date
     return int(f"{month:02d}{day:02d}{year:04d}", 16)
-
-
-def fw1_end(payload):
-    used = len(payload.rstrip(b"\x00"))
-    return PAYLOAD_OFFSET + (used + 3) // 4 * 4
 
 
 def check_version(version):
@@ -394,59 +326,83 @@ def check_version(version):
         raise ImageError("the version must be major.minor.patch with parts up to 255, 255, 65535")
 
 
-def generated_header(version, fw_size=LARGE_FW_SIZE):
-    check_version(version)
-    major, minor, patch = version
-    header = bytearray(OUTER_HEADER_SIZE)
-    struct.pack_into("<III", header, VERSION_OFFSET, major << 24 | minor << 16, patch,
-                     HEADER_MAGIC)
-    struct.pack_into("<8I", header, SECTOR_FIELDS_OFFSET, *SECTOR_FIELDS)
-    struct.pack_into("<I", header, FIELD_19C_OFFSET, FIELD_19C)
-    struct.pack_into("<I", header, FW_SIZE_OFFSET, fw_size)
-    return header
+def segments_for(firmware):
+    code, data = firmware.code, firmware.data
+    segments = [(CODE_OFFSET, CODE_BASE, len(code), len(code))]
+    data_offset = round_up(CODE_OFFSET + len(code), 4)
+    boot_size = CODE_OFFSET + len(code)
+    if data:
+        boot_size = data_offset + len(data)
+    if len(data) + firmware.bss_size:
+        segments.append((data_offset if data else 0, DATA_BASE, len(data),
+                         len(data) + firmware.bss_size))
+    if boot_size > BOOT_LIMIT:
+        raise ImageError(f"code and data end at {boot_size:#x}, past the boot limit "
+                         f"{BOOT_LIMIT:#x}")
+    return segments, data_offset, boot_size
 
 
-def build_image(firmware, brand, build_tag, date, overlay=b"", core1_mp3=b"", core1_flac=b"",
+def write_header(image, firmware, build_tag, segments, boot_size, image_size):
+    tag = text_field(build_tag, "build tag", BUILD_TAG_SIZE)
+    entry_pc = word(firmware.code, 4)
+    HEADER.pack_into(image, 0, RBFW_MAGIC, RBFW_VERSION, MODEL_ID, 0, tag, ENTRY_SP, entry_pc,
+                     len(segments), image_size, zlib.crc32(image[HEADER_SIZE:image_size]))
+    for index, segment in enumerate(segments):
+        SEGMENT.pack_into(image, SEGMENTS_OFFSET + index * SEGMENT.size, *segment)
+    struct.pack_into("<II", image, BOOT_SIZE_OFFSET, boot_size,
+                     zlib.crc32(image[HEADER_SIZE:boot_size]))
+    struct.pack_into("<I", image, HEADER_CRC_OFFSET, zlib.crc32(image[:HEADER_CRC_OFFSET]))
+
+
+def build_image(firmware, build_tag, date, overlay=b"", core1_mp3=b"", core1_flac=b"",
                 version=DEFAULT_VERSION, glyph_faces=(), core1_aac=b"", core1_opus=b"",
-                usb_overlay=b"", shape=SHAPES[8], fit_overlay=b"", core1_fit=b"", assets=b""):
+                usb_overlay=b"", fit_overlay=b"", core1_fit=b"", assets=b""):
     check_firmware(firmware)
-    code_size, data_size = len(firmware.code), len(firmware.data)
-    header = generated_header(version, shape.fw_size)
-    struct.pack_into("<I", header, DATE_OFFSET, bcd_date(date))
-    header[BRAND_OFFSET:BRAND_OFFSET + TEXT_FIELD_SIZE] = text_field(brand, "brand")
-    header[BUILD_TAG_OFFSET:BUILD_TAG_OFFSET + TEXT_FIELD_SIZE] = text_field(build_tag, "build tag")
-    payload = bytes(CODE_OFFSET - PAYLOAD_OFFSET) + firmware.code + firmware.data
-    struct.pack_into("<I", header, FW1_END_OFFSET, fw1_end(payload))
-    rows = [
-        (ROW0_TARGET, CODE_BASE, code_size, ROW0_TARGET + code_size),
-        (DATA_BASE, data_size, DATA_BASE + data_size, data_size + firmware.bss_size),
-    ]
-    rows += [(0, 0, 0, 0)] * (TABLE_CAPACITY - len(rows))
-    return assemble(ImageParts(bytes(header), tuple(rows), payload, bytes(MARKER_SIZE), overlay,
-                               core1_mp3, core1_flac, tuple(glyph_faces), core1_aac, core1_opus,
-                               firmware.resident, usb_overlay, assets, fit_overlay,
-                               core1_fit),
-                    shape)
+    check_version(version)
+    text_field(build_tag, "build tag", BUILD_TAG_SIZE)
+    segments, data_offset, boot_size = segments_for(firmware)
+    image = bytearray(IMAGE_LIMIT)
+    image[CODE_OFFSET:CODE_OFFSET + len(firmware.code)] = firmware.code
+    image[data_offset:data_offset + len(firmware.data)] = firmware.data
+    major, minor, patch = version
+    INFO.pack_into(image, INFO_OFFSET, INFO_MAGIC, bcd_date(date), major << 24 | minor << 16,
+                   patch)
+    code_crc = crc32(firmware.code)
+    ends = [boot_size, INFO_OFFSET + INFO.size,
+            place_resident(image, code_crc, firmware.resident),
+            place_overlay(image, code_crc, overlay, OVERLAY_OFFSET, OVERLAY_CAPACITY,
+                          OVERLAY_MAGIC),
+            place_overlay(image, code_crc, usb_overlay, USB_OVERLAY_OFFSET,
+                          USB_OVERLAY_CAPACITY, USB_OVERLAY_MAGIC),
+            place_overlay(image, code_crc, fit_overlay, FIT_OVERLAY_OFFSET,
+                          FIT_OVERLAY_CAPACITY, FIT_OVERLAY_MAGIC),
+            place_core1_module(image, code_crc, core1_mp3, CORE1_MP3_OFFSET),
+            place_core1_module(image, code_crc, core1_flac, CORE1_FLAC_OFFSET),
+            place_core1_module(image, code_crc, core1_aac, CORE1_AAC_OFFSET, CORE1_AAC_CAPACITY),
+            place_core1_module(image, code_crc, core1_opus, CORE1_OPUS_OFFSET),
+            place_core1_module(image, code_crc, core1_fit, CORE1_FIT_OFFSET, CORE1_FIT_CAPACITY),
+            place_assets(image, code_crc, assets),
+            place_glyph_faces(image, code_crc, tuple(glyph_faces))]
+    image_size = round_up(max(ends), SECTOR_SIZE)
+    if image_size > IMAGE_LIMIT:
+        raise ImageError(f"the image would be {image_size:#x} bytes, past {IMAGE_LIMIT:#x}")
+    del image[image_size:]
+    write_header(image, firmware, build_tag, segments, boot_size, image_size)
+    return bytes(image)
 
 
-def validate_image(image):
-    if len(image) < HEADER_SIZE:
-        return ["the file is shorter than one header"]
-    problems = []
-    if image[MAGIC_OFFSET:MAGIC_OFFSET + len(MAGIC)] != MAGIC:
-        problems.append("the RKnanoFW magic is missing")
-    fw_size = word(image, FW_SIZE_OFFSET)
-    end = fw_end(fw_size)
-    if fw_size < HEADER_SIZE or fw_size % 512:
-        problems.append(f"the fw size {fw_size:#x} is not a positive multiple of 512")
-    if fw_size + HEADER_SIZE > len(image) or end + 4 > len(image):
-        problems.append("the file is shorter than its fw size says")
-        return problems
-    if image[fw_size:fw_size + HEADER_SIZE] != image[:HEADER_SIZE]:
-        problems.append("the header copy does not match the first 512 bytes")
-    if crc32(image[:end]) != word(image, end):
-        problems.append("the trailer crc does not match")
-    return problems
+def pack_uf2(image, family_id=UF2_FAMILY_ID):
+    count = (len(image) + UF2_PAYLOAD_SIZE - 1) // UF2_PAYLOAD_SIZE
+    blocks = bytearray(count * UF2_BLOCK_SIZE)
+    for number in range(count):
+        start = number * UF2_PAYLOAD_SIZE
+        chunk = image[start:start + UF2_PAYLOAD_SIZE]
+        block = number * UF2_BLOCK_SIZE
+        UF2_HEADER.pack_into(blocks, block, UF2_MAGIC_START0, UF2_MAGIC_START1,
+                             UF2_FLAG_FAMILY_ID, start, len(chunk), number, count, family_id)
+        blocks[block + UF2_HEADER.size:block + UF2_HEADER.size + len(chunk)] = chunk
+        struct.pack_into("<I", blocks, block + UF2_END_OFFSET, UF2_MAGIC_END)
+    return bytes(blocks)
 
 
 @dataclass(frozen=True)
@@ -591,15 +547,13 @@ def parse_version(text):
     return major, minor, patch
 
 
+
 def parse_arguments(argv):
-    parser = argparse.ArgumentParser(description="Pack a device build into an 8 MiB fw1 image")
+    parser = argparse.ArgumentParser(description="Pack a device build into a rippl-boot image")
     parser.add_argument("--version", type=parse_version, default=DEFAULT_VERSION,
-                        help="major.minor.patch written to the header")
+                        help="major.minor.patch written to the info block")
     parser.add_argument("--elf", type=Path, required=True,
                         help="device ELF with .code at 0x03050000 and .data at 0x03004000")
-    parser.add_argument("--nm", default="arm-none-eabi-nm",
-                        help="unused; kept for build script compatibility")
-    parser.add_argument("--brand", default="Rippl")
     parser.add_argument("--build-tag", help="defaults to the short git commit, + when dirty")
     parser.add_argument("--date", type=parse_date, help="YYYY-MM-DD; defaults to today")
     parser.add_argument("--overlay", type=Path, help="rescan overlay ELF linked at 0x03080000")
@@ -614,10 +568,14 @@ def parse_arguments(argv):
     parser.add_argument("--core1-opus", type=Path, help="core 1 Opus program, a raw binary")
     parser.add_argument("--glyph-face", type=Path, action="append", default=[],
                         help="glyph pack face, in face order; a missing file is an empty face")
-    parser.add_argument("--image-mib", type=int, choices=sorted(SHAPES), default=8,
-                        help="image size: 8 MiB (fw size 0x74C000)")
-    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True, help="the raw RBFW image")
+    parser.add_argument("--uf2", type=Path, help="also write the image as a UF2 file")
     return parser.parse_args(argv)
+
+
+def write_file(path, content):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(content)
 
 
 def main(argv=None):
@@ -648,29 +606,28 @@ def main(argv=None):
         core1_fit = arguments.core1_fit.read_bytes() if arguments.core1_fit else b""
         glyph_faces = [path.read_bytes() if path.exists() else b""
                        for path in arguments.glyph_face]
-        shape = SHAPES[arguments.image_mib]
-        image = build_image(firmware, arguments.brand, build_tag, date, overlay, core1_mp3,
-                            core1_flac, arguments.version, glyph_faces, core1_aac, core1_opus,
-                            usb_overlay, shape, fit_overlay, core1_fit, assets)
+        image = build_image(firmware, build_tag, date, overlay, core1_mp3, core1_flac,
+                            arguments.version, glyph_faces, core1_aac, core1_opus, usb_overlay,
+                            fit_overlay, core1_fit, assets)
     except ImageError as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
-    problems = validate_image(image)
-    if problems:
-        print("error: " + "; ".join(problems), file=sys.stderr)
-        return 1
-    arguments.output.parent.mkdir(parents=True, exist_ok=True)
-    arguments.output.write_bytes(image)
+    write_file(arguments.output, image)
+    if arguments.uf2:
+        write_file(arguments.uf2, pack_uf2(image))
     print(f"wrote {arguments.output} ({build_tag}): "
           f"code {len(firmware.code):,} bytes, "
           f"overlay {len(overlay):,} bytes, resident {len(firmware.resident):,} bytes, "
           f"assets {len(assets):,} bytes, "
           f"USB overlay {len(usb_overlay):,} bytes, "
           f"core 1 MP3 {len(core1_mp3):,} bytes, "
-          f"core 1 FLAC {len(core1_flac):,} bytes, core 1 AAC {len(core1_aac):,} bytes, core 1 Opus {len(core1_opus):,} bytes, "
+          f"core 1 FLAC {len(core1_flac):,} bytes, core 1 AAC {len(core1_aac):,} bytes, "
+          f"core 1 Opus {len(core1_opus):,} bytes, "
           f"glyph faces {sum(len(face) for face in glyph_faces):,} bytes, "
           f".data {len(firmware.data)} bytes, .bss {firmware.bss_size:,} bytes, "
-          f"{arguments.image_mib} MiB, crc {word(image, fw_end(shape.fw_size)):#010x}")
+          f"image {word(image, IMAGE_SIZE_OFFSET):,} bytes, "
+          f"boot {word(image, BOOT_SIZE_OFFSET):,} bytes, "
+          f"body crc {word(image, BODY_CRC_OFFSET):#010x}")
     return 0
 
 

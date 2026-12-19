@@ -8,21 +8,18 @@ What to do when something doesn't work, and what to include in a report.
 
 ## The install doesn't take
 
-If "Updating" flashes for under a second and FiiO's firmware comes back:
+Rippl is installed through rippl-boot's recovery drive `RIPPLBOOT` ([install](install.md#install-or-update-rippl)). After a failed install, `FAILED.TXT` on that drive says why.
 
-1. Copy the file again and check its hash on the player's drive.
-2. Make sure it's the only `HIFIECnn.IMG` at the top level.
+1. Check the hash of `RIPPL.UF2` against its `SHA256SUMS.txt` line, or rebuild it.
+2. Copy it again.
 
-If it keeps failing, the only other way in is maskrom ([recovery](../development/recovery.md)).
-
-## Going back to FiiO is refused
-
-"isn't a valid image for this player": check that you copied FiiO's `HIFIECnn.IMG`, not `MINIVnnn.IMG`, and that it's unchanged.
+Copying an image to Rippl's own drive installs nothing: Rippl has no updater of its own.
 
 ## The player doesn't start
 
-- **After an update:** press the RST hole once and start it. Then turn on Diagnostics ([settings](settings.md#diagnostics)) and photograph Diagnostics → Boot.
-- **Not at all:** the chip's maskrom mode can write FiiO's firmware back over USB ([recovery](../development/recovery.md)).
+- **It restarts into rippl-boot's recovery:** Rippl does that when it wasn't started by rippl-boot, or when its image doesn't match the slot it was started from. Install `RIPPL.UF2` again.
+- **After an install:** press the RST hole once and start it. Then turn on Diagnostics ([settings](settings.md#diagnostics)) and photograph Diagnostics → Boot.
+- **Not at all:** hold Menu at power-on for rippl-boot's recovery. If that doesn't come up either, the chip's maskrom can repair rippl-boot ([recovery](../development/recovery.md)).
 
 ## A STALL or FAULT screen
 
