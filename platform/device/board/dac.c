@@ -472,4 +472,8 @@ void dac_path_stop_transfer(void)
 {
     register_write(I2S_XFER, 0);
     register_write(I2S_DMACR, 0);
+    register_write(I2S_CLR, 1);
+    uint32_t start = hal_clock_milliseconds();
+    while (register_read(I2S_CLR) != 0 && hal_clock_milliseconds() - start < I2C_TIMEOUT_MS) {
+    }
 }
