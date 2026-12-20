@@ -288,6 +288,7 @@ set(RIPPL_OVERLAY_IMPORTS
     usb_connect
     usb_flush_fifos
     usb_power_down
+    usb_power_up
     usb_report_append_hex
     usb_session_stop_listening
     usb_silence_audio
@@ -331,10 +332,12 @@ if(CMAKE_CROSSCOMPILING)
         board/storage.c
         board/system.c
         board/usb.c
+        board/usb_dac_device.c
         board/usb_dac_session.c
         board/usb_listen.c
         board/usb_report.c
         board/usb_session.c
+        board/usb_stack.c
         PROPERTIES COMPILE_OPTIONS -Os
     )
 endif()
@@ -403,6 +406,8 @@ add_library(rippl_tinyusb STATIC
     ${RIPPL_TINYUSB_DIR}/common/tusb_fifo.c
     ${RIPPL_TINYUSB_DIR}/device/usbd.c
     ${RIPPL_TINYUSB_DIR}/class/msc/msc_device.c
+    ${RIPPL_TINYUSB_DIR}/class/audio/audio_device.c
+    ${RIPPL_TINYUSB_DIR}/class/hid/hid_device.c
     ${CMAKE_CURRENT_SOURCE_DIR}/board/usb_dwc2.c
 )
 target_include_directories(rippl_tinyusb SYSTEM
@@ -414,9 +419,10 @@ target_compile_options(rippl_tinyusb PRIVATE -w -Os -ffunction-sections -fdata-s
 set(RIPPL_USB_OVERLAY_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/overlay/usb_overlay.ld)
 add_executable(rippl_usb_overlay
     overlay/usb_overlay.c
+    board/usb_dac_device.c
     board/usb_dac_session.c
-    board/usb_port.c
     board/usb_session.c
+    board/usb_stack.c
     board/usb_storage_device.c
     ${PROJECT_SOURCE_DIR}/src/app/dac_screen.c
 )

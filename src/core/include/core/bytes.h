@@ -54,15 +54,6 @@ static inline void bytes_put32_at(uint8_t *bytes, uint32_t offset, uint32_t valu
     bytes_put32(bytes + offset, value);
 }
 
-static inline uint32_t bytes_get_le(const uint8_t *bytes, uint32_t count)
-{
-    uint32_t value = 0;
-    for (uint32_t index = count; index > 0; index--) {
-        value = value << 8 | bytes[index - 1];
-    }
-    return value;
-}
-
 static inline uint32_t bytes_get_be(const uint8_t *bytes, uint32_t count)
 {
     uint32_t value = 0;
@@ -70,11 +61,4 @@ static inline uint32_t bytes_get_be(const uint8_t *bytes, uint32_t count)
         value = value << 8 | bytes[index];
     }
     return value;
-}
-
-static inline void bytes_put_le(uint8_t *bytes, uint32_t value, uint32_t count)
-{
-    for (uint32_t index = 0; index < count; index++) {
-        bytes[index] = (uint8_t)(value >> (8 * index));
-    }
 }

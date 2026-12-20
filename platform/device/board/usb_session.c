@@ -17,6 +17,7 @@
 #include "sd.h"
 #include "usb.h"
 #include "usb_report.h"
+#include "usb_stack.h"
 #include "usb_storage_device.h"
 
 enum {
@@ -176,7 +177,7 @@ static void fall_back_to_full_speed(void)
 {
     shared->high_speed_failed = true;
     full_speed = true;
-    usb_storage_device_use_full_speed();
+    usb_stack_use_full_speed();
 }
 
 static UsbSessionEnd serve(void)

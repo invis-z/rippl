@@ -80,7 +80,9 @@ enum {
     SYSTEM_DATE_TIME_ROW = 1,
     SYSTEM_DAYLIGHT_ROW = 2,
     SYSTEM_START_ROW = 3,
-    SYSTEM_USB_PROMPT_ROW = 6,
+    SYSTEM_USB_ROW = 5,
+    USB_PROMPT_ROW = 1,
+    USB_ALWAYS_UAC1_ROW = 2,
     DAC_VOLUME_WINDOW_MS = 3000,
     MUSIC_COVER_FLOW_INDEX = 0,
     MUSIC_PLAYLISTS_INDEX = 7,
@@ -1056,21 +1058,38 @@ static void the_usb_choice_lights_the_screen_and_keeps_the_audio_served(void)
     app_choice_close();
 }
 
-static void the_last_setting_asks_whether_to_prompt_on_usb(void)
+static void a_usb_setting_toggles_the_prompt_on_usb(void)
 {
     start_app_with_library();
     CHECK(fake_hal_usb_prompt());
-    open_setting(SETTINGS_SYSTEM, SYSTEM_USB_PROMPT_ROW);
-    CHECK(title_is("Ask when connected"));
-    move_down(1);
+    open_setting(SETTINGS_SYSTEM, SYSTEM_USB_ROW);
+    CHECK(title_is("USB"));
+    move_down(USB_PROMPT_ROW);
     tap(KEY_PLAY);
-    CHECK(title_is("System"));
+    CHECK(title_is("USB"));
     CHECK(!fake_hal_usb_prompt());
     Settings settings;
     CHECK(saved_settings(&settings));
     CHECK_EQUAL(USB_PROMPT_OFF, settings.options[OPTION_USB_PROMPT]);
     restart_app();
     CHECK(!fake_hal_usb_prompt());
+}
+
+static void always_uac1_is_a_usb_toggle(void)
+{
+    start_app_with_library();
+    CHECK(!fake_hal_usb_always_uac1());
+    open_setting(SETTINGS_SYSTEM, SYSTEM_USB_ROW);
+    CHECK(title_is("USB"));
+    move_down(USB_ALWAYS_UAC1_ROW);
+    tap(KEY_PLAY);
+    CHECK(title_is("USB"));
+    CHECK(fake_hal_usb_always_uac1());
+    Settings settings;
+    CHECK(saved_settings(&settings));
+    CHECK_EQUAL(1, settings.options[OPTION_ALWAYS_UAC1]);
+    restart_app();
+    CHECK(fake_hal_usb_always_uac1());
 }
 
 static void choosing_daylight_saving_keeps_the_time_shown(void)
@@ -4442,7 +4461,8 @@ int main(void)
         TEST_CASE(a_usb_choice_is_picked_with_play),
         TEST_CASE(back_on_the_usb_choice_picks_the_back_option),
         TEST_CASE(the_usb_choice_lights_the_screen_and_keeps_the_audio_served),
-        TEST_CASE(the_last_setting_asks_whether_to_prompt_on_usb),
+        TEST_CASE(a_usb_setting_toggles_the_prompt_on_usb),
+        TEST_CASE(always_uac1_is_a_usb_toggle),
         TEST_CASE(choosing_daylight_saving_keeps_the_time_shown),
         TEST_CASE(a_remembered_theme_file_colours_the_screen_from_the_first_frame),
         TEST_CASE(a_theme_file_draws_its_own_selection_box),

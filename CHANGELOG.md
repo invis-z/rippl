@@ -18,7 +18,7 @@ The first Rippl release.
 - A **Started from backup** notice when rippl-boot had to start the second firmware copy, with the reason the first one failed.
 - **Update firmware** in the USB prompt restarts the player into rippl-boot's recovery drive.
 - 352.8 and 384 kHz WAV, FLAC and ALAC, and 32-bit FLAC and ALAC up to 96 kHz. 32-bit WAV goes to the DAC with all 32 bits.
-- **Hi-Res DAC** USB mode: a USB Audio Class 2.0 sound card at 44.1–384 kHz and 16, 24 or 32 bits, with clock feedback to the computer.
+- The **DAC** USB mode is a USB Audio Class 2.0 sound card at 44.1–384 kHz and 16, 24 or 32 bits on a high-speed port, with clock feedback to the computer, and Audio Class 1.0 (16-bit at 44.1–96 kHz, 24-bit at 44.1 or 48 kHz) on a full-speed port or with **Always UAC1**. It runs on TinyUSB.
 - Cassette Player, a Now Playing face that turns the screen into the player's window onto a cassette.
 - **Themes**, ported from EchoPod 0.13.0: `.rippltheme` files in `Themes` on the internal drive change colours, boxes, spacing, icons and the picture behind the lists, and a theme can draw Now Playing and Home from a short scene script. See [themes](docs/user/themes.md).
 - The selection slides from row to row; held keys still jump.
@@ -31,6 +31,7 @@ The first Rippl release.
 
 - **Library:** stored in segment files that grow with the music, with 32-bit counts. Rescans read only new or changed files; resume, Up Next and covers survive them. Paths up to 1,024 bytes play.
 - **Screen:** sent through the LCD controller by DMA while the next part is drawn, so sending a frame costs almost no time.
+- **USB settings:** Mode, Ask when connected and Always UAC1 are under Settings → System → USB; the last two switch on or off in place.
 - **USB DAC:** packets are taken in an interrupt, so a busy screen can't drop audio; the stream fades out when the computer stops; a new screen shows the format and volume, and holding ≡ shows stream counters.
 - **Equaliser:** presets come from `.txt` files in `/EQ` (Equalizer APO, AutoEQ), up to 100. Each is fitted to every rate from 8 to 96 kHz after a scan, so it sounds the same at every rate; hold ▶ on a preset to refit it. All formats are equalised on the second processor, which now decodes WAV and FLAC too.
 - **Upsampling:** 32 kHz plays natively; 8 and 16 kHz are raised to 32 kHz, and 11–24 kHz to 44.1 or 48 kHz, with a 64-tap filter instead of straight lines.

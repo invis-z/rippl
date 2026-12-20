@@ -62,9 +62,18 @@ Right after a volume tap, holding the rocker keeps changing the volume in every 
 | Daylight saving | Off, Europe, US & Canada, Australia, New Zealand |
 | Start screen | Home, Now Playing, or a Music list |
 | Auto off | Off, 1, 5 or 10 minutes without a key press (never while music plays or on cable power) |
-| USB mode | Storage, DAC, Hi-Res DAC ([USB](usb.md)) |
-| Ask when connected | Ask each time a computer is plugged in |
+| USB | Mode, Ask when connected and Always UAC1 ([below](#usb)) |
 | Diagnostics | Off or On: shows Diagnostics on Home ([below](#diagnostics)) |
+
+### USB
+
+| Setting | Values |
+|---|---|
+| Mode | Storage or DAC ([USB](usb.md)) |
+| Ask when connected | On or Off: ask each time a computer is plugged in |
+| Always UAC1 | Off or On: use USB Audio Class 1 for the DAC even on a high-speed port, for computers and devices without USB Audio Class 2 |
+
+Selecting **Ask when connected** or **Always UAC1** switches it on or off.
 
 ### Languages
 

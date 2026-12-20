@@ -32,10 +32,10 @@ bool usb_session_listen(void)
     return connected;
 }
 
-bool usb_dac_session_listen(bool high_resolution)
+bool usb_dac_session_listen(bool always_uac1)
 {
-    shared.high_resolution = high_resolution;
-    shared.link = (UsbLink){.high_speed_allowed = high_resolution};
+    shared.always_uac1 = always_uac1;
+    shared.link = (UsbLink){.high_speed_allowed = !always_uac1};
     usb_power_up();
     if (usb_connect(&shared.link)) {
         return true;

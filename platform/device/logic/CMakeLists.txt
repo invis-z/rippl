@@ -130,10 +130,7 @@ set(RIPPL_DEVICE_LOGIC_SOURCES
     stall_watch.c
     stream_drift.c
     tick_clock.c
-    usb_audio.c
-    usb_audio2.c
     usb_audio_sink.c
-    usb_device.c
     usb_fallback.c
     usb_feedback.c
     usb_storage.c
@@ -163,9 +160,6 @@ if(CMAKE_CROSSCOMPILING)
         sd_card.c
         stack_mark.c
         start_record.c
-        usb_audio.c
-        usb_audio2.c
-        usb_device.c
         usb_storage.c
         PROPERTIES COMPILE_OPTIONS -Os
     )

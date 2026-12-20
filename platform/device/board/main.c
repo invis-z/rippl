@@ -27,10 +27,9 @@ enum {
     DARK_PASS_MS = 4,
     USB_CHOICE_STORAGE = 0,
     USB_CHOICE_DAC = 1,
-    USB_CHOICE_HIRES_DAC = 2,
-    USB_CHOICE_UPDATE = 3,
-    USB_CHOICE_CHARGE_ONLY = 4,
-    USB_CHOICE_COUNT = 5
+    USB_CHOICE_UPDATE = 2,
+    USB_CHOICE_CHARGE_ONLY = 3,
+    USB_CHOICE_COUNT = 4
 };
 
 typedef enum UsbState {
@@ -41,14 +40,14 @@ typedef enum UsbState {
 } UsbState;
 
 static const StringId USB_CHOICES[USB_CHOICE_COUNT] = {
-    STR_SETTINGS_STORAGE, STR_SETTINGS_DAC, STR_SETTINGS_HIRES_DAC, STR_USB_UPDATE_FIRMWARE,
-    STR_USB_CHARGE_ONLY};
+    STR_SETTINGS_STORAGE, STR_SETTINGS_DAC, STR_USB_UPDATE_FIRMWARE, STR_USB_CHARGE_ONLY};
 
 static UsbState usb_state;
 static uint32_t listen_started_ms;
 static uint32_t ask_started_ms;
 static HalUsbMode usb_mode;
 static bool usb_prompt;
+static bool usb_always_uac1;
 static bool dac_session;
 static SleepMeter sleep_meter;
 static uint8_t dark_sleep_percent;
@@ -64,13 +63,16 @@ void hal_system_set_usb_prompt(bool ask)
     usb_prompt = ask;
 }
 
+void hal_system_set_usb_always_uac1(bool always)
+{
+    usb_always_uac1 = always;
+}
+
 static int saved_choice(void)
 {
     switch (usb_mode) {
     case HAL_USB_MODE_DAC:
         return USB_CHOICE_DAC;
-    case HAL_USB_MODE_HIRES_DAC:
-        return USB_CHOICE_HIRES_DAC;
     default:
         return USB_CHOICE_STORAGE;
     }
@@ -167,9 +169,8 @@ static void report_failed_start(void)
 static bool listen(int choice)
 {
     raise_clock_for_usb();
-    dac_session = choice == USB_CHOICE_DAC || choice == USB_CHOICE_HIRES_DAC;
-    bool listening =
-        dac_session ? usb_dac_session_listen(choice == USB_CHOICE_HIRES_DAC) : usb_session_listen();
+    dac_session = choice == USB_CHOICE_DAC;
+    bool listening = dac_session ? usb_dac_session_listen(usb_always_uac1) : usb_session_listen();
     if (listening) {
         return true;
     }

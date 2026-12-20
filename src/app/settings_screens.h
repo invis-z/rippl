@@ -21,13 +21,15 @@ typedef enum SettingsGroup {
     SETTINGS_LIBRARY,
     SETTINGS_BUTTONS,
     SETTINGS_SYSTEM,
+    SETTINGS_USB,
     SETTINGS_GROUP_COUNT
 } SettingsGroup;
 
 enum {
-    SETTINGS_CHOICE_COUNT = 33,
-    SETTINGS_TOP_COUNT = 5 + SETTINGS_GROUP_COUNT,
-    SETTINGS_GROUP_ROWS_MAX = 12
+    SETTINGS_CHOICE_COUNT = 34,
+    SETTINGS_TOP_COUNT = 5 + SETTINGS_USB,
+    SETTINGS_GROUP_ROWS_MAX = 12,
+    SETTINGS_USB_ROWS = 3
 };
 
 typedef struct SettingsContext {
@@ -71,6 +73,7 @@ struct SettingsScreens {
     const Theme *theme;
     MenuScreen menu;
     MenuScreen group;
+    MenuScreen usb;
     ChoiceScreen choice;
     SettingsEntry entries[SETTINGS_CHOICE_COUNT];
     SettingsGroupLink links[SETTINGS_GROUP_COUNT];
@@ -78,6 +81,7 @@ struct SettingsScreens {
     uint8_t shown;
     MenuItem items[SETTINGS_TOP_COUNT];
     MenuItem rows[SETTINGS_GROUP_ROWS_MAX];
+    MenuItem usb_rows[SETTINGS_USB_ROWS];
     StringId language_options[LANGUAGE_COUNT];
     uint8_t language_map[LANGUAGE_COUNT];
     uint8_t language_shown;

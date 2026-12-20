@@ -91,10 +91,10 @@ RIPPL_RESIDENT static const StringId THEME_OPTIONS[THEME_COUNT] = {
 RIPPL_RESIDENT static const StringId STATUS_BAR_OPTIONS[2] = {STR_SETTINGS_STANDARD,
                                                               STR_SETTINGS_LARGE};
 RIPPL_RESIDENT static const StringId POWER_ON_OPTIONS[2] = {STR_SETTINGS_PRESS, STR_SETTINGS_HOLD};
-RIPPL_RESIDENT static const StringId USB_MODE_OPTIONS[USB_MODE_COUNT] = {
-    STR_SETTINGS_STORAGE, STR_SETTINGS_DAC, STR_SETTINGS_HIRES_DAC};
-RIPPL_RESIDENT static const StringId USB_MODE_MESSAGES[USB_MODE_COUNT] = {
-    STR_SETTINGS_USB_STORAGE, STR_SETTINGS_USB_AUDIO, STR_SETTINGS_USB_AUDIO};
+RIPPL_RESIDENT static const StringId USB_MODE_OPTIONS[USB_MODE_COUNT] = {STR_SETTINGS_STORAGE,
+                                                                         STR_SETTINGS_DAC};
+RIPPL_RESIDENT static const StringId USB_MODE_MESSAGES[USB_MODE_COUNT] = {STR_SETTINGS_USB_STORAGE,
+                                                                          STR_SETTINGS_USB_AUDIO};
 
 static const Settings *settings_of(const void *context)
 {
@@ -397,7 +397,8 @@ static void choose_slot(void *context, int index)
     SettingsEntry *entry = context;
     SettingsContext *settings = &entry->owner->context;
     *option_of(entry) = (uint8_t)index;
-    if (entry->choice->slot - 1 == OPTION_USB_PROMPT) {
+    int option = entry->choice->slot - 1;
+    if (option == OPTION_USB_PROMPT || option == OPTION_ALWAYS_UAC1) {
         apply_and_save(settings);
     } else {
         save(settings);
@@ -432,8 +433,8 @@ RIPPL_RESIDENT static const SettingChoice CHOICES[SETTINGS_CHOICE_COUNT] = {
      describe_output, 0},
     {STR_SETTINGS_START_SCREEN, START_OPTIONS, NULL, START_SCREEN_COUNT, current_start,
      choose_start, NULL, 0},
-    {STR_SETTINGS_USB_MODE, USB_MODE_OPTIONS, NULL, USB_MODE_COUNT, current_usb_mode,
-     choose_usb_mode, NULL, 0},
+    {STR_SETTINGS_MODE, USB_MODE_OPTIONS, NULL, USB_MODE_COUNT, current_usb_mode, choose_usb_mode,
+     NULL, 0},
     {STR_LANGUAGE_TITLE, LANGUAGE_OPTIONS, NULL, LANGUAGE_COUNT, current_language, choose_language,
      NULL, 0},
     OPTION_CHOICE(STR_SETTINGS_ACCENT, ACCENT_OPTIONS, OPTION_ACCENT),
@@ -445,6 +446,7 @@ RIPPL_RESIDENT static const SettingChoice CHOICES[SETTINGS_CHOICE_COUNT] = {
     OPTION_CHOICE(STR_SETTINGS_COVER_ORDER, COVER_ORDER_OPTIONS, OPTION_COVER_ORDER),
     OPTION_CHOICE(STR_SETTINGS_ARTIST_VIEW, ARTIST_VIEW_OPTIONS, OPTION_ARTIST_VIEW),
     OPTION_CHOICE(STR_SETTINGS_USB_PROMPT, SHOWN_OPTIONS, OPTION_USB_PROMPT),
+    OPTION_CHOICE(STR_SETTINGS_ALWAYS_UAC1, SWITCH_OPTIONS, OPTION_ALWAYS_UAC1),
     OPTION_CHOICE(STR_MENU_COVER_FLOW, COVER_COUNT_OPTIONS, OPTION_COVER_FLOW_COVERS),
     OPTION_CHOICE(STR_SETTINGS_ANIMATIONS, ANIMATION_OPTIONS, OPTION_ANIMATION_SPEED),
     OPTION_CHOICE(STR_SETTINGS_THEME, THEME_OPTIONS, OPTION_THEME),
@@ -642,6 +644,7 @@ enum {
     CHOICE_COVER_ORDER,
     CHOICE_ARTIST_VIEW,
     CHOICE_USB_PROMPT,
+    CHOICE_ALWAYS_UAC1,
     CHOICE_COVERS,
     CHOICE_ANIMATIONS,
     CHOICE_THEME,
@@ -696,8 +699,9 @@ RIPPL_RESIDENT static const uint8_t ROWS[] = {
     CHOICE_COVER_ORDER, CHOICE_ARTIST_VIEW, CHOICE_ROCKER,
     CHOICE_SWAP,        CHOICE_MENU_KEY,    CHOICE_POWER_ON,
     CHOICE_LANGUAGE,    ROW_DATE_TIME,      CHOICE_DAYLIGHT,
-    CHOICE_START,       CHOICE_AUTO_OFF,    CHOICE_USB_MODE,
-    CHOICE_USB_PROMPT,  ROW_DIAGNOSTICS};
+    CHOICE_START,       CHOICE_AUTO_OFF,    ROW_GROUP + SETTINGS_USB,
+    ROW_DIAGNOSTICS,    CHOICE_USB_MODE,    CHOICE_USB_PROMPT,
+    CHOICE_ALWAYS_UAC1};
 
 enum {
     SOUND_ROWS = 5,
@@ -708,7 +712,8 @@ enum {
     BUTTONS_FIRST = LIBRARY_FIRST + LIBRARY_ROWS,
     BUTTONS_ROWS = 4,
     SYSTEM_FIRST = BUTTONS_FIRST + BUTTONS_ROWS,
-    SYSTEM_ROWS = 8
+    SYSTEM_ROWS = 7,
+    USB_FIRST = SYSTEM_FIRST + SYSTEM_ROWS
 };
 
 RIPPL_RESIDENT static const SettingsGroupRows GROUPS[SETTINGS_GROUP_COUNT] = {
@@ -716,9 +721,10 @@ RIPPL_RESIDENT static const SettingsGroupRows GROUPS[SETTINGS_GROUP_COUNT] = {
     {STR_SETTINGS_DISPLAY, DISPLAY_FIRST, DISPLAY_ROWS},
     {STR_SETTINGS_LIBRARY, LIBRARY_FIRST, LIBRARY_ROWS},
     {STR_SETTINGS_BUTTONS, BUTTONS_FIRST, BUTTONS_ROWS},
-    {STR_SETTINGS_SYSTEM, SYSTEM_FIRST, SYSTEM_ROWS}};
+    {STR_SETTINGS_SYSTEM, SYSTEM_FIRST, SYSTEM_ROWS},
+    {STR_SETTINGS_USB, USB_FIRST, SETTINGS_USB_ROWS}};
 
-_Static_assert(sizeof ROWS == SYSTEM_FIRST + SYSTEM_ROWS, "the System group ends the rows");
+_Static_assert(sizeof ROWS == USB_FIRST + SETTINGS_USB_ROWS, "the USB group ends the rows");
 _Static_assert((int)DISPLAY_ROWS == (int)SETTINGS_GROUP_ROWS_MAX,
                "the Display group is the longest and sizes the row buffer");
 _Static_assert((int)SOUND_ROWS < (int)SETTINGS_GROUP_ROWS_MAX &&
@@ -737,14 +743,21 @@ static bool choice_shown(const void *context)
     return entry->choice != &CHOICES[CHOICE_HIGHLIGHT] || default_theme_takes_highlight(package);
 }
 
+static ScreenAction toggle_choice(void *context)
+{
+    choose_slot(context, current_slot(context) == 0 ? 1 : 0);
+    return screen_action_none();
+}
+
 static MenuItem row_item(SettingsScreens *screens, int row)
 {
     if (row < SETTINGS_CHOICE_COUNT) {
+        bool toggle = row == CHOICE_USB_PROMPT || row == CHOICE_ALWAYS_UAC1;
         return (MenuItem){.label = i18n_text(CHOICES[row].title),
-                          .select = open_choice,
+                          .select = toggle ? toggle_choice : open_choice,
                           .context = &screens->entries[row],
                           .value = choice_value,
-                          .opens = true,
+                          .opens = !toggle,
                           .shown = choice_shown,
                           .shown_context = &screens->entries[row]};
     }
@@ -784,16 +797,21 @@ static ScreenAction open_group(void *context)
     SettingsGroupLink *link = context;
     SettingsScreens *screens = link->owner;
     const SettingsGroupRows *group = &GROUPS[link->group];
-    screens->selected[screens->shown] = (uint8_t)screens->group.list.selected;
-    fill_rows(screens, screens->rows, group->first, group->count);
+    bool nested = link->group == SETTINGS_USB;
+    MenuScreen *menu_screen = nested ? &screens->usb : &screens->group;
+    MenuItem *rows = nested ? screens->usb_rows : screens->rows;
+    screens->selected[nested ? link->group : screens->shown] = (uint8_t)menu_screen->list.selected;
+    fill_rows(screens, rows, group->first, group->count);
     MenuConfig menu = {.title = i18n_text(group->title),
-                       .items = screens->rows,
+                       .items = rows,
                        .item_count = group->count,
                        .theme = screens->theme};
-    menu_screen_init(&screens->group, menu);
-    list_view_select(&screens->group.list, screens->selected[link->group], 0);
-    screens->shown = link->group;
-    return screen_action_push(&screens->group.screen);
+    menu_screen_init(menu_screen, menu);
+    list_view_select(&menu_screen->list, screens->selected[link->group], 0);
+    if (!nested) {
+        screens->shown = link->group;
+    }
+    return screen_action_push(&menu_screen->screen);
 }
 
 Screen *settings_screens_init(SettingsScreens *screens, SettingsContext context, const Theme *theme)
@@ -802,6 +820,7 @@ Screen *settings_screens_init(SettingsScreens *screens, SettingsContext context,
     screens->theme = theme;
     screens->shown = 0;
     screens->group.list.selected = 0;
+    screens->usb.list.selected = 0;
     for (int index = 0; index < SETTINGS_CHOICE_COUNT; index++) {
         screens->entries[index] = (SettingsEntry){.choice = &CHOICES[index], .owner = screens};
     }

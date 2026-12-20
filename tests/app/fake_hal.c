@@ -144,6 +144,7 @@ typedef struct FakeHal {
     int bluetooth_disconnect_count;
     HalUsbMode usb_mode;
     bool usb_prompt;
+    bool usb_always_uac1;
     bool card_missing;
     bool fail_file_writes;
     int write_at_count;
@@ -822,6 +823,16 @@ int fake_hal_usb_mode(void)
 void hal_system_set_usb_prompt(bool ask)
 {
     fake.usb_prompt = ask;
+}
+
+void hal_system_set_usb_always_uac1(bool always)
+{
+    fake.usb_always_uac1 = always;
+}
+
+bool fake_hal_usb_always_uac1(void)
+{
+    return fake.usb_always_uac1;
 }
 
 bool hal_storage_card_ready(void)

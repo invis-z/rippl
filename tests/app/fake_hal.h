@@ -106,6 +106,7 @@ EqualizerCurve fake_hal_equalizer(void);
 int fake_hal_equalizer_changes(void);
 int fake_hal_usb_mode(void);
 bool fake_hal_usb_prompt(void);
+bool fake_hal_usb_always_uac1(void);
 void fake_hal_set_card_missing(bool missing);
 void fake_hal_fail_file_writes(bool failing);
 int fake_hal_write_at_count(void);

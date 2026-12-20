@@ -16,7 +16,7 @@ Rippl gives the Echo Mini an iPod-style Cover Flow browser, a music library buil
 - **Equaliser:** parametric presets from Equalizer APO and AutoEQ files.
 - **Audiobooks and podcasts:** their own shelves, with a bookmark for every book and episode, and `.m4b` chapters.
 - **Bluetooth headphones:** pairing, six remembered devices, automatic reconnection.
-- **USB:** both drives as mass storage, a USB DAC, or a Hi-Res DAC up to 384 kHz.
+- **USB:** both drives as mass storage, or a USB DAC up to 384 kHz.
 - **And more:** portrait mode, 13 themes, a clock with daylight saving, 18 languages, CJK names, screen-off controls, and updates by copying a file to [rippl-boot](https://github.com/invis-z/rippl-boot)'s recovery drive.
 
 ## Getting started

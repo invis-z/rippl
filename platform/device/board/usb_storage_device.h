@@ -10,7 +10,5 @@ void usb_storage_device_task(void);
 bool usb_storage_device_host_seen(void);
 bool usb_storage_device_mounted(void);
 bool usb_storage_device_suspended(void);
-bool usb_storage_device_high_speed(void);
 uint32_t usb_storage_device_host_resets(void);
-void usb_storage_device_use_full_speed(void);
 void usb_storage_device_stop(void);

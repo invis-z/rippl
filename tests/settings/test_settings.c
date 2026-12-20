@@ -161,7 +161,7 @@ static void corrupted_and_out_of_range_slots_are_rejected(void)
     CHECK(!settings_decode_slot(slot, sizeof slot, &decoded, NULL));
 
     settings_encode_slot(&settings, 1, slot);
-    slot[USB_MODE_FIELD] = USB_MODE_COUNT;
+    slot[USB_MODE_FIELD] = USB_MODE_COUNT + 1;
     rewrite_crc(slot);
     CHECK(!settings_decode_slot(slot, sizeof slot, &decoded, NULL));
 
@@ -199,6 +199,30 @@ static void corrupted_and_out_of_range_slots_are_rejected(void)
     slot[OPTIONS_FIELD + OPTION_DRE] = DRE_MODE_COUNT;
     rewrite_crc(slot);
     CHECK(!settings_decode_slot(slot, sizeof slot, &decoded, NULL));
+}
+
+static void an_old_hi_res_dac_choice_reads_as_dac(void)
+{
+    Settings settings = settings_defaults();
+    uint8_t slot[SETTINGS_SLOT_SIZE];
+    settings_encode_slot(&settings, 1, slot);
+    slot[USB_MODE_FIELD] = USB_MODE_COUNT;
+    rewrite_crc(slot);
+    Settings decoded;
+    CHECK(settings_decode_slot(slot, sizeof slot, &decoded, NULL));
+    CHECK_EQUAL(USB_MODE_DAC, decoded.usb_mode);
+}
+
+static void always_uac1_is_off_by_default_and_kept(void)
+{
+    Settings settings = settings_defaults();
+    CHECK_EQUAL(0, settings.options[OPTION_ALWAYS_UAC1]);
+    settings.options[OPTION_ALWAYS_UAC1] = 1;
+    uint8_t slot[SETTINGS_SLOT_SIZE];
+    settings_encode_slot(&settings, 1, slot);
+    Settings decoded;
+    CHECK(settings_decode_slot(slot, sizeof slot, &decoded, NULL));
+    CHECK_EQUAL(1, decoded.options[OPTION_ALWAYS_UAC1]);
 }
 
 static void ab_picks_the_newer_valid_slot_and_handles_rollover(void)
@@ -259,6 +283,8 @@ int main(void)
         TEST_CASE(defaults_are_comfortable),
         TEST_CASE(slot_survives_a_round_trip),
         TEST_CASE(corrupted_and_out_of_range_slots_are_rejected),
+        TEST_CASE(an_old_hi_res_dac_choice_reads_as_dac),
+        TEST_CASE(always_uac1_is_off_by_default_and_kept),
         TEST_CASE(ab_picks_the_newer_valid_slot_and_handles_rollover),
         TEST_CASE(animation_and_timers_match_tables),
     };

@@ -26,6 +26,7 @@ enum {
     FOLDER_ROLES_FIELD = 384,
     FOLDER_ROLE_BYTES = 12,
     CRC_FIELD = SETTINGS_SLOT_SIZE - 4,
+    STORED_HIRES_DAC = 2,
     DEFAULT_BRIGHTNESS = 7,
     DEFAULT_TIMEOUT_OPTION = 2,
     DEFAULT_VOLUME = 40,
@@ -62,7 +63,8 @@ static const uint8_t OPTION_COUNTS[SETTINGS_OPTION_COUNT] = {
     [OPTION_DRE] = DRE_MODE_COUNT,
     [OPTION_DAYLIGHT] = DAYLIGHT_CHOICE_COUNT,
     [OPTION_DEBUG_LOG] = 2,
-    [OPTION_DIAGNOSTICS] = 2};
+    [OPTION_DIAGNOSTICS] = 2,
+    [OPTION_ALWAYS_UAC1] = 2};
 
 _Static_assert((int)SETTINGS_OPTION_COUNT <= (int)SETTINGS_OPTIONS_CAPACITY, "options fit in slot");
 _Static_assert(BT_DEVICES_FIELD + SETTINGS_BT_DEVICES_MAX * BT_DEVICE_BYTES ==
@@ -258,7 +260,8 @@ static bool values_valid(const uint8_t *slot)
            slot[CORE_FIELD + 4] < START_SCREEN_COUNT && slot[CORE_FIELD + 5] < SHUFFLE_MODE_COUNT &&
            slot[CORE_FIELD + 6] < REPEAT_MODE_COUNT &&
            slot[CORE_FIELD + 7] <= SETTINGS_VOLUME_MAX &&
-           slot[CORE_FIELD + 8] < AUTO_OFF_OPTION_COUNT && slot[CORE_FIELD + 9] < USB_MODE_COUNT &&
+           slot[CORE_FIELD + 8] < AUTO_OFF_OPTION_COUNT &&
+           slot[CORE_FIELD + 9] <= STORED_HIRES_DAC &&
            slot[CORE_FIELD + 10] <= SETTINGS_VOLUME_MAX &&
            slot[CORE_FIELD + 11] < ORIENTATION_COUNT && slot[CORE_FIELD + 12] < LANGUAGE_COUNT &&
            slot[CORE_FIELD + 13] < DAC_FILTER_COUNT &&
@@ -283,7 +286,8 @@ bool settings_decode_slot(const uint8_t *slot, uint32_t length, Settings *settin
         .repeat = (RepeatMode)slot[CORE_FIELD + 6],
         .volume = slot[CORE_FIELD + 7],
         .auto_off = slot[CORE_FIELD + 8],
-        .usb_mode = (UsbMode)slot[CORE_FIELD + 9],
+        .usb_mode =
+            slot[CORE_FIELD + 9] == STORED_HIRES_DAC ? USB_MODE_DAC : (UsbMode)slot[CORE_FIELD + 9],
         .dac_volume = slot[CORE_FIELD + 10],
         .orientation = (Orientation)slot[CORE_FIELD + 11],
         .language = (Language)slot[CORE_FIELD + 12],

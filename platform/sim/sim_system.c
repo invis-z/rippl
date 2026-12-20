@@ -68,6 +68,11 @@ void hal_system_set_usb_prompt(bool ask)
     (void)ask;
 }
 
+void hal_system_set_usb_always_uac1(bool always)
+{
+    (void)always;
+}
+
 uint32_t hal_system_clock_mhz(void)
 {
     return clock_mhz;

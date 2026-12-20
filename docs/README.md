@@ -13,7 +13,7 @@
 | [Playback](user/playback.md) | Formats, Now Playing and faces, the queue, lyrics, the equaliser |
 | [Themes](user/themes.md) | Using, making and sharing themes |
 | [Settings](user/settings.md) | Every setting, languages and the clock |
-| [USB](user/usb.md) | Copying music, DAC and Hi-Res DAC |
+| [USB](user/usb.md) | Copying music and DAC |
 | [Bluetooth](user/bluetooth.md) | Pairing and using headphones |
 | [Audiobooks and podcasts](user/audiobooks-podcasts.md) | Shelves, bookmarks and chapters |
 | [Troubleshooting](user/troubleshooting.md) | Errors, failed installs, reporting problems |

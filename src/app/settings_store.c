@@ -15,8 +15,7 @@ static const HalAudioDre HAL_DRES[DRE_MODE_COUNT] = {HAL_AUDIO_DRE_OFF, HAL_AUDI
                                                      HAL_AUDIO_DRE_ON_FIX};
 static const HalAudioOutput HAL_OUTPUTS[OUTPUT_JACK_COUNT] = {
     HAL_AUDIO_OUTPUT_AUTO, HAL_AUDIO_OUTPUT_SINGLE_ENDED, HAL_AUDIO_OUTPUT_BALANCED};
-static const HalUsbMode HAL_USB_MODES[USB_MODE_COUNT] = {HAL_USB_MODE_STORAGE, HAL_USB_MODE_DAC,
-                                                         HAL_USB_MODE_HIRES_DAC};
+static const HalUsbMode HAL_USB_MODES[USB_MODE_COUNT] = {HAL_USB_MODE_STORAGE, HAL_USB_MODE_DAC};
 
 enum {
     PAYLOAD_START = 12,
@@ -164,4 +163,5 @@ void settings_store_apply_hardware(const Settings *settings)
     hal_system_set_usb_mode(HAL_USB_MODES[settings->usb_mode]);
     hal_system_set_dac_volume(settings->dac_volume);
     hal_system_set_usb_prompt(settings->options[OPTION_USB_PROMPT] == USB_PROMPT_ON);
+    hal_system_set_usb_always_uac1(settings->options[OPTION_ALWAYS_UAC1] != 0);
 }

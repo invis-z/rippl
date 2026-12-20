@@ -3,9 +3,8 @@
 #include <stddef.h>
 #include <string.h>
 
-#include "board.h"
-#include "registers.h"
 #include "tusb.h"
+#include "usb_stack.h"
 
 enum {
     USB_VENDOR = 0x1209,
@@ -20,12 +19,6 @@ enum {
     HIGH_SPEED_PACKET = 512,
     MAX_POWER_MA = 100,
     CONFIGURATION_LENGTH = TUD_CONFIG_DESC_LEN + TUD_MSC_DESC_LEN,
-    STRING_CAPACITY = 32,
-    SERIAL_CAPACITY = 16,
-    DEVICE_CONFIGURATION = 0x60080800,
-    SPEED_FIELD = 0x3,
-    FULL_SPEED_ON_HIGH_SPEED_PHY = 0x1,
-    RECONNECT_GAP_MS = 100,
     SCSI_VERIFY_10 = 0x2F,
     SCSI_SYNCHRONIZE_CACHE = 0x35,
     SCSI_MODE_SENSE_10 = 0x5A,
@@ -65,16 +58,19 @@ static const uint8_t HIGH_SPEED_CONFIGURATION[] = {
     TUD_MSC_DESCRIPTOR(INTERFACE_STORAGE, 0, ENDPOINT_OUT, ENDPOINT_IN, HIGH_SPEED_PACKET),
 };
 
+static const UsbDescriptors FULL_SPEED = {(const uint8_t *)&DEVICE, (const uint8_t *)&QUALIFIER,
+                                          FULL_SPEED_CONFIGURATION, HIGH_SPEED_CONFIGURATION};
+
+static const UsbDescriptors HIGH_SPEED = {(const uint8_t *)&DEVICE, (const uint8_t *)&QUALIFIER,
+                                          HIGH_SPEED_CONFIGURATION, FULL_SPEED_CONFIGURATION};
+
 static UsbStorage *active;
-static char serial_text[SERIAL_CAPACITY + 1];
-static uint16_t string_buffer[STRING_CAPACITY + 1];
-static uint8_t other_speed[CONFIGURATION_LENGTH];
 static uint32_t host_resets;
 static bool stopping;
 
-static void interrupt(void)
+static const UsbDescriptors *choose(void)
 {
-    tud_int_handler(0);
+    return usb_stack_high_speed() ? &HIGH_SPEED : &FULL_SPEED;
 }
 
 void usb_storage_device_start(UsbStorage *storage, const char *serial, bool high_speed)
@@ -82,16 +78,7 @@ void usb_storage_device_start(UsbStorage *storage, const char *serial, bool high
     active = storage;
     host_resets = 0;
     stopping = false;
-    size_t length = strlen(serial);
-    length = length < SERIAL_CAPACITY ? length : SERIAL_CAPACITY;
-    memcpy(serial_text, serial, length);
-    serial_text[length] = '\0';
-    board_usb_interrupt_attach(interrupt);
-    const tusb_rhport_init_t init = {.role = TUSB_ROLE_DEVICE, .speed = TUSB_SPEED_AUTO};
-    tusb_init(0, &init);
-    if (!high_speed) {
-        usb_storage_device_use_full_speed();
-    }
+    usb_stack_start(choose, serial, high_speed);
 }
 
 void usb_storage_device_task(void)
@@ -114,30 +101,15 @@ bool usb_storage_device_suspended(void)
     return tud_suspended();
 }
 
-bool usb_storage_device_high_speed(void)
-{
-    return tud_speed_get() == TUSB_SPEED_HIGH;
-}
-
 uint32_t usb_storage_device_host_resets(void)
 {
     return host_resets;
 }
 
-void usb_storage_device_use_full_speed(void)
-{
-    tud_disconnect();
-    uint32_t configuration = register_read(DEVICE_CONFIGURATION) & ~(uint32_t)SPEED_FIELD;
-    register_write(DEVICE_CONFIGURATION, configuration | FULL_SPEED_ON_HIGH_SPEED_PHY);
-    board_delay_ms(RECONNECT_GAP_MS);
-    tud_connect();
-}
-
 void usb_storage_device_stop(void)
 {
     stopping = true;
-    tud_deinit(0);
-    board_usb_interrupt_attach(NULL);
+    usb_stack_stop();
     active = NULL;
 }
 
@@ -146,66 +118,6 @@ void tud_umount_cb(void)
     if (!stopping) {
         host_resets++;
     }
-}
-
-const uint8_t *tud_descriptor_device_cb(void)
-{
-    return (const uint8_t *)&DEVICE;
-}
-
-const uint8_t *tud_descriptor_device_qualifier_cb(void)
-{
-    return (const uint8_t *)&QUALIFIER;
-}
-
-const uint8_t *tud_descriptor_configuration_cb(uint8_t index)
-{
-    (void)index;
-    return usb_storage_device_high_speed() ? HIGH_SPEED_CONFIGURATION : FULL_SPEED_CONFIGURATION;
-}
-
-const uint8_t *tud_descriptor_other_speed_configuration_cb(uint8_t index)
-{
-    (void)index;
-    const uint8_t *other =
-        usb_storage_device_high_speed() ? FULL_SPEED_CONFIGURATION : HIGH_SPEED_CONFIGURATION;
-    memcpy(other_speed, other, sizeof other_speed);
-    other_speed[1] = TUSB_DESC_OTHER_SPEED_CONFIG;
-    return other_speed;
-}
-
-static const char *string_text(uint8_t index)
-{
-    switch (index) {
-    case 1:
-    case 2:
-        return "Rippl";
-    case 3:
-        return serial_text;
-    default:
-        return NULL;
-    }
-}
-
-const uint16_t *tud_descriptor_string_cb(uint8_t index, uint16_t language)
-{
-    (void)language;
-    size_t count = 1;
-    if (index == 0) {
-        string_buffer[1] = 0x0409;
-    } else {
-        const char *text = string_text(index);
-        if (text == NULL) {
-            return NULL;
-        }
-        count = strlen(text);
-        count = count < STRING_CAPACITY ? count : STRING_CAPACITY;
-        for (size_t position = 0; position < count; position++) {
-            string_buffer[1 + position] = (uint8_t)text[position];
-        }
-    }
-    string_buffer[0] = (uint16_t)((TUSB_DESC_STRING << 8) | (2 * count + 2));
-    return string_buffer;
 }
 
 static void copy_padded(uint8_t *field, size_t width, const char *text)

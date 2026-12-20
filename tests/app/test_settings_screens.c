@@ -12,7 +12,9 @@
 #include "ui/theme_package.h"
 
 enum {
-    TOP_GROUPS = 5
+    TOP_GROUPS = 5,
+    SYSTEM_USB_ROW = 5,
+    SYSTEM_DIAGNOSTICS_ROW = 6
 };
 
 static SettingsScreens screens;
@@ -38,9 +40,9 @@ static const char *const LIBRARY[] = {"Folders", "Rescan library", "Cover Flow",
                                       "Artist albums"};
 static const char *const BUTTONS[] = {"Volume buttons", "Swap volume buttons", "Menu button",
                                       "Power on"};
-static const char *const SYSTEM[] = {"Language",           "Date & time", "Daylight saving",
-                                     "Start screen",       "Auto off",    "USB mode",
-                                     "Ask when connected", "Diagnostics"};
+static const char *const SYSTEM[] = {"Language", "Date & time", "Daylight saving", "Start screen",
+                                     "Auto off", "USB",         "Diagnostics"};
+static const char *const USB[] = {"Mode", "Ask when connected", "Always UAC1"};
 
 typedef struct GroupRows {
     const char *title;
@@ -54,6 +56,7 @@ static const GroupRows GROUPS[SETTINGS_GROUP_COUNT] = {
     {"Library", LIBRARY, (int)(sizeof LIBRARY / sizeof LIBRARY[0])},
     {"Buttons", BUTTONS, (int)(sizeof BUTTONS / sizeof BUTTONS[0])},
     {"System", SYSTEM, (int)(sizeof SYSTEM / sizeof SYSTEM[0])},
+    {"USB", USB, (int)(sizeof USB / sizeof USB[0])},
 };
 
 static SettingsStore default_store;
@@ -83,7 +86,7 @@ static void the_top_level_lists_the_quick_settings_then_the_groups(void)
         CHECK_EQUAL(0, strcmp(TOP[index], screens.items[index].label));
         CHECK(screens.items[index].opens);
     }
-    for (int group = 0; group < SETTINGS_GROUP_COUNT; group++) {
+    for (int group = 0; group < SETTINGS_USB; group++) {
         CHECK(screens.items[TOP_GROUPS + group].value == NULL);
     }
 }
@@ -91,7 +94,7 @@ static void the_top_level_lists_the_quick_settings_then_the_groups(void)
 static void each_group_lists_its_rows_in_order(void)
 {
     start();
-    for (int group = 0; group < SETTINGS_GROUP_COUNT; group++) {
+    for (int group = 0; group < SETTINGS_USB; group++) {
         Screen *screen = open_group((SettingsGroup)group);
         CHECK(screen == &screens.group.screen);
         CHECK_EQUAL(0, strcmp(GROUPS[group].title, screen->title));
@@ -105,7 +108,7 @@ static void each_group_lists_its_rows_in_order(void)
 static void every_row_but_rescan_and_diagnostics_opens_a_screen(void)
 {
     start();
-    for (int group = 0; group < SETTINGS_GROUP_COUNT; group++) {
+    for (int group = 0; group < SETTINGS_USB; group++) {
         open_group((SettingsGroup)group);
         for (int row = 0; row < GROUPS[group].count; row++) {
             bool inline_row = strcmp("Rescan library", screens.rows[row].label) == 0 ||
@@ -113,6 +116,57 @@ static void every_row_but_rescan_and_diagnostics_opens_a_screen(void)
             CHECK_EQUAL(!inline_row, screens.rows[row].opens);
         }
     }
+}
+
+static Screen *open_usb(void)
+{
+    open_group(SETTINGS_SYSTEM);
+    const MenuItem *item = &screens.rows[SYSTEM_USB_ROW];
+    ScreenAction action = item->select(item->context);
+    CHECK_EQUAL(SCREEN_ACTION_PUSH, action.type);
+    return action.target;
+}
+
+static void system_opens_usb_with_mode_and_two_toggles(void)
+{
+    start();
+    Screen *screen = open_usb();
+    CHECK(screen == &screens.usb.screen);
+    CHECK_EQUAL(0, strcmp("USB", screen->title));
+    CHECK_EQUAL(SETTINGS_USB_ROWS, screens.usb.config.item_count);
+    for (int row = 0; row < SETTINGS_USB_ROWS; row++) {
+        CHECK_EQUAL(0, strcmp(USB[row], screens.usb_rows[row].label));
+        CHECK_EQUAL(row == 0, screens.usb_rows[row].opens);
+    }
+    CHECK_EQUAL(0, strcmp("System", screens.group.config.title));
+}
+
+static void usb_toggles_flip_and_save(void)
+{
+    static Player player;
+    static Toast toast;
+    default_store = (SettingsStore){.settings = settings_defaults()};
+    player = (Player){0};
+    toast = (Toast){0};
+    fake_hal_reset();
+    settings_screens_init(
+        &screens, (SettingsContext){.store = &default_store, .player = &player, .toast = &toast},
+        &DEFAULT_THEME);
+    open_usb();
+    const MenuItem *ask = &screens.usb_rows[1];
+    const MenuItem *always = &screens.usb_rows[2];
+    CHECK_EQUAL(0, strcmp("On", ask->value(ask->context)));
+    CHECK_EQUAL(0, strcmp("Off", always->value(always->context)));
+    CHECK_EQUAL(SCREEN_ACTION_NONE, ask->select(ask->context).type);
+    CHECK_EQUAL(USB_PROMPT_OFF, default_store.settings.options[OPTION_USB_PROMPT]);
+    CHECK_EQUAL(0, strcmp("Off", ask->value(ask->context)));
+    CHECK(!fake_hal_usb_prompt());
+    CHECK_EQUAL(SCREEN_ACTION_NONE, always->select(always->context).type);
+    CHECK_EQUAL(1, default_store.settings.options[OPTION_ALWAYS_UAC1]);
+    CHECK_EQUAL(0, strcmp("On", always->value(always->context)));
+    CHECK(fake_hal_usb_always_uac1());
+    CHECK_EQUAL(SCREEN_ACTION_NONE, ask->select(ask->context).type);
+    CHECK_EQUAL(USB_PROMPT_ON, default_store.settings.options[OPTION_USB_PROMPT]);
 }
 
 static void a_group_remembers_its_selected_row(void)
@@ -388,7 +442,7 @@ static void diagnostics_toggles_inline_and_saves(void)
         &screens, (SettingsContext){.store = &default_store, .player = &player, .toast = &toast},
         &DEFAULT_THEME);
     open_group(SETTINGS_SYSTEM);
-    const MenuItem *row = &screens.rows[7];
+    const MenuItem *row = &screens.rows[SYSTEM_DIAGNOSTICS_ROW];
     CHECK_EQUAL(0, strcmp("Diagnostics", row->label));
     CHECK(!row->opens);
     CHECK_EQUAL(0, strcmp("Off", row->value(row->context)));
@@ -407,6 +461,8 @@ int main(void)
         TEST_CASE(each_group_lists_its_rows_in_order),
         TEST_CASE(every_row_but_rescan_and_diagnostics_opens_a_screen),
         TEST_CASE(diagnostics_toggles_inline_and_saves),
+        TEST_CASE(system_opens_usb_with_mode_and_two_toggles),
+        TEST_CASE(usb_toggles_flip_and_save),
         TEST_CASE(a_group_remembers_its_selected_row),
         TEST_CASE(starting_again_forgets_the_selected_rows),
         TEST_CASE(the_theme_choice_lists_every_theme_in_stored_order),

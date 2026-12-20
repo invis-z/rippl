@@ -28,7 +28,7 @@ typedef struct UsbShared {
     HalUsbLast last_session;
     bool high_speed_failed;
     bool dac_volume_known;
-    bool high_resolution;
+    bool always_uac1;
     uint8_t dac_volume;
 } UsbShared;
 
@@ -45,7 +45,7 @@ typedef struct UsbOverlayEntry {
 
 void usb_session_prepare(void);
 bool usb_session_listen(void);
-bool usb_dac_session_listen(bool high_resolution);
+bool usb_dac_session_listen(bool always_uac1);
 bool usb_session_host_seen(void);
 void usb_session_stop_listening(void);
 const UsbReport *usb_session_report(void);
