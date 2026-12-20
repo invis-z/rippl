@@ -100,6 +100,8 @@ An external module with its own stack, powered from GPIO2.7 and driven over UART
 
 Read through the ADC. Rippl shuts down below 3450 mV, as FiiO's firmware does.
 
+The percentage follows a typical lithium-polymer curve at light load: 0% at 3450 mV, 5% at 3550, 10% at 3650, 50% at 3810, 90% at 4060 and 100% at 4160 mV, where a full battery settles once charging stops. The curve isn't yet measured on this player's battery.
+
 ## Firmware image
 
 - An image is a rippl-boot RBFW image, written into each firmware slot. `tools/make_image.py` builds it as `rippl.rbfw` and wraps it as `RIPPL.UF2` (UF2 family `0xA7BA167B`, rippl-boot's 8 GB firmware). It is as long as its contents, at most `0x74C000` bytes.

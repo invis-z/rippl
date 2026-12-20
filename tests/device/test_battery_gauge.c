@@ -17,16 +17,19 @@ static void the_curve_runs_from_empty_to_full(void)
 {
     CHECK_EQUAL(0, battery_percent_for(3000));
     CHECK_EQUAL(0, battery_percent_for(3450));
-    CHECK_EQUAL(50, battery_percent_for(3800));
+    CHECK_EQUAL(5, battery_percent_for(3550));
+    CHECK_EQUAL(50, battery_percent_for(3810));
+    CHECK_EQUAL(100, battery_percent_for(4160));
     CHECK_EQUAL(100, battery_percent_for(4200));
     CHECK_EQUAL(100, battery_percent_for(4400));
 }
 
 static void the_curve_is_linear_between_points(void)
 {
-    CHECK_EQUAL(55, battery_percent_for(3825));
-    CHECK_EQUAL(5, battery_percent_for(3515));
-    CHECK_EQUAL(95, battery_percent_for(4150));
+    CHECK_EQUAL(53, battery_percent_for(3825));
+    CHECK_EQUAL(2, battery_percent_for(3500));
+    CHECK_EQUAL(7, battery_percent_for(3600));
+    CHECK_EQUAL(95, battery_percent_for(4110));
 }
 
 static void a_new_gauge_knows_nothing(void)
@@ -40,10 +43,10 @@ static void one_reading_gives_a_level(void)
 {
     BatteryGauge gauge;
     battery_gauge_init(&gauge);
-    battery_gauge_add(&gauge, raw_for(3800));
+    battery_gauge_add(&gauge, raw_for(3860));
     CHECK(battery_gauge_known(&gauge));
-    CHECK(battery_gauge_millivolts(&gauge) >= 3795 && battery_gauge_millivolts(&gauge) <= 3805);
-    CHECK_EQUAL(50, battery_gauge_percent(&gauge, false));
+    CHECK(battery_gauge_millivolts(&gauge) >= 3855 && battery_gauge_millivolts(&gauge) <= 3865);
+    CHECK_EQUAL(60, battery_gauge_percent(&gauge, false));
 }
 
 static void a_single_odd_reading_moves_the_level_only_a_little(void)
@@ -61,8 +64,8 @@ static void charging_reads_50_mv_lower(void)
 {
     BatteryGauge gauge;
     battery_gauge_init(&gauge);
-    battery_gauge_add(&gauge, raw_for(3850));
-    CHECK_EQUAL(50, battery_gauge_percent(&gauge, true));
+    battery_gauge_add(&gauge, raw_for(3910));
+    CHECK_EQUAL(60, battery_gauge_percent(&gauge, true));
 }
 
 static void charging_never_shows_full(void)

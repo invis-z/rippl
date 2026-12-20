@@ -5,12 +5,18 @@
 enum {
     FULL_SCALE_MILLIVOLTS = 5000,
     ADC_STEPS = 1024,
-    PERCENT_PER_POINT = 10,
     CHARGING_OFFSET_MILLIVOLTS = 50
 };
 
-static const uint16_t CURVE_MILLIVOLTS[] = {3450, 3580, 3660, 3710, 3750, 3800,
-                                            3850, 3920, 4000, 4100, 4200};
+typedef struct CurvePoint {
+    uint16_t millivolts;
+    uint8_t percent;
+} CurvePoint;
+
+static const CurvePoint CURVE[] = {
+    {3450, 0},  {3550, 5},  {3650, 10}, {3710, 20}, {3750, 30}, {3780, 40},
+    {3810, 50}, {3860, 60}, {3920, 70}, {3980, 80}, {4060, 90}, {4160, 100},
+};
 
 uint32_t battery_millivolts(uint16_t raw)
 {
@@ -24,19 +30,21 @@ bool battery_boot_cutoff(uint32_t millivolts, bool usb_power)
 
 uint8_t battery_percent_for(uint32_t millivolts)
 {
-    size_t points = sizeof CURVE_MILLIVOLTS / sizeof CURVE_MILLIVOLTS[0];
-    if (millivolts <= CURVE_MILLIVOLTS[0]) {
-        return 0;
+    size_t points = sizeof CURVE / sizeof CURVE[0];
+    if (millivolts <= CURVE[0].millivolts) {
+        return CURVE[0].percent;
     }
     for (size_t index = 1; index < points; index++) {
-        uint32_t low = CURVE_MILLIVOLTS[index - 1];
-        uint32_t high = CURVE_MILLIVOLTS[index];
-        if (millivolts <= high) {
-            uint32_t within = (millivolts - low) * PERCENT_PER_POINT / (high - low);
-            return (uint8_t)((index - 1) * PERCENT_PER_POINT + within);
+        CurvePoint low = CURVE[index - 1];
+        CurvePoint high = CURVE[index];
+        if (millivolts <= high.millivolts) {
+            uint32_t within = (millivolts - low.millivolts) *
+                              (uint32_t)(high.percent - low.percent) /
+                              (uint32_t)(high.millivolts - low.millivolts);
+            return (uint8_t)(low.percent + within);
         }
     }
-    return (uint8_t)((points - 1) * PERCENT_PER_POINT);
+    return CURVE[points - 1].percent;
 }
 
 void battery_gauge_init(BatteryGauge *gauge)
