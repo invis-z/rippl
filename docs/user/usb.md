@@ -1,6 +1,6 @@
 # USB
 
-Plugged into a computer, the player is either a pair of drives (Storage) or a sound card (DAC). Settings → System → USB → **Mode** picks the default; with **Ask when connected** on (the default), plugging in asks *Storage*, *DAC*, *Update firmware* or *Charge only* and takes the saved mode after 5 seconds; Back picks *Charge only*. A charger never asks. *Update firmware* restarts the player into rippl-boot's recovery drive ([install](install.md#install-or-update-rippl)).
+Plugged into a computer, the player is either a pair of drives (Storage) or a sound card (DAC). Settings → System → USB → **Mode** picks the default; with **Ask when connected** on (the default), plugging in asks *Storage*, *DAC*, *Update firmware* or *Charge only* and takes the saved mode after 5 seconds without a key press; Back picks *Charge only*. A charger never asks. *Update firmware* restarts the player into rippl-boot's recovery drive ([install](install.md#install-or-update-rippl)).
 
 ## Storage
 

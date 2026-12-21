@@ -113,6 +113,7 @@ typedef struct AppState {
     int prompt_default;
     int prompt_on_back;
     int prompt_result;
+    uint32_t prompt_active_ms;
     FrameDiff frame_diff;
     Fade splash;
     Fade goodbye;

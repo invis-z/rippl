@@ -1035,6 +1035,21 @@ static void a_usb_choice_is_picked_with_play(void)
     CHECK(title_is("Shuffle"));
 }
 
+static void a_key_on_the_usb_choice_restarts_its_countdown(void)
+{
+    start_app_with_library();
+    app_choice_show("Computer found", USB_PROMPT_OPTIONS, 3, 1, 2);
+    uint32_t shown = app_choice_active_ms();
+    wait_ms(1000);
+    CHECK_EQUAL(-1, app_choice_step());
+    CHECK_EQUAL(shown, app_choice_active_ms());
+    dac_press(KEY_VOLUME_UP, KEY_HOLD_MS);
+    dac_release(KEY_VOLUME_UP);
+    CHECK_EQUAL(-1, app_choice_step());
+    CHECK(app_choice_active_ms() >= shown + 1000);
+    app_choice_close();
+}
+
 static void back_on_the_usb_choice_picks_the_back_option(void)
 {
     start_app_with_library();
@@ -4459,6 +4474,7 @@ int main(void)
         TEST_CASE(dac_keys_keep_changing_the_volume_when_held_right_after_a_tap),
         TEST_CASE(dac_keys_leave_on_a_long_back_press_and_then_serve_the_screens_again),
         TEST_CASE(a_usb_choice_is_picked_with_play),
+        TEST_CASE(a_key_on_the_usb_choice_restarts_its_countdown),
         TEST_CASE(back_on_the_usb_choice_picks_the_back_option),
         TEST_CASE(the_usb_choice_lights_the_screen_and_keeps_the_audio_served),
         TEST_CASE(a_usb_setting_toggles_the_prompt_on_usb),

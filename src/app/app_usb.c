@@ -129,6 +129,7 @@ void app_choice_show(const char *title, const StringId *options, int count, int 
                            .theme = app_current_theme()};
     Screen *screen = choice_screen_init(&app.prompt, config);
     app.now_ms = hal_clock_milliseconds();
+    app.prompt_active_ms = app.now_ms;
     screen->enter(screen->context, app.now_ms);
     key_tracker_init(&app.keys, &APP_KEY_CONFIG);
     key_tracker_set_behavior(&app.keys, KEY_PLAY, KEY_BEHAVIOR_PRESS);
@@ -149,6 +150,7 @@ static void follow_prompt_keys(uint32_t now_ms)
     KeyEvent event;
     Screen *screen = &app.prompt.screen;
     while (app.prompt_result < 0 && key_tracker_next_event(&app.keys, &event)) {
+        app.prompt_active_ms = now_ms;
         ScreenAction action = screen->handle_key(screen->context, event, now_ms);
         bool dismissed =
             action.type == SCREEN_ACTION_POP || action.type == SCREEN_ACTION_POP_TO_ROOT;
@@ -172,6 +174,11 @@ int app_choice_step(void)
     app_render((FrameDrawer){.draw = draw_prompt, .context = screen}, false, STRIP_HEIGHT);
     app_light_after_first_frame();
     return app.prompt_result;
+}
+
+uint32_t app_choice_active_ms(void)
+{
+    return app.prompt_active_ms;
 }
 
 void app_choice_close(void)

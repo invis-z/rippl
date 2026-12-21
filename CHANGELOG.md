@@ -17,6 +17,7 @@ The first Rippl release.
 
 - A **Started from backup** notice when rippl-boot had to start the second firmware copy, with the reason the first one failed.
 - **Update firmware** in the USB prompt restarts the player into rippl-boot's recovery drive.
+- A key press restarts the USB prompt's 5-second countdown.
 - 352.8 and 384 kHz WAV, FLAC and ALAC, and 32-bit FLAC and ALAC up to 96 kHz. 32-bit WAV goes to the DAC with all 32 bits.
 - The **DAC** USB mode is a USB Audio Class 2.0 sound card at 44.1–384 kHz and 16, 24 or 32 bits on a high-speed port, with clock feedback to the computer, and Audio Class 1.0 (16-bit at 44.1–96 kHz, 24-bit at 44.1 or 48 kHz) on a full-speed port or with **Always UAC1**. It runs on TinyUSB.
 - Cassette Player, a Now Playing face that turns the screen into the player's window onto a cassette.

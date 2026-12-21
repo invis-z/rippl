@@ -44,7 +44,6 @@ static const StringId USB_CHOICES[USB_CHOICE_COUNT] = {
 
 static UsbState usb_state;
 static uint32_t listen_started_ms;
-static uint32_t ask_started_ms;
 static HalUsbMode usb_mode;
 static bool usb_prompt;
 static bool usb_always_uac1;
@@ -202,7 +201,6 @@ static void start_asking(void)
     stop_listening();
     app_choice_show(i18n_text(STR_USB_PROMPT_TITLE), USB_CHOICES, USB_CHOICE_COUNT, saved_choice(),
                     USB_CHOICE_CHARGE_ONLY);
-    ask_started_ms = hal_clock_milliseconds();
     usb_state = USB_STATE_ASKING;
 }
 
@@ -244,7 +242,7 @@ static void start_chosen_session(int choice)
 static void keep_asking(void)
 {
     int choice = app_choice_step();
-    bool timed_out = hal_clock_milliseconds() - ask_started_ms >= ASK_TIMEOUT_MS;
+    bool timed_out = hal_clock_milliseconds() - app_choice_active_ms() >= ASK_TIMEOUT_MS;
     if (choice < 0 && !timed_out) {
         return;
     }
