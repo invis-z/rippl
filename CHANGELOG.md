@@ -62,6 +62,7 @@ The first Rippl release.
 
 ### Fixed
 
+- USB connects cleanly after a restart that left the USB controller running: the player disconnects it first.
 - FLAC files starting with an ID3 tag play.
 - Corrupt FLAC and library files can no longer overflow the decoder or reader.
 - The big scroll letter is drawn sharp from a 64 px font.

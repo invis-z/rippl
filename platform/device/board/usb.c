@@ -49,8 +49,17 @@ void usb_silence_audio(void)
     gpio_output(DAC_POWER, false);
 }
 
+static bool usb_core_running(void)
+{
+    return cru_clock_on(GATE_USB_A) && cru_clock_on(GATE_USB_B) && !cru_reset_held(RESET_USB_A) &&
+           !cru_reset_held(RESET_USB_B) && !cru_reset_held(RESET_USB_C);
+}
+
 void usb_power_up(void)
 {
+    if (usb_core_running()) {
+        usb_power_down();
+    }
     cru_gate(GATE_USB_A, true);
     cru_gate(GATE_USB_B, true);
     cru_reset(RESET_USB_B, false);

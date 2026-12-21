@@ -16,6 +16,22 @@ static void write_masked_bit(uint32_t base, uint32_t id, bool set)
     register_write(CRU_BASE + base + 4u * (id / BITS_PER_REGISTER), value);
 }
 
+static bool read_bit(uint32_t base, uint32_t id)
+{
+    uint32_t value = register_read(CRU_BASE + base + 4u * (id / BITS_PER_REGISTER));
+    return (value & (1u << (id % BITS_PER_REGISTER))) != 0u;
+}
+
+bool cru_clock_on(uint32_t id)
+{
+    return !read_bit(CRU_GATE_BASE, id);
+}
+
+bool cru_reset_held(uint32_t id)
+{
+    return read_bit(CRU_RESET_BASE, id);
+}
+
 void cru_gate(uint32_t id, bool clock_on)
 {
     write_masked_bit(CRU_GATE_BASE, id, !clock_on);
