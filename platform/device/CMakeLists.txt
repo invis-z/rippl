@@ -1,3 +1,5 @@
+set(CMAKE_C_STANDARD_LIBRARIES "-lc_nano ${CMAKE_C_STANDARD_LIBRARIES}")
+
 add_executable(rippl_device
     board/audio.c
     board/bluetooth.c
@@ -16,7 +18,6 @@ add_executable(rippl_device
     board/i2c.c
     board/language.c
     board/input.c
-    board/libc.c
     board/main.c
     board/mmc.c
     board/overlay.c
@@ -39,7 +40,6 @@ set(RIPPL_CORE1_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/core1/core1.ld)
 add_executable(rippl_core1
     core1/main.c
     core1/startup.c
-    board/libc.c
 )
 set_target_properties(rippl_core1 PROPERTIES
     SUFFIX .elf
@@ -56,7 +56,6 @@ add_executable(rippl_core1_mp3
     core1/mp3_main.c
     core1/startup.c
     core1/no_heap.c
-    board/libc.c
 )
 set(RIPPL_CORE1_MP3_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/core1/core1_mp3.ld)
 set_target_properties(rippl_core1_mp3 PROPERTIES
@@ -81,7 +80,6 @@ add_custom_command(
 add_executable(rippl_core1_aac
     core1/aac_main.c
     core1/startup.c
-    board/libc.c
 )
 set(RIPPL_CORE1_AAC_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/core1/core1_aac.ld)
 set_target_properties(rippl_core1_aac PROPERTIES
@@ -107,7 +105,6 @@ add_executable(rippl_core1_opus
     core1/opus_main.c
     core1/startup.c
     core1/no_heap.c
-    board/libc.c
 )
 set(RIPPL_CORE1_OPUS_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/core1/core1_opus.ld)
 set_target_properties(rippl_core1_opus PROPERTIES
@@ -132,7 +129,6 @@ add_custom_command(
 add_executable(rippl_core1_fit
     core1/fit_main.c
     core1/startup.c
-    board/libc.c
     ${PROJECT_SOURCE_DIR}/src/dsp/equalizer_fit.c
     ${PROJECT_SOURCE_DIR}/src/dsp/equalizer_band.c
 )
@@ -301,7 +297,7 @@ set_target_properties(rippl_device PROPERTIES
     SUFFIX .elf
     LINK_DEPENDS ${RIPPL_DEVICE_LINKER_SCRIPT}
 )
-set_source_files_properties(board/libc.c board/startup.c PROPERTIES
+set_source_files_properties(board/startup.c PROPERTIES
     COMPILE_OPTIONS "-fno-builtin;-fno-tree-loop-distribute-patterns;-fno-lto"
 )
 if(CMAKE_CROSSCOMPILING)

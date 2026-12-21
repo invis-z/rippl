@@ -5,7 +5,7 @@ Rippl builds with CMake. One tree produces the firmware, an SDL2 simulator for m
 ## Requirements
 
 - CMake 3.25 or later, a C11 compiler (Clang or GCC) and SDL2 for the simulator.
-- Arm's GNU toolchain (`arm-none-eabi-gcc` with newlib) for the firmware.
+- Arm's GNU toolchain (`arm-none-eabi-gcc` with newlib) for the firmware. The firmware takes only newlib-nano's memory and string functions (`memcpy`, `memset`, `strlen` and the like); it has no heap, `printf` or system calls.
 - Python 3 with `tools/requirements.txt` (images, fonts, language packs).
 - `clang-format` for the formatting check.
 
