@@ -5,7 +5,7 @@ A theme sets Rippl's colours, the shape of its rows and bars, its spacing, and o
 ## Using a theme file
 
 1. Make a folder called `Themes` at the top of the player's internal drive.
-2. Copy the `.rippltheme` file into it.
+2. Copy the `.rippltheme` file into it, or add it with [Tide](tide.md).
 3. On the player, pick it in Settings → Display → Theme. Theme files come after the built-in themes.
 
 - The list shows up to 8 theme files, each under its file name. Rename the file to rename the theme.

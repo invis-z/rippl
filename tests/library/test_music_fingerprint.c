@@ -336,6 +336,27 @@ static void incomplete_fingerprints_never_match(void)
     CHECK(!music_fingerprints_match(broken, broken));
 }
 
+static void tide_works_out_the_same_fingerprint(void)
+{
+    memset(&tree, 0, sizeof tree);
+    add("/", "Rock", true, 0, 1);
+    add("/Rock", "Álbum", true, 0, 2);
+    add("/Rock/Álbum", "01.flac", false, 31000000, 100);
+    add("/Rock/Álbum", "Cover.JPG", false, 80000, 102);
+    add("/Rock/Álbum", "notes.txt", false, 9, 103);
+    add("/", "Books", true, 0, 3);
+    add("/Books", "One.m4b", false, 4000, 104);
+    add("/", "Mix.m3u8", false, 400, 105);
+    add("/", "System Volume Information", true, 0, 4);
+    FolderRoles roles = folder_roles_defaults();
+    CHECK(folder_roles_set(&roles, folder_roles_key("Books"), FOLDER_ROLE_AUDIOBOOKS));
+    MusicFingerprint print = fingerprint_with(&roles);
+    CHECK(print.complete);
+    CHECK_EQUAL(3411820533u, print.first);
+    CHECK_EQUAL(3414444162u, print.second);
+    CHECK_EQUAL(7u, print.entries);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -360,6 +381,7 @@ int main(void)
         TEST_CASE(leaving_a_folder_out_changes_it),
         TEST_CASE(only_a_top_level_folder_is_left_out),
         TEST_CASE(changing_a_folder_role_changes_the_fingerprint),
+        TEST_CASE(tide_works_out_the_same_fingerprint),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

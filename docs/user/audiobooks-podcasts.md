@@ -24,3 +24,5 @@ Podcasts/
 - Only the top-level folders count: the same names deeper down are music. On a card the player has already used, set a new folder to Audiobooks or Podcasts in Settings → Library → Folders ([library](library.md#music-folders)).
 
 Playback speed can't be changed yet.
+
+[Tide](tide.md) lists your bookmarks on a computer. `tide bookmarks E: --finished` prints the books and episodes you finished, one path to a line, for example to delete played podcasts in a script.

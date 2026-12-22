@@ -16,6 +16,7 @@
 | [USB](user/usb.md) | Copying music and DAC |
 | [Bluetooth](user/bluetooth.md) | Pairing and using headphones |
 | [Audiobooks and podcasts](user/audiobooks-podcasts.md) | Shelves, bookmarks and chapters |
+| [Tide](user/tide.md) | Preparing the card and the internal drive on a computer |
 | [Troubleshooting](user/troubleshooting.md) | Errors, failed installs, reporting problems |
 | [Known issues](user/known-issues.md) | What's untested, limited or missing |
 
@@ -23,7 +24,7 @@
 
 | Page | Covers |
 |---|---|
-| [Building](development/building.md) | Toolchains, presets, tests, the simulator |
+| [Building](development/building.md) | Toolchains, presets, tests, the simulator, packaging Tide |
 | [Testing on a player](development/device-testing.md) | Installing builds, checks, Diagnostics |
 | [USB recovery](development/recovery.md) | rippl-boot recovery, and FiiO's recovery mode for players without rippl-boot |
 | [Library internals](development/library-internals.md) | Scanning, tags, building, covers and their tests |

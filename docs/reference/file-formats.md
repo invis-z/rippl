@@ -23,16 +23,16 @@ Every binary file, A/B slot and shard header sector starts with the same 8-byte 
 
 | Path | Magic | Pre-allocated | Written by | Holds |
 |---|---|---|---|---|
-| `/.rippl/manifest.bin` | `RPMN` | 8,192 B (A/B 2 × 4 KiB) | Player | Segment store root, stream/region map and music fingerprint |
-| `/.rippl/settings.bin` | `RPST` | 2,048 B (A/B 2 × 1 KiB) | Player | Settings, folder roles, active theme and EQ, Bluetooth pairings |
+| `/.rippl/manifest.bin` | `RPMN` | 8,192 B (A/B 2 × 4 KiB) | Player, Tide | Segment store root, stream/region map and music fingerprint |
+| `/.rippl/settings.bin` | `RPST` | 2,048 B (A/B 2 × 1 KiB) | Player, Tide | Settings, folder roles, active theme and EQ, Bluetooth pairings |
 | `/.rippl/queue.bin` | `RPQU` | 1,024 B | Player | Up Next queue (up to 100 path IDs) |
 | `/.rippl/resume.bin` | `RPRS` | 512 B | Player | Active playback queue and position (event-only saves) |
 | `/.rippl/rippl.log` | *(text)* | 512 B initial | Player | 512 B CRC-32 status banner + errors, recovery logs and debug timings |
-| `/.rippl/library/Lnnnn.BIN` | `RPLB` *(stream 0)* | 1 MiB (on demand) | Player | Pool 0 segments: library index, album table, bookmark table, scan cache A/B, scratch |
-| `/.rippl/covers/Cnnnn.BIN` | `RPCV` | 4 MiB (on demand) | Player | Pool 1 segments: 512 B header + 132 sector-aligned covers (`31,744 B` each) |
-| `/.rippl/bookmarks/Bnnnn.BIN` | `RPBK` | 16,896 B (on demand) | Player | 512 B header + 512 × 32 B audiobook and podcast bookmark records |
-| `/.rippl/equaliser/map.bin` | `RPEM` | 512 B | Player | Preset curve key to fit slot map (100 slots) |
-| `/.rippl/equaliser/Enn.BIN` | `RPEF` | 4,096 B (on demand) | Player | Fitted EQ filter stages per sample rate (`E00.BIN`–`E99.BIN`) |
+| `/.rippl/library/Lnnnn.BIN` | `RPLB` *(stream 0)* | 1 MiB (on demand) | Player, Tide | Pool 0 segments: library index, album table, bookmark table, scan cache A/B, scratch |
+| `/.rippl/covers/Cnnnn.BIN` | `RPCV` | 4 MiB (on demand) | Player, Tide | Pool 1 segments: 512 B header + 132 sector-aligned covers (`31,744 B` each) |
+| `/.rippl/bookmarks/Bnnnn.BIN` | `RPBK` | 16,896 B (on demand) | Player, Tide | 512 B header + 512 × 32 B audiobook and podcast bookmark records |
+| `/.rippl/equaliser/map.bin` | `RPEM` | 512 B | Player, Tide | Preset curve key to fit slot map (100 slots) |
+| `/.rippl/equaliser/Enn.BIN` | `RPEF` | 4,096 B (on demand) | Player, Tide | Fitted EQ filter stages per sample rate (`E00.BIN`–`E99.BIN`) |
 | `/:internal/Themes/*.rippltheme` | `RPTH` | Variable (read-only) | Theme packer | Theme packages (colours, boxes, spacing, icons, wallpapers, scenes) |
 | `/:internal/Languages/*.bin` | `RPLN` | ≤ 16 KiB (read-only) | `lang_pack.py`, Built-in | Language translation packs |
 

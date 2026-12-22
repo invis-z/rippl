@@ -14,7 +14,12 @@ from mutagen.mp4 import MP4, MP4Cover
 from mutagen.oggopus import OggOpus
 
 import check_cover_decode
-import cover_export
+from tide import art
+from tide.actions import Job
+from tide.card import Volume
+from tide.hashes import WORD
+from tide.kinds import DriveRoot
+from tide.sync import sync
 
 RECORD_BYTES = check_cover_decode.RECORD_BYTES
 TOOL_COUNTS = re.compile(r"(\d+) covers, (\d+) reused, \d+ missing, (\d+) of (\d+) files kept")
@@ -164,7 +169,7 @@ def check(covers, expected):
         if record is None:
             failures.append(f"{album}: no cover")
             continue
-        reference = check_cover_decode.reference_record(cover_export.load_image(data))
+        reference = check_cover_decode.reference_record(art.open_image(data))
         mean, worst, p99 = check_cover_decode.compare(record, reference)
         print(f"{album}: mean {mean:.2f}, 99% {p99}, worst {worst}")
         if mean > 4.0 or p99 > 48:
@@ -191,6 +196,30 @@ def reuse_failures(tool, music, output):
     return []
 
 
+class SimulatorVolume(Volume):
+    def stamp(self, info):
+        return info.st_mtime_ns // 10 ** 9 & WORD
+
+
+def tide_failures(tool, music, output, card):
+    shutil.copytree(music, card)
+    (card / ".rippl").mkdir()
+    sync(Job(), DriveRoot(card, SimulatorVolume("FAT32")), eq=False, fingerprint=False)
+    compared = subprocess.run([str(tool), "--compare", str(output), str(card)],
+                              capture_output=True, text=True)
+    print(f"tide: {compared.stdout.strip()}")
+    failures = [] if compared.returncode == 0 else ["Tide's library differs from the player's"]
+    result = run_tool(tool, card, card)
+    counts = TOOL_COUNTS.search(result.stdout)
+    if result.returncode != 0 or counts is None:
+        return failures + ["the player couldn't rebuild a card Tide synced"]
+    covers, reused, kept, files = map(int, counts.groups())
+    if covers != reused or kept != files:
+        failures.append(f"after Tide the player kept {reused} of {covers} covers and "
+                        f"{kept} of {files} files")
+    return failures
+
+
 def parse_arguments(argv):
     parser = argparse.ArgumentParser(description="Check covers built on the device side")
     parser.add_argument("--tool", type=Path, required=True)
@@ -210,6 +239,7 @@ def main(argv=None):
         return 1
     failures = check(read_dump((output / "covers.dump").read_bytes()), expected)
     failures += reuse_failures(arguments.tool, music, output)
+    failures += tide_failures(arguments.tool, music, output, arguments.work / "tide")
     for failure in failures:
         print(f"FAIL {failure}", file=sys.stderr)
     return 1 if failures else 0

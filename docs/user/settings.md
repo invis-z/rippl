@@ -77,7 +77,7 @@ Selecting **Ask when connected** or **Always UAC1** switches it on or off.
 
 ### Languages
 
-Japanese, Korean, German, French, Spanish, Italian, Portuguese, Dutch, Swedish, Danish, Norwegian, Finnish, Russian, Ukrainian, Polish and Indonesian are packs on the internal drive: copy `<code>.bin`, for example `de.bin` for German, into a `Languages` folder there. The build packs them into `build/host/lang/packs`. Settings → Language lists what it finds. A change applies after a restart. Song, artist and album names are never translated.
+Japanese, Korean, German, French, Spanish, Italian, Portuguese, Dutch, Swedish, Danish, Norwegian, Finnish, Russian, Ukrainian, Polish and Indonesian are packs on the internal drive. Install them with [Tide](tide.md), or copy `<code>.bin`, for example `de.bin` for German, from the release's `rippl-languages.zip` into a `Languages` folder there. Settings → Language lists what it finds. A change applies after a restart. Song, artist and album names are never translated.
 
 ### Clock
 

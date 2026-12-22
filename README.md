@@ -19,6 +19,8 @@ Rippl gives the Echo Mini an iPod-style Cover Flow browser, a music library buil
 - **USB:** both drives as mass storage, or a USB DAC up to 384 kHz.
 - **And more:** portrait mode, 13 themes, a clock with daylight saving, 18 languages, CJK names, screen-off controls, and updates by copying a file to [rippl-boot](https://github.com/invis-z/rippl-boot)'s recovery drive.
 
+[Tide](docs/user/tide.md) prepares a card on a Windows, macOS or Linux computer, so the player skips its own scan. It hasn't been tested on a real card yet.
+
 ## Getting started
 
 1. Read the [installation guide](docs/user/install.md), install [rippl-boot](https://github.com/invis-z/rippl-boot), then install `RIPPL.UF2` through its recovery drive.
@@ -44,7 +46,7 @@ The first line builds the simulator and runs the tests; the second builds the fi
 | `platform/device/` | The firmware: board drivers, core 1 decoder programs, overlays |
 | `platform/sim/` | The SDL2 simulator |
 | `tests/` | Host tests, run with `ctest` |
-| `tools/` | Image, font and language pack builders, the PC indexer |
+| `tools/` | Image, font and language pack builders, Tide |
 | `assets/` | Fonts, translations, artwork |
 | `docs/` | [Documentation](docs/README.md) |
 

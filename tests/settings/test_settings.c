@@ -1,3 +1,4 @@
+#include <stdio.h>
 #include <string.h>
 
 #include "check.h"
@@ -122,6 +123,21 @@ static void defaults_are_comfortable(void)
     CHECK_EQUAL(0, settings.folder_roles.count);
     CHECK_EQUAL(2, settings_option_count(OPTION_PLAY_MODE_ICONS));
     CHECK_EQUAL(PLAY_MODE_ICONS_OFF, settings.options[OPTION_PLAY_MODE_ICONS]);
+}
+
+static void tide_starts_a_card_with_the_same_settings(void)
+{
+    uint8_t tides[SETTINGS_SLOT_SIZE] = {0};
+    FILE *file = fopen(RIPPL_FIXTURE_DIR "/settings_at_first.bin", "rb");
+    CHECK(file != NULL);
+    if (file != NULL) {
+        CHECK_EQUAL(sizeof tides, fread(tides, 1, sizeof tides, file));
+        fclose(file);
+    }
+    Settings settings = settings_defaults();
+    uint8_t slot[SETTINGS_SLOT_SIZE];
+    settings_encode_slot(&settings, 1, slot);
+    CHECK(memcmp(tides, slot, sizeof slot) == 0);
 }
 
 static void slot_survives_a_round_trip(void)
@@ -281,6 +297,7 @@ int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(defaults_are_comfortable),
+        TEST_CASE(tide_starts_a_card_with_the_same_settings),
         TEST_CASE(slot_survives_a_round_trip),
         TEST_CASE(corrupted_and_out_of_range_slots_are_rejected),
         TEST_CASE(an_old_hi_res_dac_choice_reads_as_dac),

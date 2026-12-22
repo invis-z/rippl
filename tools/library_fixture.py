@@ -2,13 +2,14 @@ import argparse
 import sys
 from pathlib import Path
 
-from library_index import RawPlaylist, TrackInfo, build_library, encode_library
+from tide import card, tags
+from tide.library import PlaylistFile, Track, build, encode
 
 FIXTURE_DURATION_MS = 60000
 
 
 def make_track(path, title, artist, album_artist, album, genre, year, disc, number):
-    return TrackInfo(path=path, title=title, artist=artist, album_artist=album_artist,
+    return Track(path=path, title=title, artist=artist, album_artist=album_artist,
                      album=album, genre=genre, year=year, disc=disc, number=number,
                      duration_ms=FIXTURE_DURATION_MS)
 
@@ -35,13 +36,13 @@ FIXTURE_TRACKS = [
 
 
 FIXTURE_PLAYLISTS = [
-    RawPlaylist("Road Trip", "Playlists", [
+    PlaylistFile("Road Trip", "Playlists", [
         "../acloudyskye/This Won't Be The Last Time/01 - Shoots.flac",
         "../AC DC/Back In Black/1-01 - Hells Bells.flac",
         "../Missing/Gone.flac",
         "../Björk/Homogenic/02 - Jóga.flac",
     ]),
-    RawPlaylist("Weekend", "Playlists", [
+    PlaylistFile("Weekend", "Playlists", [
         "../AC DC/Back In Black/1-01 - Hells Bells.flac",
         "../AC DC/Back In Black/1-02 - Shoot to Thrill.flac",
         "../Björk/Homogenic/01 - Hunter.flac",
@@ -52,37 +53,43 @@ FIXTURE_PLAYLISTS = [
 
 
 def fixture_bytes():
-    return encode_library(build_library(FIXTURE_TRACKS, FIXTURE_PLAYLISTS))
+    return encode(build(FIXTURE_TRACKS, FIXTURE_PLAYLISTS))
 
 
 def tracks_only_bytes():
-    return encode_library(build_library(FIXTURE_TRACKS))
+    return encode(build(FIXTURE_TRACKS))
 
 
-def parse_arguments():
-    parser = argparse.ArgumentParser(description="Write the small library used by the C tests")
-    parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--tracks-only-output", type=Path, required=True)
-    parser.add_argument("--check", action="store_true",
-                        help="fail if the committed fixture differs from a fresh build")
-    return parser.parse_args()
+def folder_bytes(folder):
+    volume, roles = card.Volume(), card.roles_at_first(folder, card.Volume())
+    tracks, playlists = [], []
+    for file in card.music_files(folder, volume, roles, card.AUDIO_SUFFIXES):
+        try:
+            tracks.append(tags.read_track(Path(file.path), file.relative.decode(), file.kind))
+        except Exception as error:
+            print(f"skipped {file.relative.decode()}: {error}", file=sys.stderr)
+    for file in card.music_files(folder, volume, roles, card.PLAYLIST_SUFFIXES):
+        playlists.append(tags.read_playlist(Path(file.path), file.relative.decode()))
+    return encode(build(tracks, playlists))
 
 
 def main():
-    arguments = parse_arguments()
-    outputs = {arguments.output: fixture_bytes(),
-               arguments.tracks_only_output: tracks_only_bytes()}
-    if arguments.check:
-        stale = [path for path, data in outputs.items()
-                 if not path.exists() or path.read_bytes() != data]
-        for path in stale:
-            print(f"out of date: {path}")
-        return 1 if stale else 0
-    for path, data in outputs.items():
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(data)
-        print(f"wrote {len(data):,} bytes to {path}")
-    return 0
+    parser = argparse.ArgumentParser(description="Write the libraries used by the C tests")
+    parser.add_argument("--fixtures", type=Path, required=True)
+    parser.add_argument("--check", action="store_true",
+                        help="fail if a committed library differs from a fresh build")
+    arguments = parser.parse_args()
+    folder = arguments.fixtures
+    outputs = {"small_library.db": fixture_bytes(), "small_library_tracks.db": tracks_only_bytes(),
+               "tags_library.db": folder_bytes(folder / "tags"),
+               "scan_music.db": folder_bytes(folder / "scan_music")}
+    stale = [name for name, data in outputs.items()
+             if not (folder / name).exists() or (folder / name).read_bytes() != data]
+    for name in stale:
+        if not arguments.check:
+            (folder / name).write_bytes(outputs[name])
+        print(f"{'out of date' if arguments.check else 'wrote'}: {name}")
+    return 1 if stale and arguments.check else 0
 
 
 if __name__ == "__main__":

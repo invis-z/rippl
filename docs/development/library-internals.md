@@ -1,6 +1,6 @@
 # Library internals
 
-How the player turns a card into the library described in [file formats](../reference/file-formats.md), and how that's tested. The PC indexer (`tools/library_index.py`) and the device builder (`src/library`) must produce libraries that mean the same, field by field.
+How the player turns a card into the library described in [file formats](../reference/file-formats.md), and how that's tested. Tide (`tools/tide`) and the device builder (`src/library`) must produce libraries that mean the same, field by field.
 
 ## Scanning
 
@@ -80,14 +80,30 @@ For each album, the cover is the embedded picture of the first of its first four
 
 A rescan walks the new and old libraries' album keys side by side: an album whose key and stamp match keeps its slot, new or changed art is decoded and appended, and slots of albums that are gone become garbage. When more than a quarter of the slots are garbage, the next rescan copies the live covers into the other stream without decoding. A full card leaves new albums without art and keeps the rest.
 
+## Tide
+
+Tide writes the same store from a computer. Each action is one decorated function in `tools/tide` (`sync.py`, `folders.py`, `bookmarks.py`, `eq.py`, `languages.py`, `themes.py`), listed in `catalogue.py`. Its parameters are annotated with kinds from `kinds.py`, and each kind defines both how a value is typed in a command and how it's chosen on a form, so `command.py` and `screens.py` name no action and neither can have an option the other lacks. Actions report through a `Job` and return a `Result`; they never print or ask.
+
+| Module | Job |
+|---|---|
+| `card.py` | Walks the card as the player does; file times, folder roles and the fingerprint |
+| `tags.py`, `skim.py` | Reads tags with mutagen, skipping the pictures inside files |
+| `library.py`, `records.py` | Builds and writes the library and the scan records |
+| `art.py`, `covers.py` | Finds, scales and stamps covers, keeping those that didn't change |
+| `store.py` | The manifest and segments |
+| `eq_*.py` | Reads and fits EQ presets |
+
+`tests/fixtures/settings_at_first.bin` and the tree in `test_music_fingerprint` are checked from both sides, so the player and Tide can't drift apart.
+
 ## Tests
 
 | Test | Checks |
 |---|---|
-| `test_library_builder` | Fixture and random libraries against the PC indexer, field by field; 20,000 tracks in the player's memory; every track found by path ID |
+| `test_library_builder` | Fixture and random libraries against Tide's, field by field; 20,000 tracks in the player's memory; every track found by path ID |
 | `test_large_library` | 250,000 tracks through segment scratch into a stream, within 360 KB of RAM |
 | `test_library_scan` | The fixtures scanned twice (the second opens no file), with folders left out, and with a full card |
 | `test_segment_store` | Power cut at every write, with torn writes |
 | `test_cover_build`, `test_covers` | Cover reuse, replacement, removal, compaction and a full card |
-| `cover_build_matches_reference` | Covers for real art against Pillow, and every cover kept by a second build |
-| `tags_library_up_to_date` | `tests/fixtures/tags_library.db` matches a fresh PC index |
+| `cover_build_matches_reference` | Covers for real art against Pillow, every cover kept by a second build, and a card Tide synced against the player's own build |
+| `library_fixtures_up_to_date` | The libraries in `tests/fixtures` match what Tide builds |
+| `eq_fit_matches_player` | Tide's EQ fits are read by the player and never worse than its own |

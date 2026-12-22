@@ -45,6 +45,11 @@ Rippl is early firmware made by one person and tested on one player. Read this b
 - A language change needs a restart.
 - Some text stays English: the early Battery low notice, the panic screen, the drive names, the `Audiobooks` and `Podcasts` folder names, fallback names such as Unknown Artist, and Diagnostics' abbreviations.
 
+## Tide
+
+- Tide hasn't been tested on a real card yet.
+- On FAT32 cards synced from a Mac or Linux the player may scan again, because the file times can differ.
+
 ## Not there yet
 
 - ReplayGain, playback speed, HE-AAC, APE and DSD.

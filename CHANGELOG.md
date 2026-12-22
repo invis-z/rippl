@@ -11,7 +11,7 @@ The first Rippl release.
 - **Files move from `/.echo` to `/.rippl`.** The first start sets the card up again: settings, the equaliser, resume, Up Next, favourites, bookmarks, Bluetooth devices, music folder choices and the library start fresh. Old `/.echo` files can be deleted.
 - **Rippl runs only under [rippl-boot](https://github.com/invis-z/rippl-boot).** Install rippl-boot first, then copy `RIPPL.UF2` to its recovery drive `RIPPLBOOT`. FiiO's updater and EchoPod can't install Rippl, and going back to FiiO uses rippl-boot's tools ([install](docs/user/install.md)).
 - **The Now Playing face is part of the theme.** Settings → Display → Now Playing is gone: copy the Mixtape, Turntable or Cassette Player theme to `Themes` on the internal drive and choose it under Theme ([themes](docs/user/themes.md#face-themes)).
-- **Only English and Simplified Chinese are built in.** Copy your language's pack to `Languages` on the internal drive first ([languages](docs/user/settings.md)), or the player starts in English.
+- **Only English and Simplified Chinese are built in.** Install your language's pack with [Tide](docs/user/tide.md) or copy it to `Languages` on the internal drive first ([languages](docs/user/settings.md)), or the player starts in English.
 
 ### Added
 
@@ -22,6 +22,7 @@ The first Rippl release.
 - The **DAC** USB mode is a USB Audio Class 2.0 sound card at 44.1–384 kHz and 16, 24 or 32 bits on a high-speed port, with clock feedback to the computer, and Audio Class 1.0 (16-bit at 44.1–96 kHz, 24-bit at 44.1 or 48 kHz) on a full-speed port or with **Always UAC1**. It runs on TinyUSB.
 - Cassette Player, a Now Playing face that turns the screen into the player's window onto a cassette.
 - **Themes**, ported from EchoPod 0.13.0: `.rippltheme` files in `Themes` on the internal drive change colours, boxes, spacing, icons and the picture behind the lists, and a theme can draw Now Playing and Home from a short scene script. See [themes](docs/user/themes.md).
+- **[Tide](docs/user/tide.md)**, a tool for Windows, macOS and Linux in place of echo-sync: builds the library and covers, sets folder roles, lists bookmarks, fits EQ presets, and installs languages and themes, from its own screens or as commands. Not yet tested on a real card.
 - The selection slides from row to row; held keys still jump.
 - Daylight saving for the clock: Europe, US & Canada, Australia and New Zealand.
 - **DRE** setting for the DACs' dynamic range enhancement.
@@ -58,7 +59,6 @@ The first Rippl release.
 - Music on the player's internal storage is no longer read.
 - The Folders & playlists setting.
 - Setting the clock from the computer.
-- echo-sync, which built the library on a computer, and the bookmark lister.
 
 ### Fixed
 

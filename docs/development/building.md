@@ -6,7 +6,7 @@ Rippl builds with CMake. One tree produces the firmware, an SDL2 simulator for m
 
 - CMake 3.25 or later, a C11 compiler (Clang or GCC) and SDL2 for the simulator.
 - Arm's GNU toolchain (`arm-none-eabi-gcc` with newlib) for the firmware. The firmware takes only newlib-nano's memory and string functions (`memcpy`, `memset`, `strlen` and the like); it has no heap, `printf` or system calls.
-- Python 3 with `tools/requirements.txt` (images, fonts, language packs).
+- Python 3.12 or later with `tools/requirements.txt` (images, fonts, language packs, Tide), and `tools/requirements-build.txt` for packaging Tide.
 - `clang-format` for the formatting check.
 
 ### macOS
@@ -87,3 +87,7 @@ The simulator behaves like the player: on the first start it creates the save fi
 | ≡ | M or Tab |
 | ↩ | Backspace or Escape |
 | Power | P |
+
+## Tide
+
+Run [Tide](../user/tide.md) from the source with `python3 tools/tide`. `python3 tools/package_tide.py` makes it a single file for this computer's system with PyInstaller, in `build/tide`, along with `rippl-languages.zip`. The `tide` workflow does the same for Windows, macOS and Linux and adds the files to a release.

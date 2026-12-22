@@ -3,7 +3,7 @@ import random
 import sys
 from pathlib import Path
 
-from library_index import RawPlaylist, TrackInfo, build_library, encode_library
+from tide.library import PlaylistFile, Track, build, encode
 
 SEED = 20261018
 TRACK_COUNT = 400
@@ -31,7 +31,7 @@ def random_path(rng, index):
 
 def random_track(rng, index):
     artist = rng.choice(ARTISTS)
-    return TrackInfo(path=random_path(rng, index), title=rng.choice(TITLES), artist=artist,
+    return Track(path=random_path(rng, index), title=rng.choice(TITLES), artist=artist,
                      album_artist=rng.choice([artist, artist, "Various Artists", rng.choice(ARTISTS)]),
                      album=rng.choice(ALBUMS), genre=rng.choice(GENRES),
                      year=rng.choice([0, 0, 1976, 1980, 1997, 1999, 2001, 2025]),
@@ -79,7 +79,7 @@ def playlists(track_list):
         folder = rng.choice(["", "Playlists", "Music/Lists", "a"])
         entries = [entry_for(rng, rng.choice(track_list).path, folder)
                    for _ in range(rng.randint(0, 25))]
-        result.append(RawPlaylist(rng.choice(PLAYLIST_NAMES), folder, entries))
+        result.append(PlaylistFile(rng.choice(PLAYLIST_NAMES), folder, entries))
     return result
 
 
@@ -105,9 +105,9 @@ def outputs(directory):
     track_list = tracks()
     raw_playlists = playlists(track_list)
     return {directory / "tracks.tsv": tsv(track_list),
-            directory / "library.db": encode_library(build_library(track_list)),
+            directory / "library.db": encode(build(track_list)),
             directory / "with_playlists.tsv": tsv(track_list, raw_playlists),
-            directory / "with_playlists.db": encode_library(build_library(track_list, raw_playlists))}
+            directory / "with_playlists.db": encode(build(track_list, raw_playlists))}
 
 
 def main():

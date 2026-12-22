@@ -66,6 +66,7 @@ foreach(playback_test play_queue resume_state up_next spoken lyrics)
 endforeach()
 
 rippl_add_unit_test(NAME test_settings SOURCES settings/test_settings.c LIBRARIES rippl_settings)
+target_compile_definitions(test_settings PRIVATE RIPPL_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
 rippl_add_unit_test(NAME test_rocker SOURCES settings/test_rocker.c LIBRARIES rippl_settings)
 rippl_add_unit_test(NAME test_equalizer
     SOURCES dsp/test_equalizer.c
@@ -399,6 +400,9 @@ rippl_add_unit_test(NAME test_cover_grid
     SOURCES image/test_cover_grid.c
     LIBRARIES rippl_image
 )
+add_executable(eq_reference_tool sound/eq_reference_tool.c)
+target_link_libraries(eq_reference_tool PRIVATE rippl_dsp rippl_sound rippl_options)
+target_include_directories(eq_reference_tool PRIVATE ${PROJECT_SOURCE_DIR}/src/dsp)
 add_executable(cover_decode_tool image/cover_decode_tool.c)
 target_link_libraries(cover_decode_tool PRIVATE rippl_image rippl_options)
 rippl_add_unit_test(NAME test_fat
@@ -533,6 +537,13 @@ if(EXISTS ${RIPPL_TOOLS_PYTHON})
             --work ${CMAKE_CURRENT_BINARY_DIR}/cover_decode
     )
     set_tests_properties(cover_decode_matches_pillow PROPERTIES TIMEOUT 1200)
+    add_test(NAME eq_fit_matches_player
+        COMMAND ${RIPPL_TOOLS_PYTHON} ${PROJECT_SOURCE_DIR}/tools/check_eq_fit.py
+            --tool $<TARGET_FILE:eq_reference_tool>
+            --presets ${PROJECT_SOURCE_DIR}/tools/tests/eq_presets
+            --work ${CMAKE_CURRENT_BINARY_DIR}/eq_fit
+    )
+    set_tests_properties(eq_fit_matches_player PROPERTIES TIMEOUT 1800)
     add_test(NAME fonts_up_to_date
         COMMAND ${RIPPL_TOOLS_PYTHON} ${PROJECT_SOURCE_DIR}/tools/font_build.py
             --config ${PROJECT_SOURCE_DIR}/assets/fonts/fonts.json
@@ -552,24 +563,6 @@ if(EXISTS ${RIPPL_TOOLS_PYTHON})
             --languages ${PROJECT_SOURCE_DIR}/assets/lang
             --output ${CMAKE_BINARY_DIR}/lang/packs
             --check
-    )
-    add_test(NAME tags_library_up_to_date
-        COMMAND ${CMAKE_COMMAND}
-            -DPYTHON=${RIPPL_TOOLS_PYTHON}
-            -DINDEXER=${PROJECT_SOURCE_DIR}/tools/library_index.py
-            -DMUSIC=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/tags
-            -DEXPECTED=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/tags_library.db
-            -DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/tags_library.db
-            -P ${CMAKE_CURRENT_SOURCE_DIR}/check_library_index.cmake
-    )
-    add_test(NAME scan_music_up_to_date
-        COMMAND ${CMAKE_COMMAND}
-            -DPYTHON=${RIPPL_TOOLS_PYTHON}
-            -DINDEXER=${PROJECT_SOURCE_DIR}/tools/library_index.py
-            -DMUSIC=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/scan_music
-            -DEXPECTED=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/scan_music.db
-            -DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/scan_music.db
-            -P ${CMAKE_CURRENT_SOURCE_DIR}/check_library_index.cmake
     )
     add_test(NAME builder_fixture_up_to_date
         COMMAND ${RIPPL_TOOLS_PYTHON} ${PROJECT_SOURCE_DIR}/tools/builder_fixture.py
@@ -595,10 +588,9 @@ if(EXISTS ${RIPPL_TOOLS_PYTHON})
             --style ${PROJECT_SOURCE_DIR}/.clang-format
             --check
     )
-    add_test(NAME library_fixture_up_to_date
+    add_test(NAME library_fixtures_up_to_date
         COMMAND ${RIPPL_TOOLS_PYTHON} ${PROJECT_SOURCE_DIR}/tools/library_fixture.py
-            --output ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/small_library.db
-            --tracks-only-output ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/small_library_tracks.db
+            --fixtures ${CMAKE_CURRENT_SOURCE_DIR}/fixtures
             --check
     )
 else()
