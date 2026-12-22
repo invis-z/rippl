@@ -2,9 +2,7 @@
 
 #include <stddef.h>
 
-#include "core/resident.h"
-
-RIPPL_RESIDENT const ThemeBoxes THEME_STANDARD_BOXES = {
+const ThemeBoxes THEME_STANDARD_BOXES = {
     .selection = {.fill_top = THEME_COLOR_SELECTION_TOP,
                   .fill_bottom = THEME_COLOR_SELECTION_BACKGROUND,
                   .shine = THEME_COLOR_SELECTION_SHINE,

@@ -2,32 +2,18 @@ ENTRY(device_reset)
 
 MEMORY
 {
-    STATE_RAM (rw) : ORIGIN = 0x03004000, LENGTH = 0x12000
-    BUFFER_RAM (rw) : ORIGIN = 0x03016000, LENGTH = 0x30000
-    LANGUAGE_RAM (rw) : ORIGIN = 0x03046000, LENGTH = 0x4000
-    RESIDENT_RAM (rw) : ORIGIN = 0x0304A000, LENGTH = 0x6000
-    CODE_RAM (rx) : ORIGIN = 0x03050000, LENGTH = 0x30000
-    OVERLAY_RAM (rw) : ORIGIN = 0x03080000, LENGTH = 0x14000
-    GLYPH_RAM (rw) : ORIGIN = 0x03094000, LENGTH = 0xB000
+    DATA_RAM (rw) : ORIGIN = 0x03004000, LENGTH = 0x4C000
+    CODE_RAM (rx) : ORIGIN = 0x03050000, LENGTH = 0x31000
+    OVERLAY_RAM (rw) : ORIGIN = 0x03081000, LENGTH = 0x14000
+    GLYPH_RAM (rw) : ORIGIN = 0x03095000, LENGTH = 0xB000
 }
 
 SECTIONS
 {
-    .resident :
-    {
-        device_resident_start = .;
-        LONG(0) LONG(0) LONG(0) LONG(0)
-        *(.resident .resident.*)
-        *(.rodata.cvt1 .rodata.cvt1.* .rodata.cvt2 .rodata.cvt2.* .rodata.uc437 .rodata.uc437.* .rodata.ExCvt .rodata.ExCvt.*)
-        . = ALIGN(4);
-        device_resident_end = .;
-    } > RESIDENT_RAM
-
     .code :
     {
         KEEP(*(.code_vectors))
         *(.text .text.*)
-        *(.rodata .rodata.*)
         . = ALIGN(4);
         device_code_end = .;
     } > CODE_RAM
@@ -36,7 +22,7 @@ SECTIONS
     {
         *(.data .data.*)
         . = ALIGN(4);
-    } > STATE_RAM AT > CODE_RAM
+    } > DATA_RAM
 
     .bss (NOLOAD) :
     {
@@ -44,26 +30,33 @@ SECTIONS
         *(.bss .bss.*)
         . = ALIGN(4);
         device_bss_end = .;
-    } > STATE_RAM
+    } > DATA_RAM
 
     .noinit (NOLOAD) :
     {
         *(.noinit .noinit.*)
         . = ALIGN(4);
-        device_noinit_end = .;
-    } > STATE_RAM
+    } > DATA_RAM
 
     .buffer_ram (NOLOAD) :
     {
         *(.buffer_ram .buffer_ram.*)
         . = ALIGN(4);
-    } > BUFFER_RAM
+    } > DATA_RAM
 
     .language_ram (NOLOAD) :
     {
         *(.language_ram .language_ram.*)
         . = ALIGN(4);
-    } > LANGUAGE_RAM
+    } > DATA_RAM
+
+    .constants :
+    {
+        device_constants_start = .;
+        *(.rodata .rodata.*)
+        . = ALIGN(4);
+        device_constants_end = .;
+    } > DATA_RAM
 
     .overlay_ram (NOLOAD) :
     {
@@ -90,5 +83,3 @@ SECTIONS
 ASSERT(ADDR(.code) == 0x03050000, "the code vector table must be at 0x03050000")
 ASSERT(ADDR(.data) == 0x03004000, ".data must start at 0x03004000")
 ASSERT(SIZEOF(.data) == 0, "nothing may be in .data: make initialised globals const")
-ASSERT(device_noinit_end <= 0x03016000, ".data, .bss and .noinit must fit in STATE_RAM")
-ASSERT(ADDR(.resident) == 0x0304A000, "the resident tables must start at 0x0304A000")

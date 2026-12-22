@@ -142,11 +142,11 @@ def font_tables(font):
         return [], []
     glyph_lines, bitmap = glyph_table(font.glyphs)
     tables = [
-        f"RIPPL_RESIDENT static const uint8_t {prefix}_BITMAP[] = {{",
+        f"static const uint8_t {prefix}_BITMAP[] = {{",
         *(list(byte_lines(bitmap)) or ["    0x00,"]),
         "};",
         "",
-        f"RIPPL_RESIDENT static const Glyph {prefix}_GLYPHS[] = {{",
+        f"static const Glyph {prefix}_GLYPHS[] = {{",
         *glyph_lines,
         "};",
         "",
@@ -183,8 +183,7 @@ def header_source(names):
 
 
 def fonts_source(fonts):
-    parts = ['#include "fonts/fonts.h"', "", "#include <stdint.h>", "",
-             '#include "core/resident.h"', ""]
+    parts = ['#include "fonts/fonts.h"', "", "#include <stdint.h>", ""]
     parts += [font_source(font) for font in fonts]
     return "\n".join(parts)
 

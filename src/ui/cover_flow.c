@@ -1,7 +1,5 @@
 #include "ui/cover_flow.h"
 
-#include "core/resident.h"
-
 #include <stdbool.h>
 
 enum {
@@ -120,7 +118,7 @@ enum {
     APPROACH_SHIFT = 16
 };
 
-RIPPL_RESIDENT static const uint16_t APPROACH_FRACTIONS[APPROACH_TABLE_SIZE] = {
+static const uint16_t APPROACH_FRACTIONS[APPROACH_TABLE_SIZE] = {
     0,     3971,  7701,  11205, 14497, 17589, 20494, 23223, 25786, 28195, 30457, 32582, 34579,
     36455, 38217, 39872, 41427, 42887, 44260, 45549, 46760, 47897, 48966, 49970, 50913, 51799,
     52631, 53413, 54148, 54838, 55486, 56095, 56667, 57204, 57709, 58183, 58629, 59047, 59440,

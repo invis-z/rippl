@@ -13,9 +13,6 @@ add_library(rippl_library STATIC
     spoken_path.c
 )
 target_include_directories(rippl_library PUBLIC include)
-if(CMAKE_CROSSCOMPILING)
-    target_compile_definitions(rippl_library PRIVATE RIPPL_RESIDENT_TABLES)
-endif()
 target_link_libraries(rippl_library
     PUBLIC rippl_core
     PRIVATE rippl_options rippl_compact

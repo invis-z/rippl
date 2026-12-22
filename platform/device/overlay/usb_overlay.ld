@@ -2,7 +2,7 @@ ENTRY(USB_OVERLAY_ENTRY)
 
 MEMORY
 {
-    OVERLAY_RAM (rwx) : ORIGIN = 0x03080000, LENGTH = 0x14000
+    OVERLAY_RAM (rwx) : ORIGIN = 0x03081000, LENGTH = 0x14000
 }
 
 SECTIONS
@@ -33,6 +33,6 @@ SECTIONS
     }
 }
 
-ASSERT(ADDR(.overlay) == 0x03080000, "the overlay must start at 0x03080000")
-ASSERT(USB_OVERLAY_ENTRY == 0x03080010, "the entry table must follow the 16-byte header")
+ASSERT(ADDR(.overlay) == 0x03081000, "the overlay must start at 0x03081000")
+ASSERT(USB_OVERLAY_ENTRY == 0x03081010, "the entry table must follow the 16-byte header")
 ASSERT(ADDR(.bss) >= ADDR(.overlay) + SIZEOF(.overlay), "the overlay's .bss must follow its code")

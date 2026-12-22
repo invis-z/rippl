@@ -2,7 +2,6 @@
 
 #include "core/draw_profile.h"
 #include "core/format.h"
-#include "core/resident.h"
 #include "core/string_builder.h"
 #include "face_text.h"
 #include "gfx/strip_cache.h"
@@ -116,7 +115,7 @@ typedef enum OpClass {
 #define SCENE_OP(id, name, kind, count, raw)                                                       \
     (uint8_t)((count) | ((SCENE_KIND_##kind) << OP_KIND_SHIFT) |                                   \
               (OP_CLASS(SCENE_OP_##id) << OP_CLASS_SHIFT)),
-RIPPL_RESIDENT static const uint8_t OP_META[SCENE_OP_COUNT] = {
+static const uint8_t OP_META[SCENE_OP_COUNT] = {
 #include "np_faces/scene_ops.def"
 };
 #undef SCENE_OP
@@ -679,8 +678,8 @@ static void draw_flat(Machine *machine, SceneOp op)
     }
 }
 
-RIPPL_RESIDENT static const char SEPARATOR[] = " \xC2\xB7 ";
-RIPPL_RESIDENT static const char OF[] = " / ";
+static const char SEPARATOR[] = " \xC2\xB7 ";
+static const char OF[] = " / ";
 
 static void write_byline(Machine *machine)
 {

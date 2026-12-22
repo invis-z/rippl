@@ -22,7 +22,7 @@ SEGMENTS_OFFSET = 48
 SEGMENT = struct.Struct("<4I")
 BOOT_SIZE_OFFSET = 112
 HEADER_CRC_OFFSET = 508
-INFO_OFFSET = 0x037E00
+INFO_OFFSET = 0x040E00
 INFO = struct.Struct("<4sIII")
 INFO_MAGIC = b"RINF"
 BOOT_LIMIT = INFO_OFFSET
@@ -38,7 +38,7 @@ UF2_END_OFFSET = 508
 CODE_BASE = 0x03050000
 CODE_OFFSET = HEADER_SIZE
 OVERLAY_OFFSET = 0x041000
-OVERLAY_BASE = 0x03080000
+OVERLAY_BASE = 0x03081000
 OVERLAY_CAPACITY = 0x14000
 OVERLAY_HEADER_SIZE = 16
 OVERLAY_MAGIC = b"ROVL"
@@ -54,11 +54,7 @@ CORE1_MP3_OFFSET = 0x075000
 CORE1_FLAC_OFFSET = 0x096000
 CORE1_AAC_OFFSET = 0x0B7000
 CORE1_OPUS_OFFSET = 0x0D8000
-RESIDENT_OFFSET = 0x038000
-RESIDENT_BASE = 0x0304A000
-RESIDENT_CAPACITY = 0x6000
-RESIDENT_HEADER_SIZE = 16
-RESIDENT_MAGIC = b"RRES"
+PART_HEADER_SIZE = 16
 ASSETS_OFFSET = 0x11A000
 ASSETS_CAPACITY = 0x2000
 ASSETS_HEADER_SIZE = 16
@@ -85,7 +81,6 @@ GLYPH_REGIONS = glyph_regions()
 CODE_LIMIT = OVERLAY_BASE
 DATA_BASE = 0x03004000
 ENTRY_SP = DATA_BASE
-LOADER_START = 0x0304A000
 VECTOR_SIZE = 8
 DEFAULT_VERSION = (0, 9, 0)
 ELF_IDENT = b"\x7fELF\x01\x01"
@@ -100,7 +95,7 @@ SHN_UNDEF = 0
 SHN_ABS = 0xFFF1
 SHF_ALLOC = 2
 SHT_NOBITS = 8
-FIRMWARE_SECTIONS = (".code", ".data", ".bss", ".resident")
+FIRMWARE_SECTIONS = (".code", ".constants", ".data", ".bss")
 
 
 class ImageError(Exception):
@@ -112,7 +107,12 @@ class Firmware:
     code: bytes
     data: bytes
     bss_size: int
-    resident: bytes = b""
+    constants: bytes = b""
+    constants_address: int = 0
+
+    @property
+    def crc(self):
+        return crc32(self.code + self.constants)
 
 
 def crc_table():
@@ -200,17 +200,12 @@ def place_headed(image, code_crc, section):
     content, offset, capacity, magic, label = section
     if not content:
         return 0
-    if len(content) > capacity or len(content) < RESIDENT_HEADER_SIZE:
-        raise ImageError(f"the {label} must be {RESIDENT_HEADER_SIZE} to {capacity:#x} bytes")
-    header = magic + struct.pack("<III", len(content), crc32(content[RESIDENT_HEADER_SIZE:]),
+    if len(content) > capacity or len(content) < PART_HEADER_SIZE:
+        raise ImageError(f"the {label} must be {PART_HEADER_SIZE} to {capacity:#x} bytes")
+    header = magic + struct.pack("<III", len(content), crc32(content[PART_HEADER_SIZE:]),
                                  code_crc)
-    image[offset:offset + len(content)] = header + content[RESIDENT_HEADER_SIZE:]
+    image[offset:offset + len(content)] = header + content[PART_HEADER_SIZE:]
     return offset + len(content)
-
-
-def place_resident(image, code_crc, resident):
-    return place_headed(image, code_crc, (resident, RESIDENT_OFFSET, RESIDENT_CAPACITY,
-                                          RESIDENT_MAGIC, "resident tables"))
 
 
 def place_assets(image, code_crc, assets):
@@ -284,14 +279,11 @@ def glyph_faces_in(image):
 
 
 def check_firmware(firmware):
-    code, data = firmware.code, firmware.data
-    if len(code) % 4 or len(data) % 4:
-        raise ImageError("code and data must be multiples of 4 bytes")
+    code, data, constants = firmware.code, firmware.data, firmware.constants
+    if len(code) % 4 or len(data) % 4 or len(constants) % 4:
+        raise ImageError("code, constants and data must be multiples of 4 bytes")
     if len(code) < VECTOR_SIZE:
         raise ImageError("the code must start with an 8-byte vector table")
-    if firmware.resident and (len(firmware.resident) % 4 or
-                              len(firmware.resident) < RESIDENT_HEADER_SIZE):
-        raise ImageError("the resident tables must start with a 16-byte header, in whole words")
     stack, reset = struct.unpack_from("<II", code)
     if stack != ENTRY_SP:
         raise ImageError(f"the entry stack must be {ENTRY_SP:#010x}")
@@ -301,8 +293,12 @@ def check_firmware(firmware):
         raise ImageError("the reset handler must be inside the code block")
     if CODE_BASE + len(code) > CODE_LIMIT:
         raise ImageError(f"code is {len(code)} bytes and would reach {CODE_LIMIT:#010x}")
-    if DATA_BASE + len(data) + firmware.bss_size > LOADER_START:
-        raise ImageError(f".data and .bss would reach the boot loader at {LOADER_START:#010x}")
+    state_end = DATA_BASE + len(data) + firmware.bss_size
+    if constants:
+        if not state_end <= firmware.constants_address <= CODE_BASE - len(constants):
+            raise ImageError(f"the constants must lie between .bss and {CODE_BASE:#010x}")
+    elif state_end > CODE_BASE:
+        raise ImageError(f".data and .bss would reach the code at {CODE_BASE:#010x}")
 
 
 def text_field(text, name, size):
@@ -327,19 +323,21 @@ def check_version(version):
 
 
 def segments_for(firmware):
-    code, data = firmware.code, firmware.data
+    code, constants, data = firmware.code, firmware.constants, firmware.data
     segments = [(CODE_OFFSET, CODE_BASE, len(code), len(code))]
-    data_offset = round_up(CODE_OFFSET + len(code), 4)
-    boot_size = CODE_OFFSET + len(code)
-    if data:
-        boot_size = data_offset + len(data)
+    constants_offset = CODE_OFFSET + len(code)
+    data_offset = constants_offset + len(constants)
+    boot_size = data_offset + len(data)
+    if constants:
+        segments.append((constants_offset, firmware.constants_address, len(constants),
+                         len(constants)))
     if len(data) + firmware.bss_size:
         segments.append((data_offset if data else 0, DATA_BASE, len(data),
                          len(data) + firmware.bss_size))
     if boot_size > BOOT_LIMIT:
-        raise ImageError(f"code and data end at {boot_size:#x}, past the boot limit "
+        raise ImageError(f"the loaded parts end at {boot_size:#x}, past the boot limit "
                          f"{BOOT_LIMIT:#x}")
-    return segments, data_offset, boot_size
+    return segments, boot_size
 
 
 def write_header(image, firmware, build_tag, segments, boot_size, image_size):
@@ -360,16 +358,14 @@ def build_image(firmware, build_tag, date, overlay=b"", core1_mp3=b"", core1_fla
     check_firmware(firmware)
     check_version(version)
     text_field(build_tag, "build tag", BUILD_TAG_SIZE)
-    segments, data_offset, boot_size = segments_for(firmware)
+    segments, boot_size = segments_for(firmware)
     image = bytearray(IMAGE_LIMIT)
-    image[CODE_OFFSET:CODE_OFFSET + len(firmware.code)] = firmware.code
-    image[data_offset:data_offset + len(firmware.data)] = firmware.data
+    image[CODE_OFFSET:boot_size] = firmware.code + firmware.constants + firmware.data
     major, minor, patch = version
     INFO.pack_into(image, INFO_OFFSET, INFO_MAGIC, bcd_date(date), major << 24 | minor << 16,
                    patch)
-    code_crc = crc32(firmware.code)
+    code_crc = firmware.crc
     ends = [boot_size, INFO_OFFSET + INFO.size,
-            place_resident(image, code_crc, firmware.resident),
             place_overlay(image, code_crc, overlay, OVERLAY_OFFSET, OVERLAY_CAPACITY,
                           OVERLAY_MAGIC),
             place_overlay(image, code_crc, usb_overlay, USB_OVERLAY_OFFSET,
@@ -441,9 +437,6 @@ def check_sections(sections):
         raise ImageError("loaded sections the image would drop: " + ", ".join(sorted(stray)))
     if sections[".code"].address != CODE_BASE or sections[".data"].address != DATA_BASE:
         raise ImageError(f".code must be at {CODE_BASE:#010x} and .data at {DATA_BASE:#010x}")
-    resident = sections.get(".resident")
-    if resident is not None and resident.size and resident.address != RESIDENT_BASE:
-        raise ImageError(f".resident must be at {RESIDENT_BASE:#010x}")
 
 
 def firmware_from_elf(elf):
@@ -453,9 +446,10 @@ def firmware_from_elf(elf):
     bss = sections.get(".bss")
     if bss is not None and bss.size and bss.address != DATA_BASE + len(data):
         raise ImageError(".bss must directly follow .data")
-    resident = sections.get(".resident")
+    constants = sections.get(".constants")
     return Firmware(code=code, data=data, bss_size=bss.size if bss is not None else 0,
-                    resident=resident.content if resident is not None else b"")
+                    constants=constants.content if constants is not None else b"",
+                    constants_address=constants.address if constants is not None else 0)
 
 
 def overlay_from_elf(elf, zeroed=False):
@@ -556,9 +550,9 @@ def parse_arguments(argv):
                         help="device ELF with .code at 0x03050000 and .data at 0x03004000")
     parser.add_argument("--build-tag", help="defaults to the short git commit, + when dirty")
     parser.add_argument("--date", type=parse_date, help="YYYY-MM-DD; defaults to today")
-    parser.add_argument("--overlay", type=Path, help="rescan overlay ELF linked at 0x03080000")
+    parser.add_argument("--overlay", type=Path, help="rescan overlay ELF linked at 0x03081000")
     parser.add_argument("--usb-overlay", type=Path,
-                        help="USB and update overlay ELF linked at 0x03080000")
+                        help="USB and update overlay ELF linked at 0x03081000")
     parser.add_argument("--assets", type=Path, help="built-in UI assets binary for the RAST slot")
     parser.add_argument("--core1-mp3", type=Path, help="core 1 MP3 program, a raw binary")
     parser.add_argument("--core1-flac", type=Path, help="core 1 FLAC program, a raw binary")
@@ -616,8 +610,8 @@ def main(argv=None):
     if arguments.uf2:
         write_file(arguments.uf2, pack_uf2(image))
     print(f"wrote {arguments.output} ({build_tag}): "
-          f"code {len(firmware.code):,} bytes, "
-          f"overlay {len(overlay):,} bytes, resident {len(firmware.resident):,} bytes, "
+          f"code {len(firmware.code):,} bytes, constants {len(firmware.constants):,} bytes, "
+          f"overlay {len(overlay):,} bytes, "
           f"assets {len(assets):,} bytes, "
           f"USB overlay {len(usb_overlay):,} bytes, "
           f"core 1 MP3 {len(core1_mp3):,} bytes, "

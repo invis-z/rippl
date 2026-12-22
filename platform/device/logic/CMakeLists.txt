@@ -171,7 +171,6 @@ target_link_libraries(rippl_device_logic
 )
 
 if(CMAKE_CROSSCOMPILING)
-    target_compile_definitions(rippl_device_logic PRIVATE RIPPL_RESIDENT_TABLES)
     add_library(rippl_device_logic_plain STATIC ${RIPPL_DEVICE_LOGIC_SOURCES})
     target_include_directories(rippl_device_logic_plain PUBLIC include)
     target_link_libraries(rippl_device_logic_plain

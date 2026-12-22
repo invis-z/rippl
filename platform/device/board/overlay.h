@@ -3,7 +3,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define OVERLAY_WINDOW_BASE 0x03080000u
+#define OVERLAY_WINDOW_BASE 0x03081000u
 #define OVERLAY_WINDOW_BYTES 0x14000u
 #define OVERLAY_HEADER_BYTES 16u
 #define RESCAN_OVERLAY_IMAGE_OFFSET 0x041000u

@@ -137,7 +137,6 @@ void board_glyphs_start(void)
     face_count = 0;
     entry_count = 0;
     sector_lba = NO_SECTOR;
-    board_resident_load();
     if (!emmc_start(&info) ||
         !emmc_read(NULL, info.layout.booted_slot + GLYPH_TABLE_OFFSET / SECTOR_BYTES, 1,
                    glyph_ram.table) ||

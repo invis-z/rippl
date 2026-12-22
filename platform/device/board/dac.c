@@ -3,7 +3,6 @@
 #include <stdint.h>
 
 #include "board.h"
-#include "core/resident.h"
 #include "cru.h"
 #include "dac.h"
 #include "device/audio_math.h"
@@ -71,7 +70,7 @@ typedef struct AudioRate {
     uint8_t dac_byte;
 } AudioRate;
 
-RIPPL_RESIDENT static const AudioRate RATES[] = {
+static const AudioRate RATES[] = {
     {32000, 12288000, {0x00, 0x30, 0x19, 0x0A}, 0},
     {44100, 11288960, {0x06, 0x24, 0x19, 0x03}, 1},
     {48000, 12288000, {0x00, 0x30, 0x19, 0x0A}, 2},

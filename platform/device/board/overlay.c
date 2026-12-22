@@ -18,6 +18,8 @@ enum {
 };
 
 extern const uint8_t device_code_end[];
+extern const uint8_t device_constants_start[];
+extern const uint8_t device_constants_end[];
 
 static uint32_t scratch_wipes;
 
@@ -28,6 +30,8 @@ uint32_t board_code_crc(void)
     if (!known) {
         const uint8_t *code = (const uint8_t *)(uintptr_t)CODE_BASE;
         crc = image_crc_update(0, code, (uint32_t)((uintptr_t)device_code_end - CODE_BASE));
+        crc = image_crc_update(crc, device_constants_start,
+                               (uint32_t)(device_constants_end - device_constants_start));
         known = true;
     }
     return crc;

@@ -51,8 +51,9 @@ LOAD platform/device/CMakeFiles/rippl_device.dir/board/audio.c.obj
  .buffer_ram.ring
                 0x03016000    0x1b580 platform/device/CMakeFiles/rippl_device.dir/board/audio.c.obj
 
-.resident       0x0304a000     0x3b30
- .resident      0x0304a010     0x3b20 src/fonts/librippl_fonts.a(fonts.c.obj)
+.constants      0x0304a000     0x3b30
+ .rodata.GLYPHS
+                0x0304a010     0x3b20 src/fonts/librippl_fonts.a(fonts.c.obj)
 
 .overlay_ram    0x03080000    0x11000
  .overlay_ram.decoding
@@ -146,18 +147,16 @@ class NamingTest(unittest.TestCase):
 class ReportTest(unittest.TestCase):
     def test_summary_measures_against_each_limit(self):
         lines = size_report.summary(MAP, OVERLAY_MAP)
-        self.assertEqual(lines[0], "CODE_RAM: 4,096 of 196,608 bytes, 192,512 free")
-        self.assertEqual(lines[1], "STATE_RAM (.data + .bss + .noinit): 131,128 of 73,728 bytes, "
-                                   "-57,400 free  OVER BY 57,400")
-        self.assertEqual(lines[2], "BUFFER_RAM: 114,688 of 196,608 bytes, 81,920 free")
-        self.assertEqual(lines[3], "RESIDENT_RAM: 15,152 of 24,576 bytes, 9,424 free")
-        self.assertEqual(lines[4], "OVERLAY_RAM (.overlay_ram): 69,632 of 81,920 bytes, 12,288 free")
-        self.assertEqual(lines[5], "GLYPH_RAM: 45,056 of 45,056 bytes, 0 free")
-        self.assertEqual(lines[6], "rescan overlay: 65,536 of 81,920 bytes, 16,384 free")
+        self.assertEqual(lines[0], "CODE_RAM: 4,096 of 200,704 bytes, 196,608 free")
+        self.assertEqual(lines[1], "DATA_RAM: 260,968 of 311,296 bytes, 50,328 free")
+        self.assertEqual(lines[2], "  state 131,128, buffers 114,688, constants 15,152")
+        self.assertEqual(lines[3], "OVERLAY_RAM (.overlay_ram): 69,632 of 81,920 bytes, 12,288 free")
+        self.assertEqual(lines[4], "GLYPH_RAM: 45,056 of 45,056 bytes, 0 free")
+        self.assertEqual(lines[5], "rescan overlay: 65,536 of 81,920 bytes, 16,384 free")
 
     def test_summary_omits_optional_sections_a_map_does_not_have(self):
         bare = MAP.split(".buffer_ram ")[0]
-        self.assertEqual(["CODE_RAM", "STATE_RAM (.data + .bss + .noinit)"],
+        self.assertEqual(["CODE_RAM", "DATA_RAM", "  state 131,128"],
                          [line.split(":")[0] for line in size_report.summary(bare)])
 
     def test_summary_flags_overlay_ram_when_it_overflows(self):
@@ -169,18 +168,18 @@ class ReportTest(unittest.TestCase):
 
     def test_summary_measures_the_usb_overlay_in_the_image_and_with_its_zeroed_memory(self):
         lines = size_report.summary(MAP, OVERLAY_MAP, USB_OVERLAY_MAP)
-        self.assertEqual(lines[7], "USB overlay code: 12,288 of 65,536 bytes, 53,248 free")
-        self.assertEqual(lines[8], "USB overlay code + .bss: 49,152 of 81,920 bytes, 32,768 free")
+        self.assertEqual(lines[6], "USB overlay code: 12,288 of 65,536 bytes, 53,248 free")
+        self.assertEqual(lines[7], "USB overlay code + .bss: 49,152 of 81,920 bytes, 32,768 free")
 
     def test_summary_flags_a_limit_that_is_over(self):
         over = MAP.replace(".code           0x03050000     0x1000",
-                           ".code           0x03050000    0x30094")
+                           ".code           0x03050000    0x31094")
         self.assertIn("OVER BY 148", size_report.summary(over)[0])
 
     def test_report_groups_code_by_object_and_lists_the_biggest_symbols(self):
         text = size_report.report(MAP, OVERLAY_MAP, NM, top=3, objects=10)
-        self.assertIn("CODE_RAM: 4,096 of 196,608 bytes, 192,512 free", text)
-        self.assertIn("code window: .text 1,670, .rodata 768, fill 4, vectors and the rest 1,654",
+        self.assertIn("CODE_RAM: 4,096 of 200,704 bytes, 196,608 free", text)
+        self.assertIn("code window: .text 1,670, fill 4, vectors and the rest 2,422",
                       text)
         lines = text.splitlines()
         objects = lines[lines.index("largest objects (of 7):") + 2:]

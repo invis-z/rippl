@@ -14,16 +14,16 @@ from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 
-CODE_WINDOW = 0x30000
-STATE_WINDOW = 0x12000
-DATA_WINDOW = STATE_WINDOW
-BUFFER_CAPACITY = 0x30000
+CODE_WINDOW = 0x31000
+DATA_WINDOW = 0x4C000
 OVERLAY_CAPACITY = 0x14000
-RESIDENT_CAPACITY = 0x6000
 GLYPH_CAPACITY = 0xB000
 USB_OVERLAY_IMAGE_CAPACITY = 0x10000
 CODE_SECTIONS = (".code",)
+CONSTANT_SECTIONS = (".constants",)
 RAM_SECTIONS = (".data", ".bss", ".noinit")
+DATA_PARTS = (("state", RAM_SECTIONS), ("buffers", (".buffer_ram",)),
+              ("language", (".language_ram",)), ("constants", (".constants",)))
 INPUT_LINE = re.compile(r"^ (\S+)\s+0x([0-9a-f]+)\s+0x([0-9a-f]+)\s+(\S.*)$")
 INPUT_NAME_LINE = re.compile(r"^ (\S+)$")
 INPUT_TAIL_LINE = re.compile(r"^\s+0x([0-9a-f]+)\s+0x([0-9a-f]+)\s+(\S.*)$")
@@ -182,15 +182,10 @@ def limit_line(label, used, limit):
 def summary(device_map, overlay_map=None, usb_overlay_map=None):
     sizes = output_sizes(device_map)
     code = sizes.get(".code", 0)
-    data = sizes.get(".data", 0)
-    bss = sizes.get(".bss", 0)
-    noinit = sizes.get(".noinit", 0)
+    data = {label: sum(sizes.get(name, 0) for name in names) for label, names in DATA_PARTS}
+    parts = ", ".join(f"{label} {size:,}" for label, size in data.items() if size)
     lines = [limit_line("CODE_RAM", code, CODE_WINDOW),
-             limit_line("STATE_RAM (.data + .bss + .noinit)", data + bss + noinit, STATE_WINDOW)]
-    if ".buffer_ram" in sizes:
-        lines.append(limit_line("BUFFER_RAM", sizes[".buffer_ram"], BUFFER_CAPACITY))
-    if ".resident" in sizes:
-        lines.append(limit_line("RESIDENT_RAM", sizes[".resident"], RESIDENT_CAPACITY))
+             limit_line("DATA_RAM", sum(data.values()), DATA_WINDOW), f"  {parts}"]
     if ".overlay_ram" in sizes:
         lines.append(limit_line("OVERLAY_RAM (.overlay_ram)", sizes[".overlay_ram"], OVERLAY_CAPACITY))
     if ".glyph_ram" in sizes:
@@ -215,11 +210,10 @@ def report(device_map, overlay_map=None, nm_text="", top=25, objects=40, usb_ove
     code_pieces = in_sections(pieces, CODE_SECTIONS)
     ram_pieces = in_sections(pieces, RAM_SECTIONS)
     text = sum(piece.size for piece in code_pieces if piece.section.startswith(".text"))
-    rodata = sum(piece.size for piece in code_pieces if piece.section.startswith(".rodata"))
     fill = sum(piece.size for piece in code_pieces if piece.section == FILL)
     code = output_sizes(device_map).get(".code", 0)
-    lines.append(f"code window: .text {text:,}, .rodata {rodata:,}, fill {fill:,}, "
-                 f"vectors and the rest {code - text - rodata - fill:,}")
+    lines.append(f"code window: .text {text:,}, fill {fill:,}, "
+                 f"vectors and the rest {code - text - fill:,}")
     lines.append("")
     by_object_code = defaultdict(int)
     by_object_ram = defaultdict(int)
@@ -247,7 +241,15 @@ def report(device_map, overlay_map=None, nm_text="", top=25, objects=40, usb_ove
                      key=lambda piece: (-piece.size, piece.address))[:top]
     rows = [(symbol_name(piece), f"{piece.size:,}", attribute(piece, nm_files))
             for piece in biggest]
-    lines.append(f"largest functions and tables in the code window (top {top}):")
+    lines.append(f"largest functions in the code window (top {top}):")
+    lines += format_table(rows, ("symbol", "bytes", "object"))
+    lines.append("")
+    constants = in_sections(pieces, CONSTANT_SECTIONS)
+    biggest = sorted((piece for piece in constants if piece.section != FILL),
+                     key=lambda piece: (-piece.size, piece.address))[:top]
+    rows = [(symbol_name(piece), f"{piece.size:,}", attribute(piece, nm_files))
+            for piece in biggest]
+    lines.append(f"largest constants (top {top}):")
     lines += format_table(rows, ("symbol", "bytes", "object"))
     lines.append("")
     biggest = sorted((piece for piece in ram_pieces if piece.section != FILL),

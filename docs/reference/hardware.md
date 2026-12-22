@@ -20,14 +20,21 @@ A map of the Echo Mini hardware Rippl drives, for reading `platform/device`. Mos
 | Range | Size | Use |
 |---|---|---|
 | `0x03000000`–`0x03004000` | 16 KB | Core 0 stack |
-| `0x03004000`–`0x03016000` | 72 KB | `STATE_RAM`: permanent Core 0 `.data`, `.bss` and `.noinit` state (cleared by the boot ROM) |
-| `0x03016000`–`0x03046000` | 192 KB | `BUFFER_RAM`: overlay-safe DMA and UI buffers (audio ring, display strips, cover scratch, theme assets and package head) |
-| `0x03046000`–`0x0304A000` | 16 KB | `LANGUAGE_RAM`: active `RPLN` language pack (below `LOADER_START`, untouched by overlays) |
-| `0x0304A000`–`0x03050000` | 24 KB | `RESIDENT_RAM`: permanent read-only tables and fonts (`rw`, no `x`), loaded by Rippl from the image after start. rippl-boot's Stage 2 runs in `0x03098000`–`0x030A0000` while it loads the image, so no load segment may reach it; `GLYPH_RAM` overlaps it but is only filled after start |
-| `0x03050000`–`0x03080000` | 192 KB | `CODE_RAM`: all Core 0 permanent and UI code (no UI overlays) |
-| `0x03080000`–`0x03094000` | 80 KB | `OVERLAY_RAM`: reloadable caches (`CoverCache` pixels, FLAC header decoder, theme scene) during playback; modal overlays (`RESCAN`, `USB`, `FIT`) execute here while playback is stopped |
-| `0x03094000`–`0x0309F000` | 44 KB | `GLYPH_RAM`: dynamic glyph cache (43 KB evictable cache at `0x03094000`, 1 KB table and sector buffer pinned at the top) |
+| `0x03004000`–`0x03050000` | 304 KB | `DATA_RAM`: state (`.bss` and `.noinit`), DMA and UI buffers (audio ring, display strips, cover scratch, theme assets), the active language pack (16 KB) and every constant (`.rodata`: tables, strings, small fonts). One pool: each part takes what it needs and the rest is free |
+| `0x03050000`–`0x03081000` | 196 KB | `CODE_RAM`: all permanent Core 0 code, and nothing else |
+| `0x03081000`–`0x03095000` | 80 KB | `OVERLAY_RAM`: reloadable caches (`CoverCache` pixels, FLAC header decoder, theme scene) during playback; modal overlays (`RESCAN`, `USB`, `FIT`) execute here while playback is stopped |
+| `0x03095000`–`0x030A0000` | 44 KB | `GLYPH_RAM`: dynamic glyph cache (43 KB evictable cache, then a 1 KB table and sector buffer). rippl-boot's Stage 2 runs in `0x03098000`–`0x030A0000` while it loads the image, so no load segment may reach it; the glyph cache is only filled after start |
 | `0x01000000`–`0x0105FFFF` | 384 KB | Core 1 RAM; rescan scratch while playback is stopped |
+
+### Two banks of Core 0 RAM
+
+Core 0's RAM is two blocks of 320 KB, below and above `0x03050000`, each with one port. Measured on the player at 200 MHz:
+
+- **Code in one block and data in the other run in parallel.** With both in the same block, loops that load and store a lot take 76–105% longer. Neither block is faster, and the 64 KB banks inside one don't help.
+- **The DMA controller reaches both blocks** at about 305 MB/s (2.6 cycles a word).
+- **Core 0 always goes first.** A tight loop running from the block that DMA is reading or writing can stop it completely. With the code in the other block, DMA runs at full speed and costs the loop at most 2.6%.
+
+So `0x03050000` is a wall: code stays above it, and the stack, state, constants and every DMA buffer below. The linker script gives each side its own region, so the build fails if either outgrows its block. The one exception is the USB overlay, whose code and buffers share the upper block: playback is stopped then, and its card transfers are far slower than what is left for DMA.
 
 ## Display
 
@@ -105,16 +112,15 @@ The percentage follows a typical lithium-polymer curve at light load: 0% at 3450
 
 - An image is a rippl-boot RBFW image, written into each firmware slot. `tools/make_image.py` builds it as `rippl.rbfw` and wraps it as `RIPPL.UF2` (UF2 family `0xA7BA167B`, rippl-boot's 8 GB firmware). It is as long as its contents, at most `0x74C000` bytes.
 - The 512-byte header holds the magic `RBFW`, a build tag of up to 15 characters, the entry point, up to four load segments, `image_size` with `body_crc32` over the whole image after the header, `boot_size` with `boot_crc32` over the boot range, and a CRC-32 of the header itself at byte 508.
-- The code is the only load segment: it sits at `0x200` and loads to `0x03050000`. `.data` must be empty; the linker script asserts `SIZEOF(.data) == 0`.
-- The boot range is the header and the code, about 190 KiB. rippl-boot's Stage 2 loads and CRC-checks only the boot range at each start; rippl-boot's recovery installs, mirrors and verifies the whole image.
+- There are three load segments: the code, at `0x200` and loaded to `0x03050000`; the constants, right after it and loaded into `DATA_RAM`; and `.bss`, which has no bytes in the image and is cleared. `.data` must be empty; the linker script asserts `SIZEOF(.data) == 0`.
+- The boot range is the header, the code and the constants, about 210 KiB. rippl-boot's Stage 2 loads and CRC-checks only the boot range at each start; rippl-boot's recovery installs, mirrors and verifies the whole image.
 - After the code, each part the player loads on demand has a slot with room to grow, then the glyph data fills the rest:
 
 | Offset | Slot | Holds |
 |---|---|---|
 | `0x000000` | 512 B | RBFW header |
-| `0x000200` | | Code, loaded to `0x03050000` (boot range) |
-| `0x037E00` | 512 B | Info block (`RINF`): build date in BCD and version |
-| `0x038000` | 36 KB | Resident tables (`RRES`, up to 24 KB) |
+| `0x000200` | | Code, then constants (boot range) |
+| `0x040E00` | 512 B | Info block (`RINF`): build date in BCD and version |
 | `0x041000` | 96 KB | Rescan overlay (`ROVL`) |
 | `0x059000` | 72 KB | USB overlay (`RUSB`) |
 | `0x06B000` | 40 KB | EQ fit overlay (`REQF`) |
@@ -123,7 +129,7 @@ The percentage follows a typical lithium-polymer curve at light load: 0% at 3450
 | `0x11C000` | 512 B | Glyph table (`RGPT`) |
 | `0x11C200`–`0x74C000` | | Glyph faces, language packs and built-in themes |
 
-- Every loaded part starts with a 16-byte header: its magic, size, a CRC-32 of its body and the CRC-32 of the running code, so it only loads with the firmware it was built with. The image is only as long as its parts, so whatever a slot held past its end stays there; the code CRC keeps a stale part from an older image from loading.
+- Every loaded part starts with a 16-byte header: its magic, size, a CRC-32 of its body and the CRC-32 of the running code and constants, so it only loads with the firmware it was built with. The image is only as long as its parts, so whatever a slot held past its end stays there; the code CRC keeps a stale part from an older image from loading.
 - A core 1 program's header is a 512-byte sector with the same four words: `RC1M`, the program's size and CRC-32, and the code CRC-32.
 - The glyph table is one sector: `RGPT`, the entry count and the code CRC-32, then up to 41 entries of offset, size and CRC-32 (faces, then language packs, then built-in themes), and a CRC-32 of the first 508 bytes in the last word. A table that fails either CRC is ignored. Language packs are checked against their CRC when loaded; glyph faces and themes are read in pieces and are not checked.
 

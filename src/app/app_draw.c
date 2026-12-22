@@ -1,7 +1,7 @@
 #include "app/app.h"
 
 #include "app_state.h"
-#include "core/resident.h"
+#include "core/device_ram.h"
 
 RIPPL_BUFFER static Color strip_pixels[HAL_DISPLAY_WIDTH * STRIP_HEIGHT]
     __attribute__((aligned(4)));

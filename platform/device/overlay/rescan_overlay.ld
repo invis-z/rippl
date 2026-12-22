@@ -2,7 +2,7 @@ ENTRY(rescan_overlay_entry)
 
 MEMORY
 {
-    OVERLAY_RAM (rx) : ORIGIN = 0x03080000, LENGTH = 0x14000
+    OVERLAY_RAM (rx) : ORIGIN = 0x03081000, LENGTH = 0x14000
 }
 
 SECTIONS
@@ -29,6 +29,6 @@ SECTIONS
     }
 }
 
-ASSERT(ADDR(.overlay) == 0x03080000, "the overlay must start at 0x03080000")
-ASSERT(LIBRARY_SCAN_ENTRY == 0x03080010, "the entry table must follow the 16-byte header")
+ASSERT(ADDR(.overlay) == 0x03081000, "the overlay must start at 0x03081000")
+ASSERT(LIBRARY_SCAN_ENTRY == 0x03081010, "the entry table must follow the 16-byte header")
 ASSERT(SIZEOF(.data) == 0 && SIZEOF(.bss) == 0, "the overlay may only hold code and constants")

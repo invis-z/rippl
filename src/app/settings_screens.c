@@ -1,7 +1,6 @@
 #include "settings_screens.h"
 
 #include "core/i18n.h"
-#include "core/resident.h"
 #include "default_theme.h"
 #include "hal/audio.h"
 #include "hal/clock.h"
@@ -14,87 +13,79 @@ enum {
     MILLISECONDS_PER_MINUTE = 60000
 };
 
-RIPPL_RESIDENT static const StringId SHUFFLE_OPTIONS[SHUFFLE_MODE_COUNT] = {
-    STR_OFF, STR_SETTINGS_SONGS, STR_MENU_ALBUMS};
-RIPPL_RESIDENT static const StringId REPEAT_OPTIONS[REPEAT_MODE_COUNT] = {STR_OFF, STR_SETTINGS_ONE,
-                                                                          STR_SETTINGS_ALL};
-RIPPL_RESIDENT static const StringId SLEEP_OPTIONS[SLEEP_TIMER_OPTION_COUNT] = {
-    STR_OFF,
-    STR_SETTINGS_MINUTES_15,
-    STR_SETTINGS_MINUTES_30,
-    STR_SETTINGS_MINUTES_45,
-    STR_SETTINGS_MINUTES_60,
-    STR_SETTINGS_MINUTES_90,
-    STR_SETTINGS_MINUTES_120};
-RIPPL_RESIDENT static const StringId SLEEP_MESSAGES[SLEEP_TIMER_OPTION_COUNT] = {
+static const StringId SHUFFLE_OPTIONS[SHUFFLE_MODE_COUNT] = {STR_OFF, STR_SETTINGS_SONGS,
+                                                             STR_MENU_ALBUMS};
+static const StringId REPEAT_OPTIONS[REPEAT_MODE_COUNT] = {STR_OFF, STR_SETTINGS_ONE,
+                                                           STR_SETTINGS_ALL};
+static const StringId SLEEP_OPTIONS[SLEEP_TIMER_OPTION_COUNT] = {STR_OFF,
+                                                                 STR_SETTINGS_MINUTES_15,
+                                                                 STR_SETTINGS_MINUTES_30,
+                                                                 STR_SETTINGS_MINUTES_45,
+                                                                 STR_SETTINGS_MINUTES_60,
+                                                                 STR_SETTINGS_MINUTES_90,
+                                                                 STR_SETTINGS_MINUTES_120};
+static const StringId SLEEP_MESSAGES[SLEEP_TIMER_OPTION_COUNT] = {
     STR_SETTINGS_SLEEP_OFF,   STR_SETTINGS_SLEEP_IN_15, STR_SETTINGS_SLEEP_IN_30,
     STR_SETTINGS_SLEEP_IN_45, STR_SETTINGS_SLEEP_IN_60, STR_SETTINGS_SLEEP_IN_90,
     STR_SETTINGS_SLEEP_IN_120};
-RIPPL_RESIDENT static const StringId AUTO_OFF_OPTIONS[AUTO_OFF_OPTION_COUNT] = {
+static const StringId AUTO_OFF_OPTIONS[AUTO_OFF_OPTION_COUNT] = {
     STR_OFF, STR_SETTINGS_MINUTES_1, STR_SETTINGS_MINUTES_5, STR_SETTINGS_MINUTES_10};
-RIPPL_RESIDENT static const StringId TIMEOUT_OPTIONS[SCREEN_TIMEOUT_OPTION_COUNT] = {
+static const StringId TIMEOUT_OPTIONS[SCREEN_TIMEOUT_OPTION_COUNT] = {
     STR_SETTINGS_SECONDS_10, STR_SETTINGS_SECONDS_20, STR_SETTINGS_SECONDS_30,
     STR_SETTINGS_MINUTES_1,  STR_SETTINGS_MINUTES_2,  STR_SETTINGS_MINUTES_5,
     STR_SETTINGS_NEVER};
-RIPPL_RESIDENT static const char *const BRIGHTNESS_OPTIONS[BRIGHTNESS_LEVEL_COUNT] = {
-    "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"};
-RIPPL_RESIDENT static const StringId ORIENTATION_OPTIONS[ORIENTATION_COUNT] = {
+static const char *const BRIGHTNESS_OPTIONS[BRIGHTNESS_LEVEL_COUNT] = {"1", "2", "3", "4", "5",
+                                                                       "6", "7", "8", "9", "10"};
+static const StringId ORIENTATION_OPTIONS[ORIENTATION_COUNT] = {
     STR_SETTINGS_LANDSCAPE, STR_SETTINGS_PORTRAIT, STR_SETTINGS_PORTRAIT_FLIPPED};
-RIPPL_RESIDENT static const StringId GAIN_OPTIONS[GAIN_LEVEL_COUNT] = {STR_SETTINGS_LOW,
-                                                                       STR_SETTINGS_HIGH};
-RIPPL_RESIDENT static const char *const FILTER_OPTIONS[DAC_FILTER_COUNT] = {
+static const StringId GAIN_OPTIONS[GAIN_LEVEL_COUNT] = {STR_SETTINGS_LOW, STR_SETTINGS_HIGH};
+static const char *const FILTER_OPTIONS[DAC_FILTER_COUNT] = {
     "Fast, low latency", "Fast, linear phase", "Slow, low latency", "Slow, linear phase", "NOS"};
-RIPPL_RESIDENT static const char *const BALANCE_OPTIONS[SETTINGS_BALANCE_STEPS] = {
+static const char *const BALANCE_OPTIONS[SETTINGS_BALANCE_STEPS] = {
     "L12", "L11", "L10", "L9", "L8", "L7", "L6", "L5", "L4", "L3",  "L2",  "L1", "0",
     "R1",  "R2",  "R3",  "R4", "R5", "R6", "R7", "R8", "R9", "R10", "R11", "R12"};
-RIPPL_RESIDENT static const StringId DRE_OPTIONS[DRE_MODE_COUNT] = {STR_OFF, STR_ON,
-                                                                    STR_SETTINGS_DRE_FIX};
-RIPPL_RESIDENT static const StringId DAYLIGHT_OPTIONS[DAYLIGHT_CHOICE_COUNT] = {
+static const StringId DRE_OPTIONS[DRE_MODE_COUNT] = {STR_OFF, STR_ON, STR_SETTINGS_DRE_FIX};
+static const StringId DAYLIGHT_OPTIONS[DAYLIGHT_CHOICE_COUNT] = {
     STR_OFF, STR_SETTINGS_DAYLIGHT_EUROPE, STR_SETTINGS_DAYLIGHT_US_CANADA,
     STR_SETTINGS_DAYLIGHT_AUSTRALIA, STR_SETTINGS_DAYLIGHT_NEW_ZEALAND};
-RIPPL_RESIDENT static const StringId OUTPUT_OPTIONS[OUTPUT_JACK_COUNT] = {
-    STR_SETTINGS_AUTO, STR_SETTINGS_JACK_35, STR_SETTINGS_JACK_44};
-RIPPL_RESIDENT static const StringId OUTPUT_MESSAGES[OUTPUT_JACK_COUNT] = {
+static const StringId OUTPUT_OPTIONS[OUTPUT_JACK_COUNT] = {STR_SETTINGS_AUTO, STR_SETTINGS_JACK_35,
+                                                           STR_SETTINGS_JACK_44};
+static const StringId OUTPUT_MESSAGES[OUTPUT_JACK_COUNT] = {
     STR_SETTINGS_OUTPUT_FOLLOWS, STR_SETTINGS_OUTPUT_USING_35, STR_SETTINGS_OUTPUT_USING_44};
-RIPPL_RESIDENT static const StringId START_OPTIONS[START_SCREEN_COUNT] = {
+static const StringId START_OPTIONS[START_SCREEN_COUNT] = {
     STR_SETTINGS_MAIN_MENU, STR_MENU_NOW_PLAYING, STR_MENU_ALBUMS,     STR_MENU_ARTISTS,
     STR_MENU_FAVORITES,     STR_MENU_PLAYLISTS,   STR_MENU_COVER_FLOW, STR_MENU_ALBUM_ARTISTS,
     STR_MENU_GENRES,        STR_MENU_FOLDERS,     STR_MENU_ALL_SONGS};
-RIPPL_RESIDENT static const StringId LANGUAGE_OPTIONS[LANGUAGE_COUNT] = {
+static const StringId LANGUAGE_OPTIONS[LANGUAGE_COUNT] = {
     STR_LANGUAGE_EN, STR_LANGUAGE_ZH, STR_LANGUAGE_JA, STR_LANGUAGE_KO, STR_LANGUAGE_DE,
     STR_LANGUAGE_FR, STR_LANGUAGE_ES, STR_LANGUAGE_IT, STR_LANGUAGE_PT, STR_LANGUAGE_NL,
     STR_LANGUAGE_SV, STR_LANGUAGE_DA, STR_LANGUAGE_NO, STR_LANGUAGE_FI, STR_LANGUAGE_RU,
     STR_LANGUAGE_UK, STR_LANGUAGE_PL, STR_LANGUAGE_ID};
-RIPPL_RESIDENT static const StringId SHOWN_OPTIONS[2] = {STR_ON, STR_OFF};
-RIPPL_RESIDENT static const StringId SWITCH_OPTIONS[2] = {STR_OFF, STR_ON};
-RIPPL_RESIDENT static const StringId ROCKER_OPTIONS[ROCKER_MODE_COUNT] = {
-    STR_SETTINGS_ROCKER_VOLUME_SKIP, STR_SETTINGS_ROCKER_SKIP_VOLUME,
-    STR_SETTINGS_ROCKER_VOLUME_SEEK};
-RIPPL_RESIDENT static const StringId MENU_KEY_OPTIONS[2] = {STR_MENU_UP_NEXT,
-                                                            STR_SETTINGS_NEXT_TRACK};
-RIPPL_RESIDENT static const StringId ACCENT_OPTIONS[ACCENT_COUNT] = {
+static const StringId SHOWN_OPTIONS[2] = {STR_ON, STR_OFF};
+static const StringId SWITCH_OPTIONS[2] = {STR_OFF, STR_ON};
+static const StringId ROCKER_OPTIONS[ROCKER_MODE_COUNT] = {STR_SETTINGS_ROCKER_VOLUME_SKIP,
+                                                           STR_SETTINGS_ROCKER_SKIP_VOLUME,
+                                                           STR_SETTINGS_ROCKER_VOLUME_SEEK};
+static const StringId MENU_KEY_OPTIONS[2] = {STR_MENU_UP_NEXT, STR_SETTINGS_NEXT_TRACK};
+static const StringId ACCENT_OPTIONS[ACCENT_COUNT] = {
     STR_SETTINGS_COLOR_BLUE,  STR_SETTINGS_COLOR_RED,     STR_SETTINGS_COLOR_ORANGE,
     STR_SETTINGS_COLOR_GREEN, STR_SETTINGS_COLOR_TEAL,    STR_SETTINGS_COLOR_PURPLE,
     STR_SETTINGS_COLOR_PINK,  STR_SETTINGS_COLOR_GRAPHITE};
-RIPPL_RESIDENT static const StringId HIGHLIGHT_OPTIONS[2] = {STR_SETTINGS_GRADIENT,
-                                                             STR_SETTINGS_FLAT};
-RIPPL_RESIDENT static const StringId COVER_ORDER_OPTIONS[2] = {STR_SETTINGS_BY_ALBUM_ARTIST,
-                                                               STR_SETTINGS_BY_ALBUM_TITLE};
-RIPPL_RESIDENT static const StringId ARTIST_VIEW_OPTIONS[2] = {STR_SETTINGS_LIST,
-                                                               STR_MENU_COVER_FLOW};
-RIPPL_RESIDENT static const StringId COVER_COUNT_OPTIONS[2] = {STR_SETTINGS_FIVE_COVERS,
-                                                               STR_SETTINGS_THREE_COVERS};
-RIPPL_RESIDENT static const StringId ANIMATION_OPTIONS[ANIMATION_SPEED_COUNT] = {
+static const StringId HIGHLIGHT_OPTIONS[2] = {STR_SETTINGS_GRADIENT, STR_SETTINGS_FLAT};
+static const StringId COVER_ORDER_OPTIONS[2] = {STR_SETTINGS_BY_ALBUM_ARTIST,
+                                                STR_SETTINGS_BY_ALBUM_TITLE};
+static const StringId ARTIST_VIEW_OPTIONS[2] = {STR_SETTINGS_LIST, STR_MENU_COVER_FLOW};
+static const StringId COVER_COUNT_OPTIONS[2] = {STR_SETTINGS_FIVE_COVERS,
+                                                STR_SETTINGS_THREE_COVERS};
+static const StringId ANIMATION_OPTIONS[ANIMATION_SPEED_COUNT] = {
     STR_SETTINGS_NORMAL, STR_SETTINGS_SLOWER, STR_SETTINGS_FASTER};
-RIPPL_RESIDENT static const StringId THEME_OPTIONS[THEME_COUNT] = {
-    STR_SETTINGS_DARK, STR_SETTINGS_LIGHT, STR_SETTINGS_HIGH_CONTRAST};
-RIPPL_RESIDENT static const StringId STATUS_BAR_OPTIONS[2] = {STR_SETTINGS_STANDARD,
-                                                              STR_SETTINGS_LARGE};
-RIPPL_RESIDENT static const StringId POWER_ON_OPTIONS[2] = {STR_SETTINGS_PRESS, STR_SETTINGS_HOLD};
-RIPPL_RESIDENT static const StringId USB_MODE_OPTIONS[USB_MODE_COUNT] = {STR_SETTINGS_STORAGE,
-                                                                         STR_SETTINGS_DAC};
-RIPPL_RESIDENT static const StringId USB_MODE_MESSAGES[USB_MODE_COUNT] = {STR_SETTINGS_USB_STORAGE,
-                                                                          STR_SETTINGS_USB_AUDIO};
+static const StringId THEME_OPTIONS[THEME_COUNT] = {STR_SETTINGS_DARK, STR_SETTINGS_LIGHT,
+                                                    STR_SETTINGS_HIGH_CONTRAST};
+static const StringId STATUS_BAR_OPTIONS[2] = {STR_SETTINGS_STANDARD, STR_SETTINGS_LARGE};
+static const StringId POWER_ON_OPTIONS[2] = {STR_SETTINGS_PRESS, STR_SETTINGS_HOLD};
+static const StringId USB_MODE_OPTIONS[USB_MODE_COUNT] = {STR_SETTINGS_STORAGE, STR_SETTINGS_DAC};
+static const StringId USB_MODE_MESSAGES[USB_MODE_COUNT] = {STR_SETTINGS_USB_STORAGE,
+                                                           STR_SETTINGS_USB_AUDIO};
 
 static const Settings *settings_of(const void *context)
 {
@@ -409,7 +400,7 @@ static void choose_slot(void *context, int index)
     {(title), (options), NULL, (int)(sizeof(options) / sizeof((options)[0])),                      \
      NULL,    NULL,      NULL, (option) + 1}
 
-RIPPL_RESIDENT static const SettingChoice CHOICES[SETTINGS_CHOICE_COUNT] = {
+static const SettingChoice CHOICES[SETTINGS_CHOICE_COUNT] = {
     {STR_SETTINGS_SHUFFLE, SHUFFLE_OPTIONS, NULL, SHUFFLE_MODE_COUNT, current_shuffle,
      choose_shuffle, NULL, 0},
     {STR_SETTINGS_REPEAT, REPEAT_OPTIONS, NULL, REPEAT_MODE_COUNT, current_repeat, choose_repeat,
@@ -676,7 +667,7 @@ typedef struct SettingsGroupRows {
     uint8_t count;
 } SettingsGroupRows;
 
-RIPPL_RESIDENT static const SettingsLink LINKS[ROW_GROUP - ROW_BLUETOOTH] = {
+static const SettingsLink LINKS[ROW_GROUP - ROW_BLUETOOTH] = {
     {STR_BT_TITLE, bluetooth_screen_open, bluetooth_screen_summary},
     {STR_SETTINGS_EQUALIZER, equalizer_screen_open, equalizer_screen_summary},
     {STR_SETTINGS_DATE_TIME, date_time_screen_open, date_time_screen_summary},
@@ -685,23 +676,22 @@ RIPPL_RESIDENT static const SettingsLink LINKS[ROW_GROUP - ROW_BLUETOOTH] = {
     {STR_DIAG_TITLE, toggle_diagnostics, diagnostics_value},
 };
 
-RIPPL_RESIDENT static const uint8_t ROWS[] = {
-    CHOICE_SHUFFLE,     CHOICE_REPEAT,      ROW_BLUETOOTH,
-    ROW_EQUALIZER,      CHOICE_SLEEP,       ROW_GROUP,
-    ROW_GROUP + 1,      ROW_GROUP + 2,      ROW_GROUP + 3,
-    ROW_GROUP + 4,      CHOICE_GAIN,        CHOICE_OUTPUT,
-    CHOICE_FILTER,      CHOICE_BALANCE,     CHOICE_DRE,
-    CHOICE_THEME,       CHOICE_ACCENT,      CHOICE_HIGHLIGHT,
-    CHOICE_LYRICS,      CHOICE_BRIGHTNESS,  CHOICE_TIMEOUT,
-    CHOICE_ORIENTATION, CHOICE_ANIMATIONS,  CHOICE_BATTERY,
-    CHOICE_STATUS_BAR,  CHOICE_CLOCK,       CHOICE_PLAY_MODE_ICONS,
-    ROW_FOLDERS,        ROW_RESCAN,         CHOICE_COVERS,
-    CHOICE_COVER_ORDER, CHOICE_ARTIST_VIEW, CHOICE_ROCKER,
-    CHOICE_SWAP,        CHOICE_MENU_KEY,    CHOICE_POWER_ON,
-    CHOICE_LANGUAGE,    ROW_DATE_TIME,      CHOICE_DAYLIGHT,
-    CHOICE_START,       CHOICE_AUTO_OFF,    ROW_GROUP + SETTINGS_USB,
-    ROW_DIAGNOSTICS,    CHOICE_USB_MODE,    CHOICE_USB_PROMPT,
-    CHOICE_ALWAYS_UAC1};
+static const uint8_t ROWS[] = {CHOICE_SHUFFLE,     CHOICE_REPEAT,      ROW_BLUETOOTH,
+                               ROW_EQUALIZER,      CHOICE_SLEEP,       ROW_GROUP,
+                               ROW_GROUP + 1,      ROW_GROUP + 2,      ROW_GROUP + 3,
+                               ROW_GROUP + 4,      CHOICE_GAIN,        CHOICE_OUTPUT,
+                               CHOICE_FILTER,      CHOICE_BALANCE,     CHOICE_DRE,
+                               CHOICE_THEME,       CHOICE_ACCENT,      CHOICE_HIGHLIGHT,
+                               CHOICE_LYRICS,      CHOICE_BRIGHTNESS,  CHOICE_TIMEOUT,
+                               CHOICE_ORIENTATION, CHOICE_ANIMATIONS,  CHOICE_BATTERY,
+                               CHOICE_STATUS_BAR,  CHOICE_CLOCK,       CHOICE_PLAY_MODE_ICONS,
+                               ROW_FOLDERS,        ROW_RESCAN,         CHOICE_COVERS,
+                               CHOICE_COVER_ORDER, CHOICE_ARTIST_VIEW, CHOICE_ROCKER,
+                               CHOICE_SWAP,        CHOICE_MENU_KEY,    CHOICE_POWER_ON,
+                               CHOICE_LANGUAGE,    ROW_DATE_TIME,      CHOICE_DAYLIGHT,
+                               CHOICE_START,       CHOICE_AUTO_OFF,    ROW_GROUP + SETTINGS_USB,
+                               ROW_DIAGNOSTICS,    CHOICE_USB_MODE,    CHOICE_USB_PROMPT,
+                               CHOICE_ALWAYS_UAC1};
 
 enum {
     SOUND_ROWS = 5,
@@ -716,7 +706,7 @@ enum {
     USB_FIRST = SYSTEM_FIRST + SYSTEM_ROWS
 };
 
-RIPPL_RESIDENT static const SettingsGroupRows GROUPS[SETTINGS_GROUP_COUNT] = {
+static const SettingsGroupRows GROUPS[SETTINGS_GROUP_COUNT] = {
     {STR_SETTINGS_SOUND, SETTINGS_TOP_COUNT, SOUND_ROWS},
     {STR_SETTINGS_DISPLAY, DISPLAY_FIRST, DISPLAY_ROWS},
     {STR_SETTINGS_LIBRARY, LIBRARY_FIRST, LIBRARY_ROWS},

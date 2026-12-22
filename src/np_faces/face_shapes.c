@@ -1,7 +1,5 @@
 #include "np_faces/face_shapes.h"
 
-#include "core/resident.h"
-
 enum {
     QUARTER_STEPS = 64,
     QUARTER_SHIFT = 6,
@@ -23,17 +21,17 @@ enum {
     COLON_DOTS = 2
 };
 
-RIPPL_RESIDENT static const uint8_t QUARTER[QUARTER_STEPS + 1] = {
+static const uint8_t QUARTER[QUARTER_STEPS + 1] = {
     0,   6,   13,  19,  25,  31,  37,  44,  50,  56,  62,  68,  74,  80,  86,  92,  98,
     103, 109, 115, 120, 126, 131, 136, 142, 147, 152, 157, 162, 167, 171, 176, 180, 185,
     189, 193, 197, 201, 205, 208, 212, 215, 219, 222, 225, 228, 231, 233, 236, 238, 240,
     242, 244, 246, 247, 249, 250, 251, 252, 253, 254, 254, 255, 255, 255};
 
-RIPPL_RESIDENT static const uint8_t DIGIT_MASKS[DIGIT_SEGMENTS] = {0x3F, 0x06, 0x5B, 0x4F, 0x66,
-                                                                   0x6D, 0x7D, 0x07, 0x7F, 0x6F};
+static const uint8_t DIGIT_MASKS[DIGIT_SEGMENTS] = {0x3F, 0x06, 0x5B, 0x4F, 0x66,
+                                                    0x6D, 0x7D, 0x07, 0x7F, 0x6F};
 
-RIPPL_RESIDENT static const uint8_t BAR_BITS[BAR_COUNT] = {0, 6, 3};
-RIPPL_RESIDENT static const uint8_t POST_BITS[POST_COUNT] = {5, 1, 4, 2};
+static const uint8_t BAR_BITS[BAR_COUNT] = {0, 6, 3};
+static const uint8_t POST_BITS[POST_COUNT] = {5, 1, 4, 2};
 
 typedef struct DigitPen {
     Canvas *canvas;

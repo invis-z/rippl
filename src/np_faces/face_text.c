@@ -2,7 +2,6 @@
 
 #include "core/format.h"
 #include "core/i18n.h"
-#include "core/resident.h"
 #include "core/string_builder.h"
 #include "core/text.h"
 #include "ui/label.h"
@@ -15,7 +14,7 @@ enum {
     HALF = 2
 };
 
-RIPPL_RESIDENT static const uint8_t BADGE_ICONS[BADGE_ICON_COUNT] = {
+static const uint8_t BADGE_ICONS[BADGE_ICON_COUNT] = {
     [NOW_PLAYING_FEEDBACK_NONE] = FACE_ICON_NONE,
     [NOW_PLAYING_FEEDBACK_VOLUME] = FACE_ICON_NONE,
     [NOW_PLAYING_FEEDBACK_NEXT] = FACE_ICON_NEXT,

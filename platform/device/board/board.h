@@ -33,7 +33,6 @@ bool board_saving(uint32_t saving);
 void board_display_clear(void);
 void board_input_start(void);
 void board_glyphs_start(void);
-bool board_resident_load(void);
 bool board_glyphs_entry(uint32_t entry, uint32_t *offset, uint32_t *size, uint32_t *crc);
 void board_input_sample(uint32_t now_ms);
 bool board_input_pending(void);

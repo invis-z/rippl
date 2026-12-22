@@ -5,7 +5,6 @@
 #include "core/draw_profile.h"
 #include "core/i18n.h"
 #include "core/random.h"
-#include "core/resident.h"
 #include "core/string_builder.h"
 #include "hal/audio.h"
 #include "hal/clock.h"
@@ -290,7 +289,7 @@ static void fill_tiles(CoverFlowScreen *flow)
     }
 }
 
-RIPPL_RESIDENT static const int16_t SHUFFLE_LINES[][4] = {
+static const int16_t SHUFFLE_LINES[][4] = {
     {9, 34, 16, 34},  {16, 34, 30, 14}, {30, 14, 39, 14}, {39, 14, 34, 9},
     {39, 14, 34, 19}, {9, 14, 16, 14},  {16, 14, 22, 23}, {25, 27, 30, 34},
     {30, 34, 39, 34}, {39, 34, 34, 29}, {39, 34, 34, 39},

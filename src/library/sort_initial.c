@@ -1,7 +1,6 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#include "core/resident.h"
 #include "core/text.h"
 #include "core/utf8.h"
 #include "library/sort_key.h"
@@ -13,7 +12,7 @@ enum {
     UNMAPPED = '~'
 };
 
-RIPPL_RESIDENT static const char LATIN_INITIALS[] =
+static const char LATIN_INITIALS[] =
     "aaaaaa~ceeeeiiii~nooooo~~uuuuy~saaaaaa~ceeeeiiii~nooooo~~uuuuy~y"
     "aaaaaaccccccccdd~~eeeeeeeeeegggggggghh~~iiiiiiiii~iijjkk~lllllll"
     "l~~nnnnnn~~~oooooo~~rrrrrrsssssssstttt~~uuuuuuuuuuuuwwyyyzzzzzzs";

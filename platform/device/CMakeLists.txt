@@ -23,7 +23,6 @@ add_executable(rippl_device
     board/overlay.c
     board/panic.c
     board/power.c
-    board/resident.c
     board/rtc.c
     board/sd.c
     board/stack.c
@@ -301,7 +300,6 @@ set_source_files_properties(board/startup.c PROPERTIES
     COMPILE_OPTIONS "-fno-builtin;-fno-tree-loop-distribute-patterns;-fno-lto"
 )
 if(CMAKE_CROSSCOMPILING)
-    set_property(SOURCE board/dac.c APPEND PROPERTY COMPILE_DEFINITIONS RIPPL_RESIDENT_TABLES)
     set_source_files_properties(
         board/audio.c
         board/bluetooth.c
@@ -320,7 +318,6 @@ if(CMAKE_CROSSCOMPILING)
         board/overlay.c
         board/panic.c
         board/power.c
-        board/resident.c
         board/rtc.c
         board/sd.c
         board/stack.c

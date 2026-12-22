@@ -1,8 +1,5 @@
 add_library(rippl_fonts STATIC fonts.c)
 target_include_directories(rippl_fonts PUBLIC include)
-if(CMAKE_CROSSCOMPILING)
-    target_compile_definitions(rippl_fonts PRIVATE RIPPL_RESIDENT_TABLES)
-endif()
 target_link_libraries(rippl_fonts
     PUBLIC rippl_gfx
     PRIVATE rippl_options rippl_lto

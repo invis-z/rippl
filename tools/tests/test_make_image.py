@@ -13,7 +13,8 @@ import make_image
 
 RESET = 0x03050101
 CODE_OFFSET = 0x200
-INFO_OFFSET = 0x037E00
+CONSTANTS = 0x03049000
+INFO_OFFSET = 0x040E00
 
 
 def word(data, offset):
@@ -33,9 +34,10 @@ def vector_table(stack=0x03004000, reset=RESET, size=256):
 
 
 def firmware(code_tail=b"\xAA" * 64, data=b"\x55" * 8, bss_size=0x100, stack=0x03004000,
-             reset=RESET, resident=b""):
+             reset=RESET, constants=b"", constants_address=CONSTANTS):
     return make_image.Firmware(code=vector_table(stack, reset) + code_tail, data=data,
-                               bss_size=bss_size, resident=resident)
+                               bss_size=bss_size, constants=constants,
+                               constants_address=constants_address if constants else 0)
 
 
 def build(firmware_parts=None, **options):
@@ -139,7 +141,7 @@ class HeaderTest(unittest.TestCase):
         self.assertEqual(zlib.crc32(self.image[512:]), word(self.image, 44))
 
     def test_the_header_names_the_command_line_constants(self):
-        self.assertEqual((0x200, 0x037E00, 0xA7BA167B, 0x74C000),
+        self.assertEqual((0x200, 0x040E00, 0xA7BA167B, 0x74C000),
                          (make_image.HEADER_SIZE, make_image.INFO_OFFSET,
                           make_image.UF2_FAMILY_ID, make_image.IMAGE_LIMIT))
 
@@ -192,9 +194,9 @@ class SegmentTest(unittest.TestCase):
         self.assertEqual(0x200 + len(parts.code), word(image, 112))
 
     def test_a_boot_range_that_reaches_the_info_block_is_refused(self):
-        code_tail = bytes(0x30000 - 256)
-        data = 0x037E00 - 0x200 - 0x30000
-        self.assertEqual(0x037E00, word(build(firmware(code_tail, b"\x01" * data)), 112))
+        code_tail = bytes(0x31000 - 256)
+        data = 0x040E00 - 0x200 - 0x31000
+        self.assertEqual(0x040E00, word(build(firmware(code_tail, b"\x01" * data)), 112))
         with self.assertRaises(make_image.ImageError):
             build(firmware(code_tail, b"\x01" * (data + 4)))
 
@@ -218,7 +220,7 @@ class InfoBlockTest(unittest.TestCase):
 
 class ImageSizeTest(unittest.TestCase):
     def test_a_bare_image_ends_after_the_info_block(self):
-        self.assertEqual(0x038000, len(build()))
+        self.assertEqual(0x041000, len(build()))
 
     def test_the_image_ends_at_the_last_part_rounded_up_to_a_sector(self):
         image = build(core1_mp3=b"\x01" * 3)
@@ -266,11 +268,9 @@ class FirmwareRulesTest(unittest.TestCase):
         limit = make_image.CODE_LIMIT - make_image.CODE_BASE - 256
         self.assert_refused(firmware(code_tail=b"\x00" * (limit + 4)))
 
-    def test_data_and_bss_reaching_the_boot_loader_are_refused(self):
-        self.assert_refused(firmware(bss_size=0x46000 - 8 + 4))
-
-    def test_data_and_bss_ending_at_the_boot_loader_are_accepted(self):
-        build(firmware(bss_size=0x46000 - 8))
+    def test_data_and_bss_may_reach_the_code_but_not_enter_it(self):
+        build(firmware(bss_size=0x4C000 - 8))
+        self.assert_refused(firmware(bss_size=0x4C000 - 8 + 4))
 
     def test_unaligned_code_is_refused(self):
         self.assert_refused(firmware(code_tail=b"\x00" * 3))
@@ -466,12 +466,12 @@ class OverlayTest(unittest.TestCase):
 
     def test_the_overlay_comes_from_its_elf_section(self):
         content = self.overlay(b"\x01\x02\x03\x04")
-        elf = elf_file([(".overlay", SHT_PROGBITS, SHF_ALLOC, 0x03080000, content, len(content))])
+        elf = elf_file([(".overlay", SHT_PROGBITS, SHF_ALLOC, 0x03081000, content, len(content))])
         self.assertEqual(content, make_image.overlay_from_elf(elf))
 
     def test_an_overlay_elf_with_writable_data_is_refused(self):
         content = self.overlay()
-        elf = elf_file([(".overlay", SHT_PROGBITS, SHF_ALLOC, 0x03080000, content, len(content)),
+        elf = elf_file([(".overlay", SHT_PROGBITS, SHF_ALLOC, 0x03081000, content, len(content)),
                         (".data", SHT_PROGBITS, SHF_ALLOC | 1, 0x0307B000, b"\x01", 1)])
         with self.assertRaises(make_image.ImageError):
             make_image.overlay_from_elf(elf)
@@ -501,8 +501,8 @@ class OverlayTest(unittest.TestCase):
 
     def test_a_usb_overlay_elf_may_have_zeroed_memory_after_its_code(self):
         content = self.overlay(b"")
-        bss = (".bss", SHT_NOBITS, SHF_ALLOC | 1, 0x03080000 + len(content), b"", 0x8000)
-        elf = elf_file([(".overlay", SHT_PROGBITS, SHF_ALLOC, 0x03080000, content, len(content)),
+        bss = (".bss", SHT_NOBITS, SHF_ALLOC | 1, 0x03081000 + len(content), b"", 0x8000)
+        elf = elf_file([(".overlay", SHT_PROGBITS, SHF_ALLOC, 0x03081000, content, len(content)),
                         bss])
         self.assertEqual(content, make_image.overlay_from_elf(elf, zeroed=True))
         with self.assertRaises(make_image.ImageError):
@@ -511,16 +511,16 @@ class OverlayTest(unittest.TestCase):
     def test_zeroed_memory_past_the_window_is_refused(self):
         content = self.overlay()
         size = make_image.OVERLAY_CAPACITY - len(content) + 4
-        elf = elf_file([(".overlay", SHT_PROGBITS, SHF_ALLOC, 0x03080000, content, len(content)),
-                        (".bss", SHT_NOBITS, SHF_ALLOC | 1, 0x03080000 + len(content), b"",
+        elf = elf_file([(".overlay", SHT_PROGBITS, SHF_ALLOC, 0x03081000, content, len(content)),
+                        (".bss", SHT_NOBITS, SHF_ALLOC | 1, 0x03081000 + len(content), b"",
                          size)])
         with self.assertRaises(make_image.ImageError):
             make_image.overlay_from_elf(elf, zeroed=True)
 
     def test_zeroed_memory_over_the_code_is_refused(self):
         content = self.overlay()
-        elf = elf_file([(".overlay", SHT_PROGBITS, SHF_ALLOC, 0x03080000, content, len(content)),
-                        (".bss", SHT_NOBITS, SHF_ALLOC | 1, 0x03080000, b"", 64)])
+        elf = elf_file([(".overlay", SHT_PROGBITS, SHF_ALLOC, 0x03081000, content, len(content)),
+                        (".bss", SHT_NOBITS, SHF_ALLOC | 1, 0x03081000, b"", 64)])
         with self.assertRaises(make_image.ImageError):
             make_image.overlay_from_elf(elf, zeroed=True)
 
@@ -529,7 +529,7 @@ def symbol_elf(symbols):
     names = bytearray(1)
     table = bytes(16)
     for name, binding, kind, index in symbols:
-        table += struct.pack("<IIIBBH", len(names), 0x03080000, 4, binding << 4 | kind, 0, index)
+        table += struct.pack("<IIIBBH", len(names), 0x03081000, 4, binding << 4 | kind, 0, index)
         names += name.encode() + bytes(1)
     return elf_file([(".symtab", 2, 0, 0, table, len(table)),
                      (".strtab", SHT_STRTAB, 0, 0, bytes(names), len(names))])
@@ -553,27 +553,45 @@ class OverlayCopiesTest(unittest.TestCase):
             make_image.check_overlay_copies(symbol_elf(self.MAIN), overlay, "rescan overlay")
 
 
-class ResidentTablesTest(unittest.TestCase):
-    def resident(self, body=b"\x3C" * 100):
-        return bytes(16) + body
+class ConstantsTest(unittest.TestCase):
+    BODY = b"\x3C" * 100
 
-    def test_the_tables_land_at_their_offset_with_size_and_crc(self):
-        resident = self.resident()
-        image = build(firmware(resident=resident))
-        offset = make_image.RESIDENT_OFFSET
-        self.assertEqual(b"RRES", image[offset:offset + 4])
-        self.assertEqual(len(resident), word(image, offset + 4))
-        self.assertEqual(make_image.crc32(resident[16:]), word(image, offset + 8))
-        self.assertEqual(resident[16:], image[offset + 16:offset + len(resident)])
-
-    def test_the_tables_header_names_the_code_they_belong_to(self):
-        parts = firmware(code_tail=b"!C" * 40, resident=self.resident())
+    def test_the_constants_are_a_segment_after_the_code_and_before_the_bss(self):
+        parts = firmware(data=b"", constants=self.BODY)
         image = build(parts)
-        self.assertEqual(make_image.crc32(parts.code), word(image, make_image.RESIDENT_OFFSET + 12))
+        offset = 0x200 + len(parts.code)
+        self.assertEqual(3, word(image, 36))
+        self.assertEqual((offset, CONSTANTS, 100, 100), segment(image, 1))
+        self.assertEqual((0, 0x03004000, 0, 0x100), segment(image, 2))
+        self.assertEqual(self.BODY, image[offset:offset + 100])
+        self.assertEqual(offset + 100, word(image, 112))
+        self.assertEqual(zlib.crc32(image[512:offset + 100]), word(image, 116))
+
+    def test_the_parts_belong_to_the_code_and_the_constants(self):
+        parts = firmware(constants=self.BODY)
+        image = build(parts, overlay=bytes(116))
+        self.assertEqual(make_image.crc32(parts.code + self.BODY),
+                         word(image, make_image.OVERLAY_OFFSET + 12))
+
+    def test_constants_that_touch_the_bss_or_the_code_are_refused(self):
+        low, high = 0x03004000 + 8 + 0x100, 0x03050000 - 100
+        for address in (low, high):
+            build(firmware(constants=self.BODY, constants_address=address))
+        for address in (low - 4, high + 4, 0x03060000):
+            with self.assertRaises(make_image.ImageError):
+                build(firmware(constants=self.BODY, constants_address=address))
+
+    def test_constants_in_odd_bytes_are_refused(self):
+        with self.assertRaises(make_image.ImageError):
+            build(firmware(constants=b"\x01" * 7))
+
+    def test_the_constants_come_from_their_elf_section(self):
+        parts = firmware(constants=self.BODY)
+        section = (".constants", SHT_PROGBITS, SHF_ALLOC, CONSTANTS, self.BODY, len(self.BODY))
+        self.assertEqual(parts, make_image.firmware_from_elf(firmware_elf(parts, [section])))
 
     def test_the_slots_follow_each_other_before_the_glyph_table(self):
-        slots = [(make_image.RESIDENT_OFFSET, make_image.RESIDENT_CAPACITY),
-                 (make_image.OVERLAY_OFFSET, make_image.OVERLAY_CAPACITY),
+        slots = [(make_image.OVERLAY_OFFSET, make_image.OVERLAY_CAPACITY),
                  (make_image.USB_OVERLAY_OFFSET, make_image.USB_OVERLAY_CAPACITY),
                  (make_image.FIT_OVERLAY_OFFSET, make_image.FIT_OVERLAY_CAPACITY),
                  (make_image.CORE1_MP3_OFFSET, 512 + make_image.CORE1_MODULE_CAPACITY),
@@ -589,33 +607,6 @@ class ResidentTablesTest(unittest.TestCase):
             self.assertLessEqual(offset + capacity, following)
         self.assertEqual(((make_image.GLYPH_TABLE_OFFSET + make_image.GLYPH_TABLE_SIZE,
                            make_image.IMAGE_LIMIT),), make_image.GLYPH_REGIONS)
-
-    def test_the_tables_are_not_loaded_at_start(self):
-        with_tables = build(firmware(resident=self.resident()))
-        self.assertEqual(boot_fields(build()), boot_fields(with_tables))
-
-    def test_tables_bigger_than_their_ram_are_refused(self):
-        with self.assertRaises(make_image.ImageError):
-            build(firmware(resident=self.resident(bytes(make_image.RESIDENT_CAPACITY))))
-
-    def test_tables_without_a_header_or_in_odd_bytes_are_refused(self):
-        with self.assertRaises(make_image.ImageError):
-            build(firmware(resident=b"\x01" * 8))
-        with self.assertRaises(make_image.ImageError):
-            build(firmware(resident=self.resident(b"\x01" * 7)))
-
-    def test_the_tables_come_from_the_elf_resident_section(self):
-        parts = firmware(resident=self.resident(b"\x01\x02\x03\x04"))
-        section = (".resident", SHT_PROGBITS, SHF_ALLOC, 0x0304A000, parts.resident,
-                   len(parts.resident))
-        self.assertEqual(parts, make_image.firmware_from_elf(firmware_elf(parts, [section])))
-
-    def test_a_resident_section_elsewhere_is_refused(self):
-        parts = firmware(resident=self.resident())
-        section = (".resident", SHT_PROGBITS, SHF_ALLOC, 0x03092000, parts.resident,
-                   len(parts.resident))
-        with self.assertRaises(make_image.ImageError):
-            make_image.firmware_from_elf(firmware_elf(parts, [section]))
 
 
 class BuiltinAssetsTest(unittest.TestCase):

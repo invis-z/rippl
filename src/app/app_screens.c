@@ -1,5 +1,4 @@
 #include "app_screens.h"
-#include "core/resident.h"
 
 #include <stdbool.h>
 #include <stddef.h>
