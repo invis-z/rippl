@@ -8,9 +8,9 @@
 enum {
     TOTAL_SECTORS = 0x00E90000,
     SLOT_A = 0x2000,
-    SLOT_B = 0x13000,
-    SLOT_SECTORS = 0x11000,
-    VOLUME = 0x24000,
+    SLOT_B = 0x11000,
+    SLOT_SECTORS = 0xF000,
+    VOLUME = 0x20000,
     SECTOR = 512
 };
 

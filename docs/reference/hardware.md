@@ -71,9 +71,9 @@ Timings faster than 2/3/2 cycles (setup/pulse/hold) at 200 MHz corrupt pixels wh
 | Region | First sector | Sectors |
 |---|---|---|
 | ID block area | `0x0000` | `0x2000` |
-| Slot A | `0x2000` | `0x11000` |
-| Slot B | `0x13000` | `0x11000` |
-| User volume | `0x24000` | to the end |
+| Slot A | `0x2000` | `0xF000` (30 MiB) |
+| Slot B | `0x11000` | `0xF000` (30 MiB) |
+| User volume | `0x20000`, or where the volume already was | to the end |
 
 - Rippl reads its loaded parts (overlays, core 1 programs, glyphs, language packs and the rest) from the slot it was started from, which is Slot B after a fallback, and uses the other slot as a backup for overlays.
 - Rippl writes only inside the user volume. It never writes the firmware slots, the ID block area, `boot0` or `boot1`.
