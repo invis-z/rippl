@@ -62,6 +62,7 @@ enum {
     SETTINGS_SLEEP_INDEX = 3,
     SETTINGS_FIRST_GROUP_INDEX = 4,
     SOUND_GAIN_ROW = 0,
+    SOUND_BALANCE_ROW = 3,
     SOUND_DRE_ROW = 4,
     DISPLAY_THEME_ROW = 0,
     DISPLAY_ACCENT_ROW = 1,
@@ -715,6 +716,54 @@ static void brightness_is_applied_and_saved(void)
     Settings settings;
     CHECK(saved_settings(&settings));
     CHECK_EQUAL(settings_defaults().brightness + 1, settings.brightness);
+}
+
+static void the_balance_is_heard_while_it_moves_and_kept_only_by_play(void)
+{
+    start_app_with_library();
+    int before = fake_hal_audio_balance();
+    open_setting(SETTINGS_SOUND, SOUND_BALANCE_ROW);
+    CHECK(title_is("Balance"));
+    move_down(3);
+    CHECK_EQUAL(before + 3, fake_hal_audio_balance());
+    tap(KEY_BACK);
+    CHECK(title_is("Sound"));
+    CHECK_EQUAL(before, fake_hal_audio_balance());
+    tap(KEY_PLAY);
+    move_down(3);
+    tap(KEY_PLAY);
+    CHECK(title_is("Sound"));
+    Settings settings;
+    CHECK(saved_settings(&settings));
+    CHECK_EQUAL(before + 3, settings.balance);
+}
+
+static void menu_centres_the_balance_even_while_a_track_is_loaded(void)
+{
+    start_app_with_library();
+    play_first_album_track();
+    hold(KEY_BACK);
+    CHECK(title_is("Rippl"));
+    open_setting(SETTINGS_SOUND, SOUND_BALANCE_ROW);
+    move_down(2);
+    tap(KEY_MENU);
+    CHECK(title_is("Balance"));
+    CHECK_EQUAL(SETTINGS_BALANCE_CENTER, fake_hal_audio_balance());
+    hold(KEY_MENU);
+    CHECK(title_is("Balance"));
+}
+
+static void a_usb_session_drops_an_unsaved_balance(void)
+{
+    start_app_with_library();
+    int before = fake_hal_audio_balance();
+    open_setting(SETTINGS_SOUND, SOUND_BALANCE_ROW);
+    move_down(2);
+    app_release_audio();
+    CHECK_EQUAL(before, fake_hal_audio_balance());
+    CHECK(title_is("Sound"));
+    app_release_audio();
+    CHECK(title_is("Sound"));
 }
 
 static void the_equalizer_opens_from_settings_and_is_applied(void)
@@ -4321,6 +4370,9 @@ int main(void)
         TEST_CASE(home_art_keeps_the_playing_album),
         TEST_CASE(settings_choose_shuffle_and_repeat),
         TEST_CASE(brightness_is_applied_and_saved),
+        TEST_CASE(the_balance_is_heard_while_it_moves_and_kept_only_by_play),
+        TEST_CASE(menu_centres_the_balance_even_while_a_track_is_loaded),
+        TEST_CASE(a_usb_session_drops_an_unsaved_balance),
         TEST_CASE(the_equalizer_opens_from_settings_and_is_applied),
         TEST_CASE(without_presets_settings_has_no_equalizer_row),
         TEST_CASE(holding_menu_on_now_playing_opens_the_equalizer_only_with_presets),

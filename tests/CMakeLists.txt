@@ -179,7 +179,7 @@ target_compile_definitions(test_theme_package PRIVATE RIPPL_THEME_SEARCH="${RIPP
 add_dependencies(test_theme_package rippl_test_themes rippl_theme_packs)
 
 foreach(ui_test theme theme_layout backdrop box list_view list_navigation fast_scroll header menu_screen message_screen
-        choice_screen toast status_bar)
+        choice_screen slider_screen toast status_bar)
     rippl_add_unit_test(NAME test_${ui_test}
         SOURCES ui/test_${ui_test}.c
         LIBRARIES rippl_ui_fixtures

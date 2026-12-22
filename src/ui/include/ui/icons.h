@@ -14,6 +14,8 @@ Rect icon_ink_area(const Theme *theme, Icon icon);
 
 void icon_draw_play(Canvas *canvas, Rect area, Color color);
 void icon_draw_pause(Canvas *canvas, Rect area, Color color);
+void icon_draw_menu(Canvas *canvas, Rect area, Color color);
+void icon_draw_back(Canvas *canvas, Rect area, Color color);
 void icon_draw_next(Canvas *canvas, Rect area, Color color);
 void icon_draw_previous(Canvas *canvas, Rect area, Color color);
 void icon_draw_bolt(Canvas *canvas, Rect area, Color color);

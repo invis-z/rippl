@@ -9,10 +9,23 @@ Open Settings from Home, or hold ≡ anywhere except on Now Playing. The top of 
 | Gain | Low, High |
 | Output | Auto, 3.5 mm, 4.4 mm. Both jacks share the same DACs, so this picks the volume table. |
 | Filter | The DAC's five filters, by name |
-| Balance | Left to right |
+| Balance | Up to 12 dB to the left or right, on a slider ([below](#sliders)) |
 | DRE | Off, On, On with a lower threshold (the DACs' dynamic range enhancement; changing it restarts the DACs briefly) |
 
 Volume has 85 steps of 1 dB.
+
+### Sliders
+
+Balance and Brightness open a slider, and each step takes effect while you move it. A step of balance makes the other side 1 dB quieter.
+
+| Button | Does |
+|---|---|
+| ◁ ▷ | Move; holding stops for a moment at the centre |
+| ≡ | Back to the centre (Balance only) |
+| ▶ | Save and leave |
+| ↩ | Put the old value back and leave |
+
+A USB session puts the old value back too.
 
 ## Display
 
@@ -22,7 +35,8 @@ Volume has 85 steps of 1 dB.
 | Accent colour | The selection bar's colour, on Dark and Light |
 | Highlight | Gradient or flat, on themes with a gradient bar |
 | Lyrics | On, Off |
-| Brightness, Screen timeout | |
+| Brightness | 1 to 10, on a slider |
+| Screen timeout | |
 | Orientation | Landscape, Portrait, Portrait flipped |
 | Animations | Normal, Slower (1.5×), Faster (0.6×) |
 | Battery percentage | Show or hide the number |

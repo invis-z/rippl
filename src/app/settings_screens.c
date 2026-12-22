@@ -4,11 +4,13 @@
 #include "default_theme.h"
 #include "hal/audio.h"
 #include "hal/clock.h"
+#include "hal/display.h"
 #include "hal/storage.h"
 #include "language_files.h"
 #include "theme_store.h"
 
 enum {
+    BALANCE_NUMBER_CAPACITY = 4,
     BRIGHTNESS_LEVEL_COUNT = SETTINGS_BRIGHTNESS_MAX - SETTINGS_BRIGHTNESS_MIN + 1,
     MILLISECONDS_PER_MINUTE = 60000
 };
@@ -41,9 +43,6 @@ static const StringId ORIENTATION_OPTIONS[ORIENTATION_COUNT] = {
 static const StringId GAIN_OPTIONS[GAIN_LEVEL_COUNT] = {STR_SETTINGS_LOW, STR_SETTINGS_HIGH};
 static const char *const FILTER_OPTIONS[DAC_FILTER_COUNT] = {
     "Fast, low latency", "Fast, linear phase", "Slow, low latency", "Slow, linear phase", "NOS"};
-static const char *const BALANCE_OPTIONS[SETTINGS_BALANCE_STEPS] = {
-    "L12", "L11", "L10", "L9", "L8", "L7", "L6", "L5", "L4", "L3",  "L2",  "L1", "0",
-    "R1",  "R2",  "R3",  "R4", "R5", "R6", "R7", "R8", "R9", "R10", "R11", "R12"};
 static const StringId DRE_OPTIONS[DRE_MODE_COUNT] = {STR_OFF, STR_ON, STR_SETTINGS_DRE_FIX};
 static const StringId DAYLIGHT_OPTIONS[DAYLIGHT_CHOICE_COUNT] = {
     STR_OFF, STR_SETTINGS_DAYLIGHT_EUROPE, STR_SETTINGS_DAYLIGHT_US_CANADA,
@@ -232,6 +231,18 @@ static void choose_filter(void *context, int index)
     apply_and_save(context);
 }
 
+static void preview_brightness(void *context, int index)
+{
+    (void)context;
+    hal_display_set_brightness((uint8_t)(index + SETTINGS_BRIGHTNESS_MIN));
+}
+
+static void describe_brightness(int index, char *text, size_t capacity)
+{
+    StringBuilder builder = string_builder_make(text, capacity);
+    string_builder_append(&builder, BRIGHTNESS_OPTIONS[index]);
+}
+
 static int current_balance(const void *context)
 {
     return settings_of(context)->balance;
@@ -241,6 +252,35 @@ static void choose_balance(void *context, int index)
 {
     editable_settings(context)->balance = (uint8_t)index;
     apply_and_save(context);
+}
+
+static void preview_balance(void *context, int index)
+{
+    (void)context;
+    hal_audio_set_balance((uint8_t)index);
+}
+
+static void describe_balance(int index, char *text, size_t capacity)
+{
+    StringBuilder builder = string_builder_make(text, capacity);
+    int steps = index - SETTINGS_BALANCE_CENTER;
+    if (steps == 0) {
+        string_builder_append(&builder, i18n_text(STR_SETTINGS_BALANCE_CENTER));
+        return;
+    }
+    char number[BALANCE_NUMBER_CAPACITY];
+    StringBuilder digits = string_builder_make(number, sizeof number);
+    string_builder_append_unsigned(&digits, (uint32_t)(steps < 0 ? -steps : steps));
+    const char *arguments[] = {number};
+    i18n_format(&builder, steps < 0 ? STR_SETTINGS_BALANCE_LEFT : STR_SETTINGS_BALANCE_RIGHT,
+                arguments, 1);
+}
+
+static const char *balance_text(int index)
+{
+    static char text[SLIDER_TEXT_CAPACITY];
+    describe_balance(index, text, sizeof text);
+    return text;
 }
 
 static int current_dre(const void *context)
@@ -418,8 +458,8 @@ static const SettingChoice CHOICES[SETTINGS_CHOICE_COUNT] = {
     {STR_SETTINGS_GAIN, GAIN_OPTIONS, NULL, GAIN_LEVEL_COUNT, current_gain, choose_gain, NULL, 0},
     {STR_SETTINGS_FILTER, NULL, FILTER_OPTIONS, DAC_FILTER_COUNT, current_filter, choose_filter,
      NULL, 0},
-    {STR_SETTINGS_BALANCE, NULL, BALANCE_OPTIONS, SETTINGS_BALANCE_STEPS, current_balance,
-     choose_balance, NULL, 0},
+    {STR_SETTINGS_BALANCE, NULL, NULL, SETTINGS_BALANCE_STEPS, current_balance, choose_balance,
+     balance_text, 0},
     {STR_SETTINGS_OUTPUT, OUTPUT_OPTIONS, NULL, OUTPUT_JACK_COUNT, current_output, choose_output,
      describe_output, 0},
     {STR_SETTINGS_START_SCREEN, START_OPTIONS, NULL, START_SCREEN_COUNT, current_start,
@@ -534,6 +574,28 @@ static ScreenAction open_theme_choice(SettingsEntry *entry)
     return screen_action_push(choice_screen_init(&screens->choice, config));
 }
 
+static ScreenAction open_slider(SettingsScreens *screens, const SettingChoice *choice)
+{
+    bool balance = choice->choose == choose_balance;
+    SliderConfig config = {
+        .title = i18n_text(choice->title),
+        .least = 0,
+        .most = choice->option_count - 1,
+        .origin = balance ? SETTINGS_BALANCE_CENTER : 0,
+        .resets = balance,
+        .reset_label = STR_SETTINGS_BALANCE_CENTER,
+        .least_mark = balance ? "L" : NULL,
+        .most_mark = balance ? "R" : NULL,
+        .describe = balance ? describe_balance : describe_brightness,
+        .current = choice->current,
+        .preview = balance ? preview_balance : preview_brightness,
+        .choose = choice->choose,
+        .context = &screens->context,
+        .theme = screens->theme,
+    };
+    return screen_action_push(slider_screen_init(&screens->slider, config));
+}
+
 static ScreenAction open_choice(void *context)
 {
     SettingsEntry *entry = context;
@@ -541,6 +603,9 @@ static ScreenAction open_choice(void *context)
     const SettingChoice *choice = entry->choice;
     if (choice->choose == choose_language) {
         return open_languages(screens, choice);
+    }
+    if (choice->choose == choose_balance || choice->choose == choose_brightness) {
+        return open_slider(screens, choice);
     }
     if (choice->slot - 1 == OPTION_THEME) {
         return open_theme_choice(entry);

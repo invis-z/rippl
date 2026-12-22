@@ -40,7 +40,7 @@ The first Rippl release.
 - **Volume:** 85 steps of exactly 1 dB; Bluetooth gets the 3.5 mm jack's level. Filter names the DAC's five filters.
 - **Faces:** Mixtape, Turntable and Cassette Player are themes with scenes that fill the whole screen; Turntable shows the cover as its turning label, and Mixtape and Turntable progress across the whole album. Upright, Cassette Player is exactly its landscape face turned.
 - **Drawing:** rings, spokes and rounded boxes are anti-aliased the same way in every direction.
-- **Settings:** Start screen moves to System, Lyrics to Display.
+- **Settings:** Start screen moves to System, Lyrics to Display. Balance and Brightness are sliders you hear and see while moving: ▶ saves, ↩ cancels, and ≡ centres the balance.
 - **Buttons:** in portrait, the rocker's top end is louder either way up, while holds skip and seek as in landscape. Portrait and Portrait, flipped have changed places, so Portrait suits the right hand. Swap volume buttons reverses only the volume.
 - **Languages:** extra languages load as packs from the internal drive; the remaining English strings are translated; GBK and JIS X 0213 names draw.
 - **Memory:** Core 0's RAM is split along its two hardware banks: code on one side, and state, buffers, constants and the language pack in one pool on the other. The start-up and UI overlays are gone.

@@ -27,8 +27,19 @@ static const KeyConfig DAC_KEY_CONFIG = {
         },
 };
 
+static void abandon_open_edit(void)
+{
+    if (screen_stack_depth(&app.stack) == 0 || app_top_screen()->abandon == NULL) {
+        return;
+    }
+    app_top_screen()->abandon(app_top_screen()->context);
+    screen_stack_apply(&app.stack, screen_action_pop(), hal_clock_milliseconds());
+    app_use_screen_key_behaviors();
+}
+
 void app_release_audio(void)
 {
+    abandon_open_edit();
     spoken_store_flush(&app.spoken, player_status(&app.player), hal_clock_milliseconds());
     player_release_output(&app.player);
 }

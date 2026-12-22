@@ -112,6 +112,36 @@ void icon_draw_bluetooth(Canvas *canvas, Rect area, Color color)
 }
 
 enum {
+    BACK_ROWS = 7,
+    BACK_COLUMNS = 8,
+    MENU_LINES = 3
+};
+
+static const uint8_t BACK_MARK[BACK_ROWS] = {0x04, 0x06, 0x7F, 0x86, 0x84, 0x80, 0x7C};
+
+void icon_draw_back(Canvas *canvas, Rect area, Color color)
+{
+    int left = area.x + (area.width - BACK_COLUMNS) / 2;
+    int top = area.y + (area.height - BACK_ROWS) / 2;
+    for (int row = 0; row < BACK_ROWS; row++) {
+        for (int column = 0; column < BACK_COLUMNS; column++) {
+            if ((BACK_MARK[row] >> column & 1) != 0) {
+                canvas_fill_rect(canvas, (Rect){left + column, top + row, 1, 1}, color);
+            }
+        }
+    }
+}
+
+void icon_draw_menu(Canvas *canvas, Rect area, Color color)
+{
+    int gap = area.height / MENU_LINES;
+    for (int line = 0; line < MENU_LINES; line++) {
+        int y = area.y + gap / 2 + line * gap;
+        canvas_fill_rect(canvas, (Rect){area.x, y, area.width, 1}, color);
+    }
+}
+
+enum {
     MODE_ROWS = 11,
     MODE_COLUMNS = 13,
     TRIDENT_ROWS = 10,

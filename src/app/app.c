@@ -185,7 +185,7 @@ void app_use_screen_key_behaviors(void)
 static bool opens_now_playing(KeyEvent event)
 {
     return event.key == KEY_MENU && event.gesture == KEY_GESTURE_PRESS &&
-           player_status(&app.player).has_track &&
+           !app_top_screen()->owns_menu_key && player_status(&app.player).has_track &&
            app_top_screen() != &app.screens.now_playing.screen;
 }
 
@@ -202,6 +202,7 @@ static bool settings_open(void)
 static bool opens_settings(KeyEvent event)
 {
     return event.key == KEY_MENU && event.gesture == KEY_GESTURE_LONG_PRESS &&
+           !app_top_screen()->owns_menu_key &&
            app_top_screen() != &app.screens.now_playing.screen && !settings_open();
 }
 

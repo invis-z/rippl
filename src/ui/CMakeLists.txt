@@ -5,6 +5,7 @@ add_library(rippl_ui STATIC
     cover_flow.c
     fade.c
     slide.c
+    slider_screen.c
     header.c
     icons.c
     label.c

@@ -12,6 +12,7 @@
 #include "settings_store.h"
 #include "ui/choice_screen.h"
 #include "ui/menu_screen.h"
+#include "ui/slider_screen.h"
 #include "ui/theme.h"
 #include "ui/toast.h"
 
@@ -75,6 +76,7 @@ struct SettingsScreens {
     MenuScreen group;
     MenuScreen usb;
     ChoiceScreen choice;
+    SliderScreen slider;
     SettingsEntry entries[SETTINGS_CHOICE_COUNT];
     SettingsGroupLink links[SETTINGS_GROUP_COUNT];
     uint8_t selected[SETTINGS_GROUP_COUNT];

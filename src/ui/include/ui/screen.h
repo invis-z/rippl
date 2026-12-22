@@ -28,8 +28,10 @@ struct Screen {
     bool hold_volume_keys;
     bool stays_on_wake;
     bool select_on_press;
+    bool owns_menu_key;
     void (*enter)(void *context, uint32_t now_ms);
     ScreenAction (*handle_key)(void *context, KeyEvent event, uint32_t now_ms);
+    void (*abandon)(void *context);
     void (*update)(void *context, uint32_t now_ms);
     void (*draw)(void *context, Canvas *canvas);
 };
