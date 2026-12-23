@@ -230,11 +230,12 @@ static void render_strips(FrameDrawer drawer, bool drawer_paints_everything, int
     const Wallpaper *wallpaper = app_current_theme()->wallpaper;
     bool papered = wallpaper != NULL && wallpaper->ready;
     hal_display_wait();
-    strip_height = (strip_height + 1) / 2;
+    int width = app_current_theme()->metrics.screen_width;
+    strip_height = (strip_height + 1) / 2 * HAL_DISPLAY_WIDTH / width;
     StripRenderer renderer = {
         .strip_pixels = strip_pixels,
         .other_pixels = strip_pixels + HAL_DISPLAY_WIDTH * STRIP_HEIGHT / 2,
-        .screen_width = app_current_theme()->metrics.screen_width,
+        .screen_width = width,
         .screen_height = app_current_theme()->metrics.screen_height,
         .strip_height = strip_height,
         .background = app_current_theme()->colors->background,

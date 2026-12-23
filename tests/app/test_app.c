@@ -312,12 +312,28 @@ static bool title_is(const char *expected)
     return strcmp(expected, app_screen_title()) == 0;
 }
 
+static void start_app_with_settings(const Settings *settings);
+
 static void audio_gets_a_turn_after_every_strip(void)
 {
     start_app();
     int before = fake_hal_audio_service_count();
     step();
     CHECK(fake_hal_audio_service_count() - before >= HAL_DISPLAY_HEIGHT / 34 + 1);
+}
+
+static void an_upright_frame_takes_no_more_strips_than_a_wide_one(void)
+{
+    int turns[2] = {0};
+    for (int upright = 0; upright < 2; upright++) {
+        Settings settings = settings_defaults();
+        settings.orientation = upright ? ORIENTATION_PORTRAIT : ORIENTATION_LANDSCAPE;
+        start_app_with_settings(&settings);
+        int before = fake_hal_audio_service_count();
+        step();
+        turns[upright] = fake_hal_audio_service_count() - before;
+    }
+    CHECK(turns[1] <= turns[0]);
 }
 
 static void bluetooth_gets_a_turn_after_every_strip(void)
@@ -4439,6 +4455,7 @@ int main(void)
         TEST_CASE(waking_keeps_the_screen_on_for_a_full_timeout),
         TEST_CASE(a_step_writes_one_full_frame_and_presents_it),
         TEST_CASE(audio_gets_a_turn_after_every_strip),
+        TEST_CASE(an_upright_frame_takes_no_more_strips_than_a_wide_one),
         TEST_CASE(bluetooth_gets_a_turn_after_every_strip),
         TEST_CASE(an_unchanged_frame_sends_no_pixels),
         TEST_CASE(moving_the_selection_sends_only_part_of_the_screen),

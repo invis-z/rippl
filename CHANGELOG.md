@@ -36,7 +36,7 @@ The first Rippl release.
 ### Changed
 
 - **Library:** stored in segment files that grow with the music, with 32-bit counts. Rescans read only new or changed files; resume, Up Next and covers survive them. Paths up to 1,024 bytes play.
-- **Screen:** sent through the LCD controller by DMA while the next part is drawn, so sending a frame costs almost no time.
+- **Screen:** sent through the LCD controller by DMA while the next part is drawn, so sending a frame costs almost no time. Upright, a frame is drawn in 10 parts instead of 19.
 - **USB prompt:** *Charge only* is gone, since Back does the same; Storage is offered only with a card in; the countdown runs only with a card in. A charger is told apart after 2.5 seconds instead of 3.
 - **USB settings:** Mode, Ask when connected and Always UAC1 are under Settings → System → USB; the last two switch on or off in place.
 - **USB DAC:** packets are taken in an interrupt, so a busy screen can't drop audio; the stream fades out when the computer stops; a new screen shows the format and volume, and holding ≡ shows stream counters.
