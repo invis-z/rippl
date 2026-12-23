@@ -1,6 +1,7 @@
 add_library(rippl_app STATIC
     app.c
     app_usb.c
+    app_channel.c
     app_clock.c
     app_draw.c
     app_library.c

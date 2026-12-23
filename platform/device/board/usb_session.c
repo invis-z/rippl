@@ -16,7 +16,6 @@
 #include "hal/system.h"
 #include "sd.h"
 #include "usb.h"
-#include "usb_report.h"
 #include "usb_stack.h"
 #include "usb_storage_device.h"
 
@@ -27,7 +26,6 @@ enum {
     COUNTER_TEXT_CAPACITY = 48,
     MESSAGE_CAPACITY = 192,
     STATUS_REFRESH_MS = 5000,
-    SERIAL_DIGITS = 8,
     INTERNAL_LUN = 0,
     CARD_LUN = 1,
     LUN_COUNT = 2,
@@ -40,7 +38,6 @@ enum {
 static UsbShared *shared;
 static bool card_present;
 static UsbStorage storage;
-static char serial_number[SERIAL_DIGITS + 1];
 static bool full_speed;
 static const char *connected_message = "";
 static UsbFallback fallback;
@@ -53,21 +50,6 @@ static char shown_title[COUNTER_TEXT_CAPACITY];
 static char shown_message[MESSAGE_CAPACITY];
 static uint32_t screen_used_ms;
 
-static void serial_text(uint32_t serial, char *text)
-{
-    static const char DIGITS[] = "0123456789ABCDEF";
-    for (int index = 0; index < SERIAL_DIGITS; index++) {
-        text[index] = DIGITS[(serial >> (28 - 4 * index)) & 0xFu];
-    }
-    text[SERIAL_DIGITS] = '\0';
-}
-
-static void prepare_port(void)
-{
-    serial_text(shared->internal.serial, serial_number);
-    full_speed = !shared->link.high_speed_allowed;
-}
-
 static void prepare_luns(void)
 {
     BlockDevice card;
@@ -75,7 +57,7 @@ static void prepare_luns(void)
     bool card_ready = sd_prepare(&card);
     UsbStorageLun luns[LUN_COUNT] = {
         {emmc_volume_read, emmc_volume_write, NULL, shared->internal.layout.volume_sectors,
-         shared->report.internal_ready, "Internal storage"},
+         shared->internal_ready, "Internal storage"},
         {sd_read, sd_write, NULL, sd_sector_count(), card_ready, "SD card"},
     };
     card_present = card_ready;
@@ -274,10 +256,11 @@ static UsbSessionEnd run(void)
     show_storage(i18n_text(STR_USB_STARTING));
     vbus_debounce_start(&vbus);
     fallback = (UsbFallback){.watching = false};
-    prepare_port();
+    full_speed = shared->high_speed_failed;
+    usb_power_up();
     prepare_luns();
     usb_silence_audio();
-    usb_storage_device_start(&storage, serial_number, !full_speed);
+    usb_storage_device_start(&storage, shared->internal.serial, !full_speed);
     UsbSessionEnd end = USB_SESSION_NO_HOST;
     if (wait_for_host()) {
         usb_fallback_start(&fallback, !full_speed, hal_clock_milliseconds());
@@ -288,7 +271,7 @@ static UsbSessionEnd run(void)
         light_screen();
     }
     usb_storage_device_stop();
-    usb_session_stop_listening();
+    usb_power_down();
     remember_session(end);
     return end;
 }

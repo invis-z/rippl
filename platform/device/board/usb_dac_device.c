@@ -3,21 +3,23 @@
 #include <stddef.h>
 
 #include "tusb.h"
+#include "usb_channel_device.h"
 #include "usb_dwc2.h"
 #include "usb_stack.h"
 
 enum {
     USB_VENDOR = 0x1209,
-    UAC1_PRODUCT = 0x0002,
+    UAC1_PRODUCT = 0x0006,
     UAC1_RELEASE = 0x0101,
-    UAC1_VERSION = 0x0110,
-    UAC2_PRODUCT = 0x0003,
+    UAC1_VERSION = 0x0210,
+    UAC2_PRODUCT = 0x0007,
     UAC2_RELEASE = 0x0100,
-    UAC2_VERSION = 0x0200,
+    UAC2_VERSION = 0x0210,
     CONTROL_INTERFACE = 0,
     STREAMING_INTERFACE = 1,
     HID_INTERFACE = 2,
-    INTERFACE_COUNT = 3,
+    CHANNEL_INTERFACE = 3,
+    INTERFACE_COUNT = 4,
     DATA_ENDPOINT = 0x01,
     FEEDBACK_ENDPOINT = 0x81,
     HID_ENDPOINT = 0x82,
@@ -59,7 +61,8 @@ enum {
     UAC1_LENGTH = TUD_CONFIG_DESC_LEN + TUD_AUDIO10_DESC_STD_AC_LEN +
                   TUD_AUDIO10_DESC_CS_AC_LEN(1) + UAC1_UNITS_LENGTH + TUD_AUDIO10_DESC_STD_AS_LEN +
                   UAC1_LAST_ALT * UAC1_SETTING_LENGTH + TUD_AUDIO10_DESC_TYPE_I_FORMAT_LEN(4) +
-                  TUD_AUDIO10_DESC_TYPE_I_FORMAT_LEN(2) + TUD_HID_DESC_LEN,
+                  TUD_AUDIO10_DESC_TYPE_I_FORMAT_LEN(2) + TUD_HID_DESC_LEN +
+                  USB_CHANNEL_INTERFACE_LENGTH,
     UAC2_UNITS_LENGTH = TUD_AUDIO20_DESC_CLK_SRC_LEN + TUD_AUDIO20_DESC_INPUT_TERM_LEN +
                         TUD_AUDIO20_DESC_FEATURE_UNIT_LEN(2) + TUD_AUDIO20_DESC_OUTPUT_TERM_LEN,
     UAC2_SETTING_LENGTH = TUD_AUDIO20_DESC_STD_AS_LEN + TUD_AUDIO20_DESC_CS_AS_INT_LEN +
@@ -67,7 +70,8 @@ enum {
                           TUD_AUDIO20_DESC_CS_AS_ISO_EP_LEN + TUD_AUDIO20_DESC_STD_AS_ISO_FB_EP_LEN,
     UAC2_LENGTH = TUD_CONFIG_DESC_LEN + TUD_AUDIO20_DESC_IAD_LEN + TUD_AUDIO20_DESC_STD_AC_LEN +
                   TUD_AUDIO20_DESC_CS_AC_LEN + UAC2_UNITS_LENGTH + TUD_AUDIO20_DESC_STD_AS_LEN +
-                  UAC2_LAST_ALT * UAC2_SETTING_LENGTH + TUD_HID_DESC_LEN
+                  UAC2_LAST_ALT * UAC2_SETTING_LENGTH + TUD_HID_DESC_LEN +
+                  USB_CHANNEL_INTERFACE_LENGTH
 };
 
 #define UAC1_SETTING(alt, bytes, packet, ...)                                                      \
@@ -105,6 +109,7 @@ static const tusb_desc_device_t UAC1_DEVICE = {
     .bcdDevice = UAC1_RELEASE,
     .iManufacturer = 1,
     .iProduct = 2,
+    .iSerialNumber = 3,
     .bNumConfigurations = 1,
 };
 
@@ -121,6 +126,7 @@ static const tusb_desc_device_t UAC2_DEVICE = {
     .bcdDevice = UAC2_RELEASE,
     .iManufacturer = 1,
     .iProduct = 2,
+    .iSerialNumber = 3,
     .bNumConfigurations = 1,
 };
 
@@ -147,6 +153,7 @@ static const uint8_t UAC1_CONFIGURATION[] = {
     UAC1_SETTING(2, 3, UAC1_PACKET_24, 44100, 48000),
     TUD_HID_DESCRIPTOR(HID_INTERFACE, 0, HID_ITF_PROTOCOL_NONE, sizeof REPORT_DESCRIPTOR,
                        HID_ENDPOINT, HID_PACKET, FULL_SPEED_HID_INTERVAL),
+    USB_CHANNEL_INTERFACE(CHANNEL_INTERFACE),
 };
 
 static const uint8_t UAC2_CONFIGURATION[] = {
@@ -167,6 +174,7 @@ static const uint8_t UAC2_CONFIGURATION[] = {
     UAC2_SETTING(3, 4, 32, UAC2_PACKET_32),
     TUD_HID_DESCRIPTOR(HID_INTERFACE, 0, HID_ITF_PROTOCOL_NONE, sizeof REPORT_DESCRIPTOR,
                        HID_ENDPOINT, HID_PACKET, HIGH_SPEED_HID_INTERVAL),
+    USB_CHANNEL_INTERFACE(CHANNEL_INTERFACE),
 };
 
 _Static_assert(sizeof UAC1_CONFIGURATION == UAC1_LENGTH, "the UAC1 length matches its parts");
@@ -196,7 +204,7 @@ static const UsbDescriptors *choose(void)
     return usb_dac_device_uac2() ? &UAC2 : &UAC1;
 }
 
-void usb_dac_device_start(bool always_uac1, UsbDacReceive receive)
+void usb_dac_device_start(bool always_uac1, uint32_t serial, UsbDacReceive receive)
 {
     only_uac1 = always_uac1;
     receiver = receive;
@@ -208,7 +216,8 @@ void usb_dac_device_start(bool always_uac1, UsbDacReceive receive)
     report = 0;
     requests = 0;
     usb_dwc2_clear_counters();
-    usb_stack_start(choose, "", !always_uac1);
+    usb_channel_device_start(USB_CHANNEL_MODE_DAC, CHANNEL_INTERFACE, false);
+    usb_stack_start(choose, serial, !always_uac1);
 }
 
 static void set_alt(uint8_t setting)

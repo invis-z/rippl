@@ -32,8 +32,7 @@ add_executable(rippl_device
     board/storage.c
     board/system.c
     board/usb.c
-    board/usb_listen.c
-    board/usb_report.c
+    board/usb_shared.c
 )
 set(RIPPL_CORE1_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/core1/core1.ld)
 add_executable(rippl_core1
@@ -168,10 +167,12 @@ add_custom_command(
 
 set(RIPPL_OVERLAY_IMPORTS
     EQUALIZER_FITS_FOLDER
+    app_change_setting
     app_dac_keys_start
     app_dac_keys_stop
     app_dac_next_key
     app_remember_dac_volume
+    app_set_clock
     app_show_dac
     app_show_notice
     app_show_usb_notice
@@ -183,6 +184,8 @@ set(RIPPL_OVERLAY_IMPORTS
     board_audio_stream_position
     board_audio_stream_ring
     board_audio_volume_level
+    board_card_present
+    board_channel_data
     board_delay_ms
     board_display_service
     board_restart
@@ -243,6 +246,7 @@ set(RIPPL_OVERLAY_IMPORTS
     hal_system_fit_poll
     hal_system_fit_start
     hal_system_keep_alive
+    hal_system_version
     hash64_update
     hash_update
     header_draw
@@ -280,12 +284,8 @@ set(RIPPL_OVERLAY_IMPORTS
     text_width
     theme_content_area
     theme_is_portrait
-    usb_connect
-    usb_flush_fifos
     usb_power_down
     usb_power_up
-    usb_report_append_hex
-    usb_session_stop_listening
     usb_silence_audio
     usb_vbus_present
     utf8_next
@@ -327,8 +327,8 @@ if(CMAKE_CROSSCOMPILING)
         board/usb.c
         board/usb_dac_device.c
         board/usb_dac_session.c
-        board/usb_listen.c
-        board/usb_report.c
+        board/usb_shared.c
+        board/usb_channel_device.c
         board/usb_session.c
         board/usb_stack.c
         PROPERTIES COMPILE_OPTIONS -Os
@@ -393,23 +393,32 @@ target_link_options(rippl_fit_overlay PRIVATE
 )
 
 set(RIPPL_TINYUSB_DIR ${PROJECT_SOURCE_DIR}/third_party/tinyusb/src)
-add_library(rippl_tinyusb STATIC
-    ${RIPPL_TINYUSB_DIR}/tusb.c
-    ${RIPPL_TINYUSB_DIR}/common/tusb_fifo.c
-    ${RIPPL_TINYUSB_DIR}/device/usbd.c
+function(rippl_add_tinyusb name)
+    add_library(${name} STATIC
+        ${RIPPL_TINYUSB_DIR}/tusb.c
+        ${RIPPL_TINYUSB_DIR}/common/tusb_fifo.c
+        ${RIPPL_TINYUSB_DIR}/device/usbd.c
+        ${RIPPL_TINYUSB_DIR}/class/vendor/vendor_device.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/board/usb_dwc2.c
+        ${ARGN}
+    )
+    target_include_directories(${name} SYSTEM
+        PUBLIC ${RIPPL_TINYUSB_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/board
+    )
+    target_compile_definitions(${name} PRIVATE DWC2_PORT_HEADER="usb_dwc2_port.h")
+    target_compile_options(${name} PRIVATE -w -Os -ffunction-sections -fdata-sections)
+endfunction()
+rippl_add_tinyusb(rippl_tinyusb
     ${RIPPL_TINYUSB_DIR}/class/msc/msc_device.c
     ${RIPPL_TINYUSB_DIR}/class/audio/audio_device.c
     ${RIPPL_TINYUSB_DIR}/class/hid/hid_device.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/board/usb_dwc2.c
 )
-target_include_directories(rippl_tinyusb SYSTEM
-    PUBLIC ${RIPPL_TINYUSB_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/board
-)
-target_compile_definitions(rippl_tinyusb PRIVATE DWC2_PORT_HEADER="usb_dwc2_port.h")
-target_compile_options(rippl_tinyusb PRIVATE -w -Os -ffunction-sections -fdata-sections)
+rippl_add_tinyusb(rippl_tinyusb_channel)
+target_compile_definitions(rippl_tinyusb_channel PUBLIC RIPPL_USB_CHANNEL_ONLY)
 
 add_executable(rippl_usb_overlay
     overlay/usb_overlay.c
+    board/usb_channel_device.c
     board/usb_dac_device.c
     board/usb_dac_session.c
     board/usb_session.c
@@ -440,6 +449,35 @@ target_link_options(rippl_usb_overlay PRIVATE
     -Wl,--just-symbols=$<TARGET_FILE:rippl_device>
     -Wl,--allow-multiple-definition
     -Wl,-Map=${CMAKE_CURRENT_BINARY_DIR}/rippl_usb_overlay.map
+)
+
+set(RIPPL_CHANNEL_DATA_BYTES 2048)
+set_property(SOURCE board/overlay.c APPEND PROPERTY COMPILE_DEFINITIONS
+    RIPPL_CHANNEL_DATA_BYTES=${RIPPL_CHANNEL_DATA_BYTES})
+set(RIPPL_CHANNEL_OVERLAY_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/overlay/channel_overlay.ld)
+add_executable(rippl_channel_overlay
+    overlay/channel_overlay.c
+    board/usb_channel_device.c
+    board/usb_stack.c
+)
+set_target_properties(rippl_channel_overlay PROPERTIES
+    SUFFIX .elf
+    LINK_DEPENDS "${RIPPL_CHANNEL_OVERLAY_LINKER_SCRIPT};$<TARGET_FILE:rippl_device>"
+)
+add_dependencies(rippl_channel_overlay rippl_device)
+target_include_directories(rippl_channel_overlay PRIVATE
+    board
+    $<TARGET_PROPERTY:rippl_app,INTERFACE_INCLUDE_DIRECTORIES>
+)
+target_link_libraries(rippl_channel_overlay PRIVATE
+    rippl_device_logic_plain rippl_tinyusb_channel rippl_options gcc)
+target_link_options(rippl_channel_overlay PRIVATE
+    -fno-lto
+    -Wl,--defsym=CHANNEL_DATA_BYTES=${RIPPL_CHANNEL_DATA_BYTES}
+    -T${RIPPL_CHANNEL_OVERLAY_LINKER_SCRIPT}
+    -Wl,--just-symbols=$<TARGET_FILE:rippl_device>
+    -Wl,--allow-multiple-definition
+    -Wl,-Map=${CMAKE_CURRENT_BINARY_DIR}/rippl_channel_overlay.map
 )
 
 set(RIPPL_ASSETS_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/assets/assets.ld)
@@ -484,6 +522,7 @@ set(RIPPL_IMAGE_ARGUMENTS
     --overlay $<TARGET_FILE:rippl_rescan_overlay>
     --usb-overlay $<TARGET_FILE:rippl_usb_overlay>
     --fit-overlay $<TARGET_FILE:rippl_fit_overlay>
+    --channel-overlay $<TARGET_FILE:rippl_channel_overlay>
     --assets ${RIPPL_ASSETS_BINARY}
     --core1-mp3 ${RIPPL_CORE1_MP3_BINARY}
     --core1-flac ${RIPPL_CORE1_BINARY}
@@ -491,7 +530,7 @@ set(RIPPL_IMAGE_ARGUMENTS
     --core1-opus ${RIPPL_CORE1_OPUS_BINARY}
     --core1-fit ${RIPPL_CORE1_FIT_BINARY}
 )
-set(RIPPL_IMAGE_DEPENDS rippl_device rippl_rescan_overlay rippl_usb_overlay rippl_fit_overlay rippl_assets_bin rippl_language_packs rippl_theme_packs
+set(RIPPL_IMAGE_DEPENDS rippl_device rippl_rescan_overlay rippl_usb_overlay rippl_fit_overlay rippl_channel_overlay rippl_assets_bin rippl_language_packs rippl_theme_packs
     ${RIPPL_CORE1_FIT_BINARY} ${RIPPL_CORE1_MP3_BINARY} ${RIPPL_CORE1_BINARY}
     ${RIPPL_CORE1_AAC_BINARY} ${RIPPL_CORE1_OPUS_BINARY}
     ${PROJECT_SOURCE_DIR}/tools/make_image.py
@@ -513,7 +552,7 @@ add_custom_target(rippl_device_image ALL
 add_custom_target(rippl_size_report
     COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/size_report.py
         --build ${CMAKE_BINARY_DIR} --nm ${CMAKE_NM}
-    DEPENDS rippl_device rippl_rescan_overlay rippl_usb_overlay rippl_fit_overlay
+    DEPENDS rippl_device rippl_rescan_overlay rippl_usb_overlay rippl_fit_overlay rippl_channel_overlay
     VERBATIM
     USES_TERMINAL
 )

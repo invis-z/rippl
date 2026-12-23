@@ -4,21 +4,23 @@
 #include <string.h>
 
 #include "tusb.h"
+#include "usb_channel_device.h"
 #include "usb_stack.h"
 
 enum {
     USB_VENDOR = 0x1209,
-    USB_PRODUCT = 0x0001,
+    USB_PRODUCT = 0x0005,
     USB_RELEASE = 0x0100,
-    USB_VERSION = 0x0200,
+    USB_VERSION = 0x0210,
     INTERFACE_STORAGE = 0,
-    INTERFACE_COUNT = 1,
+    INTERFACE_CHANNEL = 1,
+    INTERFACE_COUNT = 2,
     ENDPOINT_OUT = 0x01,
     ENDPOINT_IN = 0x81,
     FULL_SPEED_PACKET = 64,
     HIGH_SPEED_PACKET = 512,
     MAX_POWER_MA = 100,
-    CONFIGURATION_LENGTH = TUD_CONFIG_DESC_LEN + TUD_MSC_DESC_LEN,
+    CONFIGURATION_LENGTH = TUD_CONFIG_DESC_LEN + TUD_MSC_DESC_LEN + USB_CHANNEL_INTERFACE_LENGTH,
     SCSI_VERIFY_10 = 0x2F,
     SCSI_SYNCHRONIZE_CACHE = 0x35,
     SCSI_MODE_SENSE_10 = 0x5A,
@@ -51,11 +53,13 @@ static const tusb_desc_device_qualifier_t QUALIFIER = {
 static const uint8_t FULL_SPEED_CONFIGURATION[] = {
     TUD_CONFIG_DESCRIPTOR(1, INTERFACE_COUNT, 0, CONFIGURATION_LENGTH, 0, MAX_POWER_MA),
     TUD_MSC_DESCRIPTOR(INTERFACE_STORAGE, 0, ENDPOINT_OUT, ENDPOINT_IN, FULL_SPEED_PACKET),
+    USB_CHANNEL_INTERFACE(INTERFACE_CHANNEL),
 };
 
 static const uint8_t HIGH_SPEED_CONFIGURATION[] = {
     TUD_CONFIG_DESCRIPTOR(1, INTERFACE_COUNT, 0, CONFIGURATION_LENGTH, 0, MAX_POWER_MA),
     TUD_MSC_DESCRIPTOR(INTERFACE_STORAGE, 0, ENDPOINT_OUT, ENDPOINT_IN, HIGH_SPEED_PACKET),
+    USB_CHANNEL_INTERFACE(INTERFACE_CHANNEL),
 };
 
 static const UsbDescriptors FULL_SPEED = {(const uint8_t *)&DEVICE, (const uint8_t *)&QUALIFIER,
@@ -73,11 +77,12 @@ static const UsbDescriptors *choose(void)
     return usb_stack_high_speed() ? &HIGH_SPEED : &FULL_SPEED;
 }
 
-void usb_storage_device_start(UsbStorage *storage, const char *serial, bool high_speed)
+void usb_storage_device_start(UsbStorage *storage, uint32_t serial, bool high_speed)
 {
     active = storage;
     host_resets = 0;
     stopping = false;
+    usb_channel_device_start(USB_CHANNEL_MODE_STORAGE, INTERFACE_CHANNEL, false);
     usb_stack_start(choose, serial, high_speed);
 }
 

@@ -369,7 +369,6 @@ STR_SETTINGS_FOLDERS_SHOWN = {0} з {1}
 STR_SETTINGS_NO_FOLDERS = На карті немає тек
 STR_RESCAN_CARD_UNREADABLE = Не вдалося прочитати карту
 STR_USB_PROMPT_TITLE = USB підключено
-STR_USB_CHARGE_ONLY = Лише заряджання
 STR_USB_UPDATE_FIRMWARE = Оновити прошивку
 STR_BOOT_BACKUP_TITLE = Запуск із резервної копії
 STR_BOOT_BACKUP_MESSAGE = Копія A прошивки не запустилася (помилка {0}). Щоб відновити її, утримуйте кнопку меню під час увімкнення.

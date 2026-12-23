@@ -13,12 +13,11 @@
 #include "overlay.h"
 #include "storage_reset.h"
 #include "usb.h"
-#include "usb_report.h"
 #include "usb_session.h"
 
 enum {
     START_CLOCK_MHZ = 96,
-    HOST_WAIT_MS = 3000,
+    HOST_WAIT_MS = 2500,
     ASK_TIMEOUT_MS = 5000,
     EMPTY_NOTICE_MS = 2000,
     BACKUP_NOTICE_MS = 10000,
@@ -28,26 +27,28 @@ enum {
     USB_CHOICE_STORAGE = 0,
     USB_CHOICE_DAC = 1,
     USB_CHOICE_UPDATE = 2,
-    USB_CHOICE_CHARGE_ONLY = 3,
-    USB_CHOICE_COUNT = 4
+    USB_CHOICE_COUNT = 3,
+    USB_CHOICE_BACK = 3
 };
 
 typedef enum UsbState {
     USB_STATE_UNPLUGGED,
     USB_STATE_LISTENING,
     USB_STATE_ASKING,
-    USB_STATE_HANDLED
+    USB_STATE_CONNECTED,
+    USB_STATE_CHARGER
 } UsbState;
 
-static const StringId USB_CHOICES[USB_CHOICE_COUNT] = {
-    STR_SETTINGS_STORAGE, STR_SETTINGS_DAC, STR_USB_UPDATE_FIRMWARE, STR_USB_CHARGE_ONLY};
+static const StringId USB_CHOICES[USB_CHOICE_COUNT] = {STR_SETTINGS_STORAGE, STR_SETTINGS_DAC,
+                                                       STR_USB_UPDATE_FIRMWARE};
 
 static UsbState usb_state;
 static uint32_t listen_started_ms;
 static HalUsbMode usb_mode;
 static bool usb_prompt;
-static bool usb_always_uac1;
-static bool dac_session;
+static const ChannelOverlayEntry *channel;
+static bool usb_settled;
+static bool card_offered;
 static SleepMeter sleep_meter;
 static uint8_t dark_sleep_percent;
 static bool resume_storage;
@@ -62,11 +63,6 @@ void hal_system_set_usb_prompt(bool ask)
     usb_prompt = ask;
 }
 
-void hal_system_set_usb_always_uac1(bool always)
-{
-    usb_always_uac1 = always;
-}
-
 static int saved_choice(void)
 {
     switch (usb_mode) {
@@ -79,13 +75,43 @@ static int saved_choice(void)
 
 bool board_usb_listening(void)
 {
-    return usb_state == USB_STATE_LISTENING;
+    return channel != NULL;
 }
 
 static void raise_clock_for_usb(void)
 {
     if (hal_system_clock_mhz() < START_CLOCK_MHZ) {
         hal_system_set_clock_mhz(START_CLOCK_MHZ);
+    }
+}
+
+static bool start_channel(void)
+{
+    raise_clock_for_usb();
+    const UsbShared *shared = usb_session_shared();
+    channel = board_channel_overlay_load();
+    if (channel == NULL) {
+        return false;
+    }
+    channel->start(shared);
+    return true;
+}
+
+static void stop_channel(void)
+{
+    if (channel != NULL) {
+        channel->stop();
+        channel = NULL;
+        hal_system_drop_code();
+    }
+}
+
+void board_usb_make_room(void)
+{
+    if (channel != NULL) {
+        stop_channel();
+        usb_settled = usb_settled || usb_state == USB_STATE_CONNECTED;
+        usb_state = USB_STATE_UNPLUGGED;
     }
 }
 
@@ -97,179 +123,175 @@ static const UsbOverlayEntry *load_usb_code(void)
     if (entry != NULL && entry->magic == USB_OVERLAY_MAGIC) {
         return entry;
     }
-    usb_power_down();
+    hal_system_drop_code();
     app_show_notice("USB", i18n_text(STR_USB_NO_MODULE));
     board_wait_for_key(0);
     return NULL;
 }
 
-static void run_usb_session(void)
+static void run_storage_session(const UsbOverlayEntry *usb)
 {
-    board_stall_pause(true);
-    raise_clock_for_usb();
-    const UsbOverlayEntry *usb = load_usb_code();
-    UsbStorageOutcome outcome = {.cable_back = false, .card_changed = false};
-    if (usb != NULL) {
-        outcome = usb->storage(usb_session_shared());
-        hal_system_drop_code();
-    }
+    UsbStorageOutcome outcome = usb->storage(usb_session_shared());
+    hal_system_drop_code();
     if (outcome.card_changed) {
         storage_reset();
         app_start();
         app_request_rescan_if_music_changed();
     }
-    app_wake();
-    board_stall_pause(false);
-    if (outcome.cable_back) {
-        resume_storage = true;
-        usb_state = USB_STATE_UNPLUGGED;
-    }
+    resume_storage = outcome.cable_back;
 }
 
-static void run_dac_session(void)
+static UsbChannelAsk run_dac_session(const UsbOverlayEntry *usb)
+{
+    UsbChannelAsk ask = usb->dac(usb_session_shared());
+    hal_system_drop_code();
+    return ask;
+}
+
+static UsbChannelAsk run_session(UsbChannelAsk mode)
 {
     board_stall_pause(true);
     raise_clock_for_usb();
     const UsbOverlayEntry *usb = load_usb_code();
-    if (usb != NULL) {
-        usb->dac(usb_session_shared());
-        hal_system_drop_code();
+    UsbChannelAsk ask = USB_CHANNEL_ASK_NOTHING;
+    if (usb != NULL && mode == USB_CHANNEL_ASK_DAC) {
+        ask = run_dac_session(usb);
+    } else if (usb != NULL) {
+        run_storage_session(usb);
     }
     app_wake();
     board_stall_pause(false);
+    return ask;
 }
 
-static void run_session(void)
+static void restart_to_update(void)
 {
-    if (dac_session) {
-        run_dac_session();
-    } else {
-        run_usb_session();
+    app_release_audio();
+    board_audio_shut_down();
+    board_backlight_off();
+    board_bluetooth_off();
+    board_start_record_power_off();
+    board_restart_to_recovery();
+}
+
+static void switch_to(UsbChannelAsk ask)
+{
+    stop_channel();
+    while (ask == USB_CHANNEL_ASK_STORAGE || ask == USB_CHANNEL_ASK_DAC) {
+        ask = run_session(ask);
     }
-}
-
-static void stop_listening(void)
-{
-    if (dac_session) {
-        usb_power_down();
-    } else {
-        usb_session_stop_listening();
+    if (ask == USB_CHANNEL_ASK_UPDATE) {
+        restart_to_update();
     }
+    usb_settled = true;
+    usb_state = USB_STATE_UNPLUGGED;
 }
 
-static void report_failed_start(void)
+static UsbChannelAsk ask_of(int choice)
 {
-    if (!dac_session) {
-        board_stall_pause(true);
-        usb_report_show(usb_session_report());
-        board_stall_pause(false);
-        app_wake();
-    }
-}
-
-static bool listen(int choice)
-{
-    raise_clock_for_usb();
-    dac_session = choice == USB_CHOICE_DAC;
-    bool listening = dac_session ? usb_dac_session_listen(usb_always_uac1) : usb_session_listen();
-    if (listening) {
-        return true;
-    }
-    report_failed_start();
-    return false;
-}
-
-static void start_storage_session(void)
-{
-    raise_clock_for_usb();
-    dac_session = false;
-    usb_session_prepare();
-    run_usb_session();
-}
-
-static void start_listening(void)
-{
-    if (!listen(resume_storage ? USB_CHOICE_STORAGE : saved_choice())) {
-        resume_storage = false;
-        usb_state = USB_STATE_HANDLED;
-        return;
-    }
-    listen_started_ms = hal_clock_milliseconds();
-    usb_state = USB_STATE_LISTENING;
+    static const UsbChannelAsk ASKS[USB_CHOICE_COUNT + 1] = {
+        USB_CHANNEL_ASK_STORAGE, USB_CHANNEL_ASK_DAC, USB_CHANNEL_ASK_UPDATE,
+        USB_CHANNEL_ASK_CONNECTED};
+    return ASKS[choice];
 }
 
 static void start_asking(void)
 {
-    stop_listening();
-    app_choice_show(i18n_text(STR_USB_PROMPT_TITLE), USB_CHOICES, USB_CHOICE_COUNT, saved_choice(),
-                    USB_CHOICE_CHARGE_ONLY);
+    card_offered = board_card_present();
+    int first = card_offered ? USB_CHOICE_STORAGE : USB_CHOICE_DAC;
+    int current = saved_choice() >= first ? saved_choice() - first : 0;
+    app_choice_show(i18n_text(STR_USB_PROMPT_TITLE), USB_CHOICES + first, USB_CHOICE_COUNT - first,
+                    current, USB_CHOICE_BACK - first);
     usb_state = USB_STATE_ASKING;
+}
+
+static void meet_computer(void)
+{
+    if (usb_settled) {
+        usb_state = USB_STATE_CONNECTED;
+    } else if (usb_prompt) {
+        start_asking();
+    } else if (board_card_present()) {
+        switch_to(ask_of(saved_choice()));
+    } else {
+        usb_state = USB_STATE_CONNECTED;
+    }
 }
 
 static void keep_listening(void)
 {
-    if (usb_session_host_seen()) {
-        bool ask = usb_prompt && !resume_storage;
-        resume_storage = false;
-        if (ask) {
-            start_asking();
-        } else if (dac_session) {
-            usb_state = USB_STATE_HANDLED;
-            run_session();
-        } else {
-            usb_state = USB_STATE_HANDLED;
-            stop_listening();
-            start_storage_session();
-        }
+    (void)channel->service();
+    if (channel->host_seen()) {
+        meet_computer();
     } else if (hal_clock_milliseconds() - listen_started_ms >= HOST_WAIT_MS) {
+        stop_channel();
+        usb_state = USB_STATE_CHARGER;
+    }
+}
+
+static void start_listening(void)
+{
+    if (resume_storage) {
         resume_storage = false;
-        stop_listening();
-        usb_state = USB_STATE_HANDLED;
-    }
-}
-
-static void start_chosen_session(int choice)
-{
-    if (choice == USB_CHOICE_CHARGE_ONLY) {
-        app_wake();
-    } else if (choice == USB_CHOICE_UPDATE) {
-        board_restart_to_recovery();
-    } else if (choice == USB_CHOICE_STORAGE) {
-        start_storage_session();
-    } else if (listen(choice)) {
-        run_session();
-    }
-}
-
-static void keep_asking(void)
-{
-    int choice = app_choice_step();
-    bool timed_out = hal_clock_milliseconds() - app_choice_active_ms() >= ASK_TIMEOUT_MS;
-    if (choice < 0 && !timed_out) {
+        switch_to(USB_CHANNEL_ASK_STORAGE);
         return;
     }
-    app_choice_close();
-    usb_state = USB_STATE_HANDLED;
-    start_chosen_session(choice < 0 ? saved_choice() : choice);
+    usb_state = start_channel() ? USB_STATE_LISTENING : USB_STATE_CHARGER;
+    listen_started_ms = hal_clock_milliseconds();
+}
+
+static void carry_out(UsbChannelAsk ask)
+{
+    if (ask == USB_CHANNEL_ASK_NOTHING) {
+        return;
+    }
+    if (usb_state == USB_STATE_ASKING) {
+        app_choice_close();
+        app_wake();
+        usb_state = USB_STATE_CONNECTED;
+    }
+    if (ask == USB_CHANNEL_ASK_RESCAN) {
+        app_request_rescan();
+    } else if (ask != USB_CHANNEL_ASK_CONNECTED) {
+        switch_to(ask);
+    }
+}
+
+static UsbChannelAsk answer(void)
+{
+    int choice = app_choice_step();
+    bool timed_out =
+        card_offered && hal_clock_milliseconds() - app_choice_active_ms() >= ASK_TIMEOUT_MS;
+    if (choice >= 0) {
+        return ask_of(card_offered ? choice : choice + USB_CHOICE_DAC);
+    }
+    return timed_out ? ask_of(saved_choice()) : USB_CHANNEL_ASK_NOTHING;
+}
+
+static void unplug(void)
+{
+    if (usb_state == USB_STATE_ASKING) {
+        app_choice_close();
+    }
+    stop_channel();
+    resume_storage = false;
+    usb_settled = false;
+    usb_state = USB_STATE_UNPLUGGED;
 }
 
 static void check_usb(void)
 {
-    bool vbus = usb_vbus_present();
-    if (!vbus) {
-        resume_storage = false;
-        if (usb_state == USB_STATE_LISTENING) {
-            stop_listening();
-        } else if (usb_state == USB_STATE_ASKING) {
-            app_choice_close();
-        }
-        usb_state = USB_STATE_UNPLUGGED;
+    if (!usb_vbus_present()) {
+        unplug();
     } else if (usb_state == USB_STATE_UNPLUGGED) {
         start_listening();
     } else if (usb_state == USB_STATE_LISTENING) {
         keep_listening();
+    } else if (usb_state == USB_STATE_CONNECTED) {
+        carry_out(channel->service());
     } else if (usb_state == USB_STATE_ASKING) {
-        keep_asking();
+        UsbChannelAsk asked = channel->service();
+        carry_out(asked != USB_CHANNEL_ASK_NOTHING ? asked : answer());
     }
 }
 

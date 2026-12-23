@@ -74,6 +74,16 @@ int app_choice_step(void);
 uint32_t app_choice_active_ms(void);
 void app_choice_close(void);
 void app_request_rescan(void);
+
+typedef enum AppSetting {
+    APP_SETTING_THEME = 1,
+    APP_SETTING_LANGUAGE = 2,
+    APP_SETTING_ORIENTATION = 3,
+    APP_SETTING_BRIGHTNESS = 4
+} AppSetting;
+
+bool app_set_clock(uint32_t unix_time, int32_t offset_minutes, bool save);
+bool app_change_setting(uint32_t setting, uint32_t value, const char *text);
 void app_request_rescan_if_music_changed(void);
 void app_show_splash(void);
 bool app_charging(void);

@@ -369,7 +369,6 @@ STR_SETTINGS_FOLDERS_SHOWN = {0} av {1}
 STR_SETTINGS_NO_FOLDERS = Inga mappar på kortet
 STR_RESCAN_CARD_UNREADABLE = Kunde inte läsa kortet
 STR_USB_PROMPT_TITLE = USB ansluten
-STR_USB_CHARGE_ONLY = Bara laddning
 STR_USB_UPDATE_FIRMWARE = Uppdatera firmware
 STR_BOOT_BACKUP_TITLE = Startade från säkerhetskopia
 STR_BOOT_BACKUP_MESSAGE = Firmwarekopia A startade inte (fel {0}). Håll in menyknappen när du slår på för att reparera den.

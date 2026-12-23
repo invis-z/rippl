@@ -131,6 +131,7 @@ set(RIPPL_DEVICE_LOGIC_SOURCES
     stream_drift.c
     tick_clock.c
     usb_audio_sink.c
+    usb_channel.c
     usb_fallback.c
     usb_feedback.c
     usb_storage.c

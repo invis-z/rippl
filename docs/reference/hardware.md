@@ -21,7 +21,7 @@ A map of the Echo Mini hardware Rippl drives, for reading `platform/device`. Mos
 |---|---|---|
 | `0x03000000`–`0x03004000` | 16 KB | Core 0 stack |
 | `0x03004000`–`0x03050000` | 304 KB | `DATA_RAM`: state (`.bss` and `.noinit`), DMA and UI buffers (audio ring, display strips, cover scratch, theme assets), the active language pack (16 KB) and every constant (`.rodata`: tables, strings, small fonts). One pool: each part takes what it needs and the rest is free |
-| `0x03050000`–`0x030A0000` | 320 KB | All permanent Core 0 code, then the shared pool in what is left (261 blocks of 512 bytes) |
+| `0x03050000`–`0x030A0000` | 320 KB | All permanent Core 0 code, then the shared pool in what is left (262 blocks of 512 bytes) |
 | `0x01000000`–`0x0105FFFF` | 384 KB | Core 1 RAM; rescan scratch while playback is stopped |
 
 ### Two banks of Core 0 RAM
@@ -44,7 +44,8 @@ Everything that can be read again from storage shares the RAM between the end of
 | Large cover (112 × 112) | 49 |
 | Both scenes of the theme, and their working memory | 15 |
 | FLAC header buffer, while a song opens | 9 |
-| Rescan, USB or EQ fit overlay | 158, 80 or 28 |
+| Rescan, USB or EQ fit overlay | 158, 84 or 28 |
+| Channel overlay, while a computer is connected | 27 |
 | A page of glyphs | 2 |
 
 ```
@@ -57,7 +58,7 @@ Everything that can be read again from storage shares the RAM between the end of
 - **The FLAC header buffer only takes glyph pages,** because the next song can open between two strips of a frame.
 - **Overlays end where the RAM does,** at an address the linker works out from their size.
 
-The build fails if the pool can't hold the tightest frame, the slide between Cover Flow and Now Playing with two different albums, or an overlay, each next to at least 32 blocks of glyphs. Those hold 160 characters of 12 px or 96 of 16 px; plain Latin letters are built in and need none. Now Playing leaves the place of the lyrics empty during that slide and fades them in after it, so they never share those blocks with both screens' titles.
+The build fails if the pool can't hold the tightest frame, the slide between Cover Flow and Now Playing with two different albums and a computer connected, or an overlay, each next to at least 32 blocks of glyphs. Those hold 160 characters of 12 px or 96 of 16 px; plain Latin letters are built in and need none. Now Playing leaves the place of the lyrics empty during that slide and fades them in after it, so they never share those blocks with both screens' titles.
 
 ## Display
 
@@ -113,8 +114,17 @@ The player has a PCF8563-style clock chip (I2C address `0xA2`) on I2C1 at `0x400
 
 ## USB
 
+| Product ID | What the computer sees |
+|---|---|
+| `1209:0004` | Connected: the channel alone |
+| `1209:0005` | Storage, with the channel beside it |
+| `1209:0006` / `0007` | DAC as Audio Class 1.0 / 2.0, with the channel beside it |
+
+- **Channel:** a vendor interface (class `0xFF`, subclass `0x52`) that Tide talks to. Windows gets its built-in WinUSB driver for it from Microsoft OS 2.0 descriptors, with the interface GUID `{6E1A5A5C-7E0E-4B0B-9C55-5F8E2A4C1D37}`. A command is a 48-byte message sent with vendor request `0x21` on endpoint 0 and the reply is read back with the same request: magic `RPPC`, an ID the reply repeats, a command or status, two numbers and a 32-byte text. `device/usb_channel.h` lists the commands: hello, set the clock, rescan, switch mode, change a setting and restart to update. A switch happens only after the computer has read the reply. In Storage and DAC the player's own screens are stopped, so rescans and settings answer *busy*. In Storage so do a switch and an update: the computer has the card open, so only an eject ends it. The channel can't reach the firmware or the boot areas.
+- The connected mode's code (27 blocks) sits at the end of the [shared pool](#the-shared-pool) while a computer is there, and its data in a fixed 2 KB, so it runs beside the music. A rescan or an equaliser fit takes that room; the player disconnects for it and connects again afterwards.
+- The serial number is the eMMC's, so a computer knows the same player again in every mode.
 - **Storage:** both drives as one mass-storage device, high speed, on TinyUSB's device stack, which reads and writes 4 KB at a time. The controller has one transmit FIFO shared by all IN endpoints, so Rippl's DWC2 port (`platform/device/board/usb_dwc2.c`) shares it between them. `GHWCFG3` is `0x01340480`: an 11-bit transfer size and a 4-bit packet count, so one transfer holds at most 2047 bytes and 15 packets. The port splits longer transfers into pieces of 1536 bytes at high speed or 960 at full speed and reports them to TinyUSB as one. The player connects only once both drives are ready to answer. If the USB clocks are on and the controller is out of reset when USB starts, a restart left it running, so the player disconnects and powers it down for 150 ms first and the computer sees a clean unplug.
-- **DAC:** one mode on TinyUSB's audio and HID classes, with a HID consumer-control interface for media keys. On a high-speed link it is USB Audio Class 2.0 (product ID `1209:0003`, IAD): 44.1–384 kHz at 16, 24 or 32 bits in alternate settings 1–3, asynchronous, with an explicit 16.16 feedback endpoint (`0x81`, every 1 ms) worked out from the output ring's fill. On a full-speed link, or with **Always UAC1**, it is USB Audio Class 1.0 (product ID `1209:0002`): 16-bit at 44.1, 48, 88.2 or 96 kHz in alternate setting 1 (packets of up to 388 bytes) and 24-bit at 44.1 or 48 kHz in alternate setting 2 (up to 294 bytes), adaptive. A full-speed isochronous endpoint gets one packet per 1 ms frame, and 24-bit at 88.2 or 96 kHz needs 534 or 576 bytes, more than the receive FIFO takes. Audio Class 2.0 is never offered at full speed.
+- **DAC:** one mode on TinyUSB's audio and HID classes, with a HID consumer-control interface for media keys. On a high-speed link it is USB Audio Class 2.0 (product ID `1209:0007`, IAD): 44.1–384 kHz at 16, 24 or 32 bits in alternate settings 1–3, asynchronous, with an explicit 16.16 feedback endpoint (`0x81`, every 1 ms) worked out from the output ring's fill. On a full-speed link, or with **Always UAC1**, it is USB Audio Class 1.0 (product ID `1209:0006`): 16-bit at 44.1, 48, 88.2 or 96 kHz in alternate setting 1 (packets of up to 388 bytes) and 24-bit at 44.1 or 48 kHz in alternate setting 2 (up to 294 bytes), adaptive. A full-speed isochronous endpoint gets one packet per 1 ms frame, and 24-bit at 88.2 or 96 kHz needs 534 or 576 bytes, more than the receive FIFO takes. Audio Class 2.0 is never offered at full speed.
 - Audio packets are read in the controller's interrupt (IRQ 5), one per microframe at high speed, straight into the output ring. The FIFO RAM is 308 words, and its split is fixed: `GHWCFG2` is `0x0820CC42`, whose bit 19 (dynamic FIFO sizing) is 0, so writes to `GRXFSIZ` and the transmit FIFO sizes are ignored. The receive FIFO is 147 words, which with the space the controller reserves for SETUP packets and status holds one packet of at most 512 bytes; it refuses any OUT endpoint whose maximum packet is larger. TX FIFO 0 is 128 words. The port writes feedback packets straight into periodic FIFO 1 for the parity of the frame the host polls, and tries the other parity if a packet sits unsent for 250 ms. When an isochronous OUT packet is missed, it moves the endpoint to the next frame's parity. When the host closes the stream (alternate setting 0), the port stops both audio endpoints, so an idle DAC takes no missed-packet interrupts.
 - rippl-boot's recovery presents a drive named `RIPPLBOOT` for UF2 installs, and can jump to the boot ROM's maskrom, `2207:262d` with `bcdUSB` 2.00 ([recovery](../development/recovery.md)). On a player that still has FiiO's boot loader, the buttons held with USB connected at power-up start FiiO's recovery mode instead, the same ID with `bcdUSB` 2.01.
 
@@ -146,7 +156,8 @@ The percentage follows a typical lithium-polymer curve at light load: 0% at 3450
 | `0x040E00` | 512 B | Info block (`RINF`): build date in BCD and version |
 | `0x041000` | 96 KB | Rescan overlay (`ROVL`) |
 | `0x059000` | 72 KB | USB overlay (`RUSB`) |
-| `0x06B000` | 40 KB | EQ fit overlay (`REQF`) |
+| `0x06B000` | 20 KB | EQ fit overlay (`REQF`) |
+| `0x070000` | 20 KB | Channel overlay (`RCHN`) |
 | `0x075000` | 5 × 132 KB | Core 1 programs at `0x075000`, `0x096000`, `0x0B7000`, `0x0D8000` and `0x0F9000`: MP3, FLAC, AAC, Opus, EQ fit (`RC1M`) |
 | `0x11A000` | 8 KB | Built-in UI assets (`RAST`) |
 | `0x11C000` | 512 B | Glyph table (`RGPT`) |

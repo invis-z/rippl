@@ -25,6 +25,8 @@ void clock_store_step(ClockStore *store, uint32_t now_ms);
 void clock_store_wake(ClockStore *store, uint32_t now_ms);
 bool clock_store_set(ClockStore *store, Settings *settings, const WallCivil *civil, uint8_t zone,
                      uint32_t now_ms);
+bool clock_store_sync(ClockStore *store, Settings *settings, uint32_t unix_time,
+                      int32_t offset_minutes, uint32_t now_ms);
 bool clock_store_set_daylight(ClockStore *store, Settings *settings, uint8_t choice,
                               uint32_t now_ms);
 bool clock_store_now(const ClockStore *store, uint32_t now_ms, WallCivil *civil);

@@ -125,6 +125,16 @@ bool clock_store_set(ClockStore *store, Settings *settings, const WallCivil *civ
     return adopt(store, settings, standard_of(store, wall_clock_seconds_of(civil)), zone, now_ms);
 }
 
+bool clock_store_sync(ClockStore *store, Settings *settings, uint32_t unix_time,
+                      int32_t offset_minutes, uint32_t now_ms)
+{
+    store->clock.zone = wall_clock_zone_of(offset_minutes);
+    uint32_t shown = unix_time + (uint32_t)(offset_minutes * SECONDS_PER_MINUTE);
+    uint32_t standard = standard_of(store, shown);
+    int32_t minutes = (int32_t)(standard - unix_time) / SECONDS_PER_MINUTE;
+    return adopt(store, settings, standard, wall_clock_zone_of(minutes), now_ms);
+}
+
 bool clock_store_set_daylight(ClockStore *store, Settings *settings, uint8_t choice,
                               uint32_t now_ms)
 {

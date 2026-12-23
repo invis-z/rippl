@@ -369,7 +369,6 @@ STR_SETTINGS_FOLDERS_SHOWN = {0}/{1}
 STR_SETTINGS_NO_FOLDERS = Kortilla ei ole kansioita
 STR_RESCAN_CARD_UNREADABLE = Korttia ei voitu lukea
 STR_USB_PROMPT_TITLE = USB yhdistetty
-STR_USB_CHARGE_ONLY = Vain lataus
 STR_USB_UPDATE_FIRMWARE = Päivitä laiteohjelmisto
 STR_BOOT_BACKUP_TITLE = Käynnistetty varmuuskopiosta
 STR_BOOT_BACKUP_MESSAGE = Laiteohjelmiston kopio A ei käynnistynyt (virhe {0}). Korjaa se pitämällä valikkonäppäintä painettuna käynnistäessä.

@@ -1122,6 +1122,32 @@ static void the_usb_choice_lights_the_screen_and_keeps_the_audio_served(void)
     app_choice_close();
 }
 
+static void a_setting_from_the_computer_is_applied_and_saved(void)
+{
+    start_app_with_library();
+    CHECK(app_change_setting(APP_SETTING_BRIGHTNESS, 3, ""));
+    CHECK(app_change_setting(APP_SETTING_LANGUAGE, LANGUAGE_GERMAN, ""));
+    CHECK(app_change_setting(APP_SETTING_THEME, THEME_LIGHT, ""));
+    Settings settings;
+    CHECK(saved_settings(&settings));
+    CHECK_EQUAL(3, settings.brightness);
+    CHECK_EQUAL(LANGUAGE_GERMAN, settings.language);
+    CHECK_EQUAL(THEME_LIGHT, settings.options[OPTION_THEME]);
+}
+
+static void a_setting_the_player_does_not_have_is_refused(void)
+{
+    start_app_with_library();
+    CHECK(!app_change_setting(APP_SETTING_BRIGHTNESS, SETTINGS_BRIGHTNESS_MAX + 1, ""));
+    CHECK(!app_change_setting(APP_SETTING_BRIGHTNESS, 0, ""));
+    CHECK(!app_change_setting(APP_SETTING_LANGUAGE, LANGUAGE_COUNT, ""));
+    CHECK(!app_change_setting(APP_SETTING_ORIENTATION, ORIENTATION_COUNT, ""));
+    CHECK(!app_change_setting(APP_SETTING_THEME, THEME_COUNT, ""));
+    CHECK(!app_change_setting(APP_SETTING_THEME, 0, "gone.rippltheme"));
+    CHECK(!app_change_setting(99, 1, ""));
+    app_step();
+}
+
 static void a_usb_setting_toggles_the_prompt_on_usb(void)
 {
     start_app_with_library();
@@ -4582,6 +4608,8 @@ int main(void)
         TEST_CASE(a_key_on_the_usb_choice_restarts_its_countdown),
         TEST_CASE(back_on_the_usb_choice_picks_the_back_option),
         TEST_CASE(the_usb_choice_lights_the_screen_and_keeps_the_audio_served),
+        TEST_CASE(a_setting_from_the_computer_is_applied_and_saved),
+        TEST_CASE(a_setting_the_player_does_not_have_is_refused),
         TEST_CASE(a_usb_setting_toggles_the_prompt_on_usb),
         TEST_CASE(always_uac1_is_a_usb_toggle),
         TEST_CASE(choosing_daylight_saving_keeps_the_time_shown),

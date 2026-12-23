@@ -372,7 +372,6 @@ STR_SETTINGS_FOLDERS_SHOWN = {0} dari {1}
 STR_SETTINGS_NO_FOLDERS = Tidak ada folder di kartu
 STR_RESCAN_CARD_UNREADABLE = Kartu tidak dapat dibaca
 STR_USB_PROMPT_TITLE = USB terhubung
-STR_USB_CHARGE_ONLY = Hanya mengisi daya
 STR_USB_UPDATE_FIRMWARE = Perbarui firmware
 STR_BOOT_BACKUP_TITLE = Dimulai dari salinan cadangan
 STR_BOOT_BACKUP_MESSAGE = Salinan firmware A gagal dimulai (galat {0}). Tahan tombol menu saat menyalakan untuk memperbaikinya.

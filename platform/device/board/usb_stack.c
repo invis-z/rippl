@@ -9,7 +9,7 @@
 
 enum {
     STRING_CAPACITY = 32,
-    SERIAL_CAPACITY = 16,
+    SERIAL_DIGITS = 8,
     OTHER_SPEED_CAPACITY = 320,
     DEVICE_CONFIGURATION = 0x60080800,
     SPEED_FIELD = 0x3,
@@ -18,7 +18,7 @@ enum {
 };
 
 static const UsbDescriptors *(*chosen)(void);
-static char serial_text[SERIAL_CAPACITY + 1];
+static char serial_text[SERIAL_DIGITS + 1];
 static uint16_t string_buffer[STRING_CAPACITY + 1];
 static uint8_t other_speed[OTHER_SPEED_CAPACITY];
 
@@ -27,13 +27,18 @@ static void interrupt(void)
     tud_int_handler(0);
 }
 
-void usb_stack_start(const UsbDescriptors *(*choose)(void), const char *serial, bool high_speed)
+static void write_serial(uint32_t serial)
+{
+    static const char DIGITS[] = "0123456789ABCDEF";
+    for (int index = 0; index < SERIAL_DIGITS; index++) {
+        serial_text[index] = DIGITS[(serial >> (28 - 4 * index)) & 0xFu];
+    }
+}
+
+void usb_stack_start(const UsbDescriptors *(*choose)(void), uint32_t serial, bool high_speed)
 {
     chosen = choose;
-    size_t length = strlen(serial);
-    length = length < SERIAL_CAPACITY ? length : SERIAL_CAPACITY;
-    memcpy(serial_text, serial, length);
-    serial_text[length] = '\0';
+    write_serial(serial);
     board_usb_interrupt_attach(interrupt);
     const tusb_rhport_init_t init = {.role = TUSB_ROLE_DEVICE, .speed = TUSB_SPEED_AUTO};
     tusb_init(0, &init);
@@ -101,7 +106,7 @@ static const char *string_text(uint8_t index)
     case 2:
         return "Rippl";
     case 3:
-        return serial_text[0] != '\0' ? serial_text : NULL;
+        return serial_text;
     default:
         return NULL;
     }

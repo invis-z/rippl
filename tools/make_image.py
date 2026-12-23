@@ -45,8 +45,11 @@ USB_OVERLAY_OFFSET = 0x059000
 USB_OVERLAY_CAPACITY = 0x10000
 USB_OVERLAY_MAGIC = b"RUSB"
 FIT_OVERLAY_OFFSET = 0x06B000
-FIT_OVERLAY_CAPACITY = 0x8000
+FIT_OVERLAY_CAPACITY = 0x5000
 FIT_OVERLAY_MAGIC = b"REQF"
+CHANNEL_OVERLAY_OFFSET = 0x070000
+CHANNEL_OVERLAY_CAPACITY = 0x5000
+CHANNEL_OVERLAY_MAGIC = b"RCHN"
 CORE1_FIT_OFFSET = 0x0F9000
 CORE1_FIT_CAPACITY = 0x10000
 CORE1_MP3_OFFSET = 0x075000
@@ -357,7 +360,7 @@ def write_header(image, firmware, build_tag, segments, boot_size, image_size):
 
 def build_image(firmware, build_tag, date, overlay=b"", core1_mp3=b"", core1_flac=b"",
                 version=DEFAULT_VERSION, glyph_faces=(), core1_aac=b"", core1_opus=b"",
-                usb_overlay=b"", fit_overlay=b"", core1_fit=b"", assets=b""):
+                usb_overlay=b"", fit_overlay=b"", core1_fit=b"", assets=b"", channel_overlay=b""):
     check_firmware(firmware)
     check_version(version)
     text_field(build_tag, "build tag", BUILD_TAG_SIZE)
@@ -375,6 +378,8 @@ def build_image(firmware, build_tag, date, overlay=b"", core1_mp3=b"", core1_fla
                           USB_OVERLAY_CAPACITY, USB_OVERLAY_MAGIC),
             place_overlay(image, code_crc, fit_overlay, FIT_OVERLAY_OFFSET,
                           FIT_OVERLAY_CAPACITY, FIT_OVERLAY_MAGIC),
+            place_overlay(image, code_crc, channel_overlay, CHANNEL_OVERLAY_OFFSET,
+                          CHANNEL_OVERLAY_CAPACITY, CHANNEL_OVERLAY_MAGIC),
             place_core1_module(image, code_crc, core1_mp3, CORE1_MP3_OFFSET),
             place_core1_module(image, code_crc, core1_flac, CORE1_FLAC_OFFSET),
             place_core1_module(image, code_crc, core1_aac, CORE1_AAC_OFFSET, CORE1_AAC_CAPACITY),
@@ -466,16 +471,17 @@ def overlay_from_elf(elf):
             or overlay.address + round_up(overlay.size, POOL_BLOCK) != RAM_END):
         raise ImageError(f"the overlay ELF needs an .overlay section that ends at {RAM_END:#010x}")
     stray = [name for name, section in sections.items()
-             if section.flags & SHF_ALLOC and section.size and name != ".overlay"]
+             if section.flags & SHF_ALLOC and section.size
+             and name not in (".overlay", ".channel_data")]
     if stray:
         raise ImageError("the overlay may only hold one section: " + ", ".join(sorted(stray)))
     return overlay.content
 
 
-def check_pool(code, overlays):
+def check_pool(code, overlays, channel=b""):
     """Room in the pool after the code, in blocks: for the tightest frame and beside each overlay."""
     pool = (RAM_END - round_up(CODE_BASE + len(code), POOL_BLOCK)) // POOL_BLOCK
-    needs = {"the tightest frame": POOL_FRAME}
+    needs = {"the tightest frame": POOL_FRAME + blocks(len(channel))}
     needs.update({name: blocks(len(overlay)) for name, overlay in overlays.items()})
     for name, need in needs.items():
         if need + POOL_LEAST_GLYPHS > pool:
@@ -570,6 +576,7 @@ def parse_arguments(argv):
     parser.add_argument("--core1-mp3", type=Path, help="core 1 MP3 program, a raw binary")
     parser.add_argument("--core1-flac", type=Path, help="core 1 FLAC program, a raw binary")
     parser.add_argument("--fit-overlay", type=Path, help="equaliser fit overlay ELF")
+    parser.add_argument("--channel-overlay", type=Path, help="USB channel overlay ELF")
     parser.add_argument("--core1-aac", type=Path, help="core 1 AAC program, a raw binary")
     parser.add_argument("--core1-fit", type=Path, help="core 1 equaliser fit program, a raw binary")
     parser.add_argument("--core1-opus", type=Path, help="core 1 Opus program, a raw binary")
@@ -592,7 +599,7 @@ def main(argv=None):
     try:
         main_elf = arguments.elf.read_bytes()
         firmware = firmware_from_elf(main_elf)
-        overlay = usb_overlay = fit_overlay = b""
+        overlay = usb_overlay = fit_overlay = channel_overlay = b""
         if arguments.overlay:
             overlay_elf = arguments.overlay.read_bytes()
             check_overlay_copies(main_elf, overlay_elf, "rescan overlay")
@@ -605,9 +612,13 @@ def main(argv=None):
             fit_overlay_elf = arguments.fit_overlay.read_bytes()
             check_overlay_copies(main_elf, fit_overlay_elf, "equaliser fit overlay")
             fit_overlay = overlay_from_elf(fit_overlay_elf)
+        if arguments.channel_overlay:
+            channel_overlay_elf = arguments.channel_overlay.read_bytes()
+            check_overlay_copies(main_elf, channel_overlay_elf, "channel overlay")
+            channel_overlay = overlay_from_elf(channel_overlay_elf)
         pool = check_pool(firmware.code, {"the rescan overlay": overlay,
                                           "the USB overlay": usb_overlay,
-                                          "the equaliser fit overlay": fit_overlay})
+                                          "the equaliser fit overlay": fit_overlay}, channel_overlay)
         assets = arguments.assets.read_bytes() if arguments.assets else b""
         core1_mp3 = arguments.core1_mp3.read_bytes() if arguments.core1_mp3 else b""
         core1_flac = arguments.core1_flac.read_bytes() if arguments.core1_flac else b""
@@ -618,7 +629,7 @@ def main(argv=None):
                        for path in arguments.glyph_face]
         image = build_image(firmware, build_tag, date, overlay, core1_mp3, core1_flac,
                             arguments.version, glyph_faces, core1_aac, core1_opus, usb_overlay,
-                            fit_overlay, core1_fit, assets)
+                            fit_overlay, core1_fit, assets, channel_overlay)
     except ImageError as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
@@ -630,6 +641,7 @@ def main(argv=None):
           f"pool {pool} blocks, overlay {len(overlay):,} bytes, "
           f"assets {len(assets):,} bytes, "
           f"USB overlay {len(usb_overlay):,} bytes, "
+          f"channel overlay {len(channel_overlay):,} bytes, "
           f"core 1 MP3 {len(core1_mp3):,} bytes, "
           f"core 1 FLAC {len(core1_flac):,} bytes, core 1 AAC {len(core1_aac):,} bytes, "
           f"core 1 Opus {len(core1_opus):,} bytes, "

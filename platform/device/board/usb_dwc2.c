@@ -142,7 +142,8 @@ static void dwc2_wait_clear(volatile uint32_t *reg, uint32_t bits)
 
 static bool dwc2_is_iso(uint32_t ctl)
 {
-    return ((ctl & DIEPCTL_EPTYP_Msk) >> DIEPCTL_EPTYP_Pos) == DEPCTL_EPTYPE_ISOCHRONOUS;
+    return CFG_TUD_AUDIO &&
+           ((ctl & DIEPCTL_EPTYP_Msk) >> DIEPCTL_EPTYP_Pos) == DEPCTL_EPTYPE_ISOCHRONOUS;
 }
 
 static void dwc2_iso_in_arm(dwc2_regs_t *dwc2)

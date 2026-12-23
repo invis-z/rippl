@@ -1,6 +1,14 @@
 # USB
 
-Plugged into a computer, the player is either a pair of drives (Storage) or a sound card (DAC). Settings → System → USB → **Mode** picks the default; with **Ask when connected** on (the default), plugging in asks *Storage*, *DAC*, *Update firmware* or *Charge only* and takes the saved mode after 5 seconds without a key press; Back picks *Charge only*. A charger never asks. *Update firmware* restarts the player into rippl-boot's recovery drive ([install](install.md#install-or-update-rippl)).
+Plug the player into a computer and it connects quietly: music keeps playing, no drive appears, and [Tide](tide.md) can reach it to set the clock, rescan, change the mode or a few settings, and start a firmware update. If no computer answers within 2.5 seconds it's a charger, and the player leaves the port alone.
+
+With **Ask when connected** on (the default, under Settings → System → USB), the player also asks what to be:
+
+- **Storage** makes the SD card a drive. It's offered only with a card in.
+- **DAC** makes the player a sound card.
+- **Update firmware** restarts it into rippl-boot's recovery drive ([install](install.md#install-or-update-rippl)).
+
+With a card in, the saved **Mode** is taken after 5 seconds without a key press; without one the question waits. Back closes it, and the player stays connected and charging. With **Ask when connected** off, the saved mode starts at once, or without a card the player just stays connected. After Storage or DAC ends, the player goes back to being connected.
 
 ## Storage
 

@@ -275,6 +275,12 @@ bool hal_storage_card_ready(void)
     return mounted(CARD_VOLUME) != NULL;
 }
 
+bool board_card_present(void)
+{
+    BlockDevice device;
+    return mounted(CARD_VOLUME) != NULL || sd_prepare(&device);
+}
+
 bool hal_dir_open(HalDir *dir, const char *path)
 {
     dir->handle = -1;

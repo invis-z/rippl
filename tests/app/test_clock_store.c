@@ -262,6 +262,28 @@ static void the_zone_setting_is_taken_from_the_settings_at_start(void)
     clock_store_start(&store, &settings, START_MS);
 }
 
+static void a_computer_sets_the_time_with_its_own_offset(void)
+{
+    start();
+    fake_hal_set_time((HalTime){.present = true, .low_voltage = true});
+    clock_store_start(&store, &settings, START_MS);
+    CHECK(clock_store_sync(&store, &settings, UNIX_2026_11_05_NOON, PLUS_ONE_HOUR, START_MS));
+    CHECK_EQUAL(13, now_at(START_MS).hour);
+    CHECK_EQUAL(wall_clock_zone_of(PLUS_ONE_HOUR), settings.options[OPTION_TIME_ZONE]);
+}
+
+static void a_computer_on_summer_time_leaves_the_chip_on_standard_time(void)
+{
+    start();
+    settings.options[OPTION_DAYLIGHT] = DAYLIGHT_CHOICE_EUROPE;
+    fake_hal_set_time((HalTime){.present = true, .low_voltage = true});
+    clock_store_start(&store, &settings, START_MS);
+    CHECK(clock_store_sync(&store, &settings, UNIX_2026_07_01_NOON, 2 * PLUS_ONE_HOUR, START_MS));
+    CHECK_EQUAL(14, now_at(START_MS).hour);
+    CHECK_EQUAL(13, fake_hal_time().hour);
+    CHECK_EQUAL(wall_clock_zone_of(PLUS_ONE_HOUR), settings.options[OPTION_TIME_ZONE]);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -279,6 +301,8 @@ int main(void)
         TEST_CASE(the_clock_springs_forward_by_itself),
         TEST_CASE(setting_the_time_by_hand_writes_the_chip_and_keeps_the_zone),
         TEST_CASE(setting_the_time_without_a_chip_still_runs_the_clock),
+        TEST_CASE(a_computer_sets_the_time_with_its_own_offset),
+        TEST_CASE(a_computer_on_summer_time_leaves_the_chip_on_standard_time),
         TEST_CASE(the_zone_setting_is_taken_from_the_settings_at_start),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));

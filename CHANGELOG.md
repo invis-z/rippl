@@ -18,6 +18,7 @@ The first Rippl release.
 - A **Started from backup** notice when rippl-boot had to start the second firmware copy, with the reason the first one failed.
 - **Update firmware** in the USB prompt restarts the player into rippl-boot's recovery drive.
 - A key press restarts the USB prompt's 5-second countdown.
+- **The player stays connected** to a computer while it plays, over a channel of its own that needs no driver. Tide uses it to set the clock, rescan, switch between Storage and DAC, change a few settings and start a firmware update. Not yet tested on a player or on Windows.
 - 352.8 and 384 kHz WAV, FLAC and ALAC, and 32-bit FLAC and ALAC up to 96 kHz. 32-bit WAV goes to the DAC with all 32 bits.
 - The **DAC** USB mode is a USB Audio Class 2.0 sound card at 44.1–384 kHz and 16, 24 or 32 bits on a high-speed port, with clock feedback to the computer, and Audio Class 1.0 (16-bit at 44.1–96 kHz, 24-bit at 44.1 or 48 kHz) on a full-speed port or with **Always UAC1**. It runs on TinyUSB.
 - Cassette Player, a Now Playing face that turns the screen into the player's window onto a cassette.
@@ -34,6 +35,7 @@ The first Rippl release.
 
 - **Library:** stored in segment files that grow with the music, with 32-bit counts. Rescans read only new or changed files; resume, Up Next and covers survive them. Paths up to 1,024 bytes play.
 - **Screen:** sent through the LCD controller by DMA while the next part is drawn, so sending a frame costs almost no time.
+- **USB prompt:** *Charge only* is gone, since Back does the same; Storage is offered only with a card in; the countdown runs only with a card in. A charger is told apart after 2.5 seconds instead of 3.
 - **USB settings:** Mode, Ask when connected and Always UAC1 are under Settings → System → USB; the last two switch on or off in place.
 - **USB DAC:** packets are taken in an interrupt, so a busy screen can't drop audio; the stream fades out when the computer stops; a new screen shows the format and volume, and holding ≡ shows stream counters.
 - **Equaliser:** presets come from `.txt` files in `/EQ` (Equalizer APO, AutoEQ), up to 100. Each is fitted to every rate from 8 to 96 kHz after a scan, so it sounds the same at every rate; hold ▶ on a preset to refit it. All formats are equalised on the second processor, which now decodes WAV and FLAC too.

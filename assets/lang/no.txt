@@ -369,7 +369,6 @@ STR_SETTINGS_FOLDERS_SHOWN = {0} av {1}
 STR_SETTINGS_NO_FOLDERS = Ingen mapper på kortet
 STR_RESCAN_CARD_UNREADABLE = Kunne ikke lese kortet
 STR_USB_PROMPT_TITLE = USB tilkoblet
-STR_USB_CHARGE_ONLY = Bare lading
 STR_USB_UPDATE_FIRMWARE = Oppdater fastvare
 STR_BOOT_BACKUP_TITLE = Startet fra sikkerhetskopi
 STR_BOOT_BACKUP_MESSAGE = Fastvarekopi A startet ikke (feil {0}). Hold menyknappen inne når du slår på for å reparere den.

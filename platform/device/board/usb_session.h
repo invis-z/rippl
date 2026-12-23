@@ -3,6 +3,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "device/usb_channel.h"
 #include "emmc.h"
 #include "hal/system.h"
 #include "usb.h"
@@ -14,18 +15,10 @@ typedef enum UsbSessionEnd {
     USB_SESSION_FAILED
 } UsbSessionEnd;
 
-typedef struct UsbReport {
-    bool internal_ready;
-    UsbConnectStep connect_step;
-    UsbProbe after_power_up;
-    UsbProbe after_wait;
-} UsbReport;
-
 typedef struct UsbShared {
-    UsbLink link;
-    UsbReport report;
     EmmcInfo internal;
     HalUsbLast last_session;
+    bool internal_ready;
     bool high_speed_failed;
     bool dac_volume_known;
     bool always_uac1;
@@ -40,16 +33,18 @@ typedef struct UsbStorageOutcome {
 typedef struct UsbOverlayEntry {
     uint32_t magic;
     UsbStorageOutcome (*storage)(UsbShared *shared);
-    void (*dac)(UsbShared *shared);
+    UsbChannelAsk (*dac)(UsbShared *shared);
 } UsbOverlayEntry;
 
-void usb_session_prepare(void);
-bool usb_session_listen(void);
-bool usb_dac_session_listen(bool always_uac1);
-bool usb_session_host_seen(void);
-void usb_session_stop_listening(void);
-const UsbReport *usb_session_report(void);
+typedef struct ChannelOverlayEntry {
+    uint32_t magic;
+    void (*start)(const UsbShared *shared);
+    UsbChannelAsk (*service)(void);
+    bool (*host_seen)(void);
+    void (*stop)(void);
+} ChannelOverlayEntry;
+
 UsbShared *usb_session_shared(void);
 
 UsbStorageOutcome usb_storage_session(UsbShared *shared);
-void usb_dac_session(UsbShared *shared);
+UsbChannelAsk usb_dac_session(UsbShared *shared);

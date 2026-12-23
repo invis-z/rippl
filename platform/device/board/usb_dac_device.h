@@ -15,7 +15,7 @@ enum {
 
 typedef void (*UsbDacReceive)(const uint8_t *bytes, uint32_t length);
 
-void usb_dac_device_start(bool always_uac1, UsbDacReceive receive);
+void usb_dac_device_start(bool always_uac1, uint32_t serial, UsbDacReceive receive);
 void usb_dac_device_task(void);
 bool usb_dac_device_host_seen(void);
 bool usb_dac_device_uac2(void);

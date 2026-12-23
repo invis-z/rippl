@@ -512,6 +512,15 @@ class OverlayTest(unittest.TestCase):
         self.assertEqual(overlay[16:], image[offset + 16:offset + len(overlay)])
         self.assertEqual(b"ROVL", image[make_image.OVERLAY_OFFSET:make_image.OVERLAY_OFFSET + 4])
 
+    def test_the_connected_channel_counts_towards_the_tightest_frame(self):
+        needed = make_image.POOL_FRAME + make_image.POOL_LEAST_GLYPHS
+        most = make_image.RAM_END - make_image.CODE_BASE - needed * 512
+        channel = bytes(27 * 512)
+        with self.assertRaisesRegex(make_image.ImageError, "the tightest frame"):
+            make_image.check_pool(bytes(most), {}, channel)
+        self.assertEqual(needed + 27,
+                         make_image.check_pool(bytes(most - len(channel)), {}, channel))
+
     def test_the_usb_overlay_sits_between_the_rescan_and_fit_overlays(self):
         self.assertEqual(0, make_image.USB_OVERLAY_OFFSET % 512)
         self.assertLessEqual(make_image.OVERLAY_OFFSET + make_image.OVERLAY_CAPACITY,

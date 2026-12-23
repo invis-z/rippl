@@ -1,0 +1,123 @@
+#include "device/usb_channel.h"
+
+#include <stddef.h>
+
+enum {
+    MODE_SHIFT = 16
+};
+
+void usb_channel_start(UsbChannel *channel, UsbChannelHost host)
+{
+    *channel = (UsbChannel){.host = host};
+}
+
+static void copy_text(char *target, const char *source)
+{
+    for (uint32_t index = 0; index + 1 < USB_CHANNEL_TEXT_BYTES && source[index] != '\0'; index++) {
+        target[index] = source[index];
+    }
+}
+
+static UsbChannelStatus set_clock(const UsbChannel *channel, const UsbChannelMessage *request)
+{
+    const UsbChannelHost *host = &channel->host;
+    return host->set_clock(request->a, (int32_t)request->b, host->app_free) ? USB_CHANNEL_OK
+                                                                            : USB_CHANNEL_REFUSED;
+}
+
+static UsbChannelStatus change(const UsbChannel *channel, const UsbChannelMessage *request)
+{
+    char text[USB_CHANNEL_TEXT_BYTES] = {0};
+    copy_text(text, request->text);
+    if (!channel->host.app_free) {
+        return USB_CHANNEL_BUSY;
+    }
+    return channel->host.change(request->a, request->b, text) ? USB_CHANNEL_OK
+                                                              : USB_CHANNEL_REFUSED;
+}
+
+static UsbChannelStatus rescan(UsbChannel *channel)
+{
+    if (!channel->host.app_free) {
+        return USB_CHANNEL_BUSY;
+    }
+    channel->ask = USB_CHANNEL_ASK_RESCAN;
+    return USB_CHANNEL_OK;
+}
+
+static bool holds_the_card(const UsbChannel *channel)
+{
+    return channel->host.mode == USB_CHANNEL_MODE_STORAGE;
+}
+
+static UsbChannelStatus restart_to_update(UsbChannel *channel)
+{
+    if (holds_the_card(channel)) {
+        return USB_CHANNEL_BUSY;
+    }
+    channel->ask = USB_CHANNEL_ASK_UPDATE;
+    return USB_CHANNEL_OK;
+}
+
+static UsbChannelStatus switch_mode(UsbChannel *channel, uint32_t mode)
+{
+    static const UsbChannelAsk ASKS[USB_CHANNEL_MODE_COUNT] = {
+        USB_CHANNEL_ASK_CONNECTED, USB_CHANNEL_ASK_STORAGE, USB_CHANNEL_ASK_DAC};
+    if (mode >= USB_CHANNEL_MODE_COUNT ||
+        (mode == USB_CHANNEL_MODE_STORAGE && !channel->host.card_ready())) {
+        return USB_CHANNEL_REFUSED;
+    }
+    if (holds_the_card(channel) && mode != USB_CHANNEL_MODE_STORAGE) {
+        return USB_CHANNEL_BUSY;
+    }
+    channel->ask = mode != channel->host.mode || mode == USB_CHANNEL_MODE_CONNECTED
+                       ? ASKS[mode]
+                       : USB_CHANNEL_ASK_NOTHING;
+    return USB_CHANNEL_OK;
+}
+
+static UsbChannelStatus carry_out(UsbChannel *channel, const UsbChannelMessage *request)
+{
+    switch (request->code) {
+    case USB_CHANNEL_HELLO:
+        channel->reply.a = USB_CHANNEL_VERSION | (uint32_t)channel->host.mode << MODE_SHIFT;
+        copy_text(channel->reply.text, channel->host.version);
+        return USB_CHANNEL_OK;
+    case USB_CHANNEL_CLOCK:
+        return set_clock(channel, request);
+    case USB_CHANNEL_RESCAN:
+        return rescan(channel);
+    case USB_CHANNEL_MODE:
+        return switch_mode(channel, request->a);
+    case USB_CHANNEL_SETTING:
+        return change(channel, request);
+    case USB_CHANNEL_UPDATE:
+        return restart_to_update(channel);
+    default:
+        return USB_CHANNEL_UNKNOWN;
+    }
+}
+
+void usb_channel_handle(UsbChannel *channel, const UsbChannelMessage *request)
+{
+    channel->ask = USB_CHANNEL_ASK_NOTHING;
+    channel->reply_sent = false;
+    channel->reply = (UsbChannelMessage){.magic = USB_CHANNEL_MAGIC, .id = request->id};
+    channel->reply.code =
+        (uint16_t)(request->magic == USB_CHANNEL_MAGIC ? carry_out(channel, request)
+                                                       : USB_CHANNEL_UNKNOWN);
+}
+
+void usb_channel_reply_sent(UsbChannel *channel)
+{
+    channel->reply_sent = true;
+}
+
+UsbChannelAsk usb_channel_take_ask(UsbChannel *channel)
+{
+    UsbChannelAsk ask = channel->reply_sent ? channel->ask : USB_CHANNEL_ASK_NOTHING;
+    if (ask != USB_CHANNEL_ASK_NOTHING) {
+        channel->ask = USB_CHANNEL_ASK_NOTHING;
+    }
+    return ask;
+}

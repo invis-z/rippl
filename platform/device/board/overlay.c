@@ -2,6 +2,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 #include "board.h"
 #include "core/bytes.h"
@@ -167,12 +168,14 @@ void hal_system_drop_code(void)
 
 const void *hal_system_load_rescan_code(void)
 {
+    board_usb_make_room();
     board_audio_shut_down();
     return load_code(RESCAN_OVERLAY_IMAGE_OFFSET, RESCAN_OVERLAY_MAGIC);
 }
 
 const void *hal_system_load_fit_code(void)
 {
+    board_usb_make_room();
     board_audio_shut_down();
     return load_code(FIT_OVERLAY_IMAGE_OFFSET, FIT_OVERLAY_MAGIC);
 }
@@ -180,6 +183,14 @@ const void *hal_system_load_fit_code(void)
 const void *board_usb_overlay_load(void)
 {
     return load_code(USB_OVERLAY_IMAGE_OFFSET, USB_OVERLAY_MAGIC);
+}
+
+uint32_t board_channel_data[RIPPL_CHANNEL_DATA_BYTES / 4];
+
+const void *board_channel_overlay_load(void)
+{
+    memset(board_channel_data, 0, sizeof board_channel_data);
+    return load_code(CHANNEL_OVERLAY_IMAGE_OFFSET, CHANNEL_OVERLAY_MAGIC);
 }
 
 const uint8_t *hal_system_asset(HalAsset asset)

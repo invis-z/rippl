@@ -369,7 +369,6 @@ STR_SETTINGS_FOLDERS_SHOWN = {0} / {1}
 STR_SETTINGS_NO_FOLDERS = カードにフォルダがありません
 STR_RESCAN_CARD_UNREADABLE = カードを読み込めません
 STR_USB_PROMPT_TITLE = USB接続済み
-STR_USB_CHARGE_ONLY = 充電のみ
 STR_USB_UPDATE_FIRMWARE = ファームウェアを更新
 STR_BOOT_BACKUP_TITLE = バックアップから起動しました
 STR_BOOT_BACKUP_MESSAGE = ファームウェアのコピーAが起動しませんでした（エラー{0}）。修復するにはメニューボタンを押しながら電源を入れてください。

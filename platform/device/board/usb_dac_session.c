@@ -14,6 +14,7 @@
 #include "irq.h"
 #include "settings/settings.h"
 #include "usb.h"
+#include "usb_channel_device.h"
 #include "usb_dac_device.h"
 #include "usb_dwc2.h"
 
@@ -370,12 +371,13 @@ static bool user_left(void)
     }
 }
 
-static void serve(void)
+static UsbChannelAsk serve(void)
 {
+    UsbChannelAsk ask = USB_CHANNEL_ASK_NOTHING;
     screen_timeout_ms = app_dac_keys_start();
     screen_dark = false;
     screen_used_ms = hal_clock_milliseconds();
-    while (usb_vbus_present() && !user_left()) {
+    while (usb_vbus_present() && ask == USB_CHANNEL_ASK_NOTHING && !user_left()) {
         dim_when_idle();
         serve_usb();
         hal_audio_service();
@@ -386,9 +388,11 @@ static void serve(void)
         send_feedback();
         send_reports();
         refresh_state();
+        ask = usb_channel_device_ask();
     }
     light_screen(true);
     app_dac_keys_stop();
+    return ask;
 }
 
 static void start_session(void)
@@ -430,19 +434,19 @@ static bool wait_for_host(void)
     return false;
 }
 
-void usb_dac_session(UsbShared *state)
+UsbChannelAsk usb_dac_session(UsbShared *state)
 {
+    UsbChannelAsk ask = USB_CHANNEL_ASK_NOTHING;
     shared = state;
     app_show_notice(TITLE, i18n_text(STR_USB_STARTING));
     uint8_t level = board_audio_volume_level();
     start_session();
     uint8_t starting_volume = shared->dac_volume;
-    usb_power_down();
     usb_power_up();
-    usb_dac_device_start(shared->always_uac1, receive_stream);
+    usb_dac_device_start(shared->always_uac1, shared->internal.serial, receive_stream);
     if (wait_for_host()) {
         show_state();
-        serve();
+        ask = serve();
     }
     receiving = false;
     stop_output();
@@ -453,4 +457,5 @@ void usb_dac_session(UsbShared *state)
     if (shared->dac_volume != starting_volume) {
         app_remember_dac_volume(shared->dac_volume);
     }
+    return ask;
 }

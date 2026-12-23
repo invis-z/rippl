@@ -339,7 +339,7 @@ rippl_add_unit_test(NAME test_test_pattern_screen
     PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app
 )
 
-foreach(device_test audio_math backlight boot_image emmc_layout image_date battery_gauge watchdog panic_text stall_watch bt_module card_write core1_control start_record stack_mark dac_sequence dma_loop flac_accel jack_sense key_ladder key_scanner panel pcf8563 pll sd_card sleep_meter stream_drift tick_clock usb_audio_sink usb_fallback usb_feedback usb_storage wav_format vbus_debounce)
+foreach(device_test audio_math backlight boot_image emmc_layout image_date battery_gauge watchdog panic_text stall_watch bt_module card_write core1_control start_record stack_mark dac_sequence dma_loop flac_accel jack_sense key_ladder key_scanner panel pcf8563 pll sd_card sleep_meter stream_drift tick_clock usb_audio_sink usb_channel usb_fallback usb_feedback usb_storage wav_format vbus_debounce)
     rippl_add_unit_test(NAME test_${device_test}
         SOURCES device/test_${device_test}.c
         LIBRARIES rippl_device_logic

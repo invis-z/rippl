@@ -369,7 +369,6 @@ STR_SETTINGS_FOLDERS_SHOWN = {0} von {1}
 STR_SETTINGS_NO_FOLDERS = Keine Ordner auf der Karte
 STR_RESCAN_CARD_UNREADABLE = Karte nicht lesbar
 STR_USB_PROMPT_TITLE = USB verbunden
-STR_USB_CHARGE_ONLY = Nur laden
 STR_USB_UPDATE_FIRMWARE = Firmware aktualisieren
 STR_BOOT_BACKUP_TITLE = Von Sicherungskopie gestartet
 STR_BOOT_BACKUP_MESSAGE = Firmware-Kopie A ist nicht gestartet (Fehler {0}). Zum Reparieren beim Einschalten die Menütaste halten.

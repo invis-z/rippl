@@ -369,7 +369,6 @@ STR_SETTINGS_FOLDERS_SHOWN = {0} sur {1}
 STR_SETTINGS_NO_FOLDERS = Aucun dossier sur la carte
 STR_RESCAN_CARD_UNREADABLE = Carte illisible
 STR_USB_PROMPT_TITLE = USB connecté
-STR_USB_CHARGE_ONLY = Charge seule
 STR_USB_UPDATE_FIRMWARE = Mettre à jour le firmware
 STR_BOOT_BACKUP_TITLE = Démarré depuis la copie de secours
 STR_BOOT_BACKUP_MESSAGE = La copie A du firmware n'a pas démarré (erreur {0}). Maintenez la touche menu à l'allumage pour la réparer.
