@@ -10,9 +10,12 @@ enum {
     USB_CHANNEL_INTERFACE_LENGTH = 9
 };
 
-#define USB_CHANNEL_INTERFACE(number)                                                              \
-    9, TUSB_DESC_INTERFACE, number, 0, 0, TUSB_CLASS_VENDOR_SPECIFIC, USB_CHANNEL_SUBCLASS,        \
-        USB_CHANNEL_VERSION, 0
+#define USB_CHANNEL_INTERFACE(number, endpoints)                                                   \
+    9, TUSB_DESC_INTERFACE, number, 0, endpoints, TUSB_CLASS_VENDOR_SPECIFIC,                      \
+        USB_CHANNEL_SUBCLASS, USB_CHANNEL_VERSION, 0
 
-void usb_channel_device_start(UsbChannelMode mode, uint8_t interface, bool only_interface);
+void usb_channel_device_start(UsbChannelMode mode, uint8_t interface);
+void usb_channel_device_start_with_files(uint32_t blocks);
+void usb_channel_device_move(void);
+bool usb_channel_device_moving(void);
 UsbChannelAsk usb_channel_device_ask(void);

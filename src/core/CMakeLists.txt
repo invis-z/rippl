@@ -13,7 +13,6 @@ set(RIPPL_CORE_SOURCES
     random.c
     string_builder.c
     utf8.c
-    volume_path.c
     wall_clock.c
     daylight.c
 )

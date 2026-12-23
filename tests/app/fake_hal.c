@@ -16,6 +16,7 @@
 #include "library/library_scan.h"
 #include "themes/builtin_themes.h"
 #include "ui/rippl_logo.h"
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -24,6 +25,8 @@ enum {
     FAKE_THEME_MEMORY_WORDS = HAL_THEME_MEMORY_BYTES / sizeof(uint32_t),
     FAKE_POOL_BYTES = 265 * POOL_BLOCK_BYTES,
     FILE_CAPACITY = 64,
+    INTERNAL_CAPACITY = 16,
+    TAR_BLOCK = 512,
     DIR_CAPACITY = 128,
     WRITTEN_CAPACITY = 4096,
     PATH_CAPACITY = 260
@@ -102,6 +105,8 @@ typedef struct FakeHal {
     int transition_count;
     int next_transition;
     FakeFile files[FILE_CAPACITY];
+    FakeFile internal[INTERNAL_CAPACITY];
+    int internal_count;
     int file_count;
     FakeAudio audio;
     WrittenFile written[FILE_CAPACITY];
@@ -291,6 +296,66 @@ void fake_hal_add_file(const char *path, const uint8_t *bytes, uint32_t size)
     file->bytes = bytes;
     file->size = size;
     file->stored = size;
+}
+
+void fake_hal_add_internal_file(const char *name, const uint8_t *bytes, uint32_t size)
+{
+    FakeFile *file = &fake.internal[fake.internal_count++];
+    copy_path(file->path, name);
+    file->bytes = bytes;
+    file->size = size;
+}
+
+void fake_hal_drop_internal_files(void)
+{
+    fake.internal_count = 0;
+}
+
+static void make_tar_header(const FakeFile *file, char *header)
+{
+    memset(header, 0, TAR_BLOCK);
+    strncpy(header, file->path, 99);
+    snprintf(header + 124, 12, "%011o", file->size);
+    header[156] = '0';
+    memcpy(header + 257, "ustar", 6);
+    memset(header + 148, ' ', 8);
+    unsigned sum = 0;
+    for (int index = 0; index < TAR_BLOCK; index++) {
+        sum += (uint8_t)header[index];
+    }
+    snprintf(header + 148, 8, "%06o", sum);
+}
+
+static uint8_t internal_byte(uint32_t offset, char *header, int *made)
+{
+    uint32_t at = 0;
+    for (int index = 0; index < fake.internal_count; index++) {
+        const FakeFile *file = &fake.internal[index];
+        uint32_t whole = (file->size + TAR_BLOCK - 1) / TAR_BLOCK * TAR_BLOCK;
+        if (offset < at + TAR_BLOCK) {
+            if (*made != index) {
+                make_tar_header(file, header);
+                *made = index;
+            }
+            return (uint8_t)header[offset - at];
+        }
+        at += TAR_BLOCK;
+        if (offset < at + whole) {
+            return offset - at < file->size ? file->bytes[offset - at] : 0;
+        }
+        at += whole;
+    }
+    return 0;
+}
+
+bool hal_internal_read(uint32_t offset, void *buffer, uint32_t length)
+{
+    char header[TAR_BLOCK];
+    int made = -1;
+    for (uint32_t index = 0; index < length; index++) {
+        ((uint8_t *)buffer)[index] = internal_byte(offset + index, header, &made);
+    }
+    return true;
 }
 
 void fake_hal_set_milliseconds(uint32_t now_ms)

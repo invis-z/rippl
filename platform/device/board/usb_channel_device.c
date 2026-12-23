@@ -4,6 +4,7 @@
 
 #include "app/app.h"
 #include "board.h"
+#include "emmc.h"
 #include "hal/system.h"
 #include "tusb.h"
 
@@ -104,16 +105,52 @@ static void build_microsoft(uint8_t interface, bool only_interface)
     bos[BOS_SET_LENGTH_AT + 1] = (uint8_t)(total >> 8);
 }
 
-void usb_channel_device_start(UsbChannelMode mode, uint8_t interface, bool only_interface)
+static void start(UsbChannelMode mode, UsbChannelFiles files)
 {
     usb_channel_start(&channel, (UsbChannelHost){.version = hal_system_version(),
                                                  .mode = mode,
                                                  .app_free = mode == USB_CHANNEL_MODE_CONNECTED,
                                                  .card_ready = board_card_present,
                                                  .set_clock = app_set_clock,
-                                                 .change = app_change_setting});
-    build_microsoft(interface, only_interface);
+                                                 .change = app_change_setting,
+                                                 .files = files});
 }
+
+void usb_channel_device_start(UsbChannelMode mode, uint8_t interface)
+{
+    start(mode, (UsbChannelFiles){0});
+    build_microsoft(interface, false);
+}
+
+#ifdef RIPPL_USB_CHANNEL_ONLY
+void usb_channel_device_start_with_files(uint32_t blocks)
+{
+    start(USB_CHANNEL_MODE_CONNECTED,
+          (UsbChannelFiles){blocks, emmc_volume_read, emmc_volume_write, emmc_volume_trim,
+                            app_reload_internal_files});
+    build_microsoft(0, true);
+}
+
+void usb_channel_device_move(void)
+{
+    if (channel.reading > 0 && tud_vendor_write_available() > 0) {
+        uint32_t block[USB_CHANNEL_BLOCK_BYTES / 4];
+        bool read = usb_channel_read(&channel, block);
+        tud_vendor_write(block, read ? sizeof block : 0);
+    }
+}
+
+bool usb_channel_device_moving(void)
+{
+    return usb_channel_moving(&channel);
+}
+
+void tud_vendor_rx_cb(uint8_t index, const uint8_t *buffer, uint32_t size)
+{
+    (void)index;
+    usb_channel_write(&channel, buffer, size);
+}
+#endif
 
 UsbChannelAsk usb_channel_device_ask(void)
 {

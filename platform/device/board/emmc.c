@@ -45,6 +45,10 @@ enum {
     CMD_SEND_STATUS = 13,
     CMD_SET_BLOCK_LENGTH = 16,
     CMD_READ_SINGLE_BLOCK = 17,
+    CMD_ERASE_START = 35,
+    CMD_ERASE_END = 36,
+    CMD_ERASE = 38,
+    ERASE_BY_TRIM = 1,
     OCR_TRIES = 8000,
     STATUS_TRIES = 1000,
     EXT_CSD_SECTOR_COUNT = 212,
@@ -221,6 +225,17 @@ bool emmc_volume_write(void *context, uint32_t lba, uint32_t count, const void *
 {
     return inside_volume(lba, count) &&
            emmc_write(context, emmc.layout.volume_start + lba, count, buffer);
+}
+
+bool emmc_volume_trim(uint32_t lba, uint32_t count)
+{
+    uint32_t words[4] = {0, 0, 0, 0};
+    uint32_t first = emmc.layout.volume_start + lba;
+    return started && count > 0 && inside_volume(lba, count) &&
+           command(CMD_ERASE_START, first, SD_RESPONSE_SHORT, words) &&
+           command(CMD_ERASE_END, first + count - 1, SD_RESPONSE_SHORT, words) &&
+           command(CMD_ERASE, ERASE_BY_TRIM, SD_RESPONSE_SHORT_BUSY, words) &&
+           wait_for_transfer_state();
 }
 
 static bool select_partition(uint32_t partition)

@@ -14,12 +14,10 @@ enum {
     THEME_STORE_NONE = -1
 };
 
-extern const char THEME_STORE_FOLDER[];
-
 void theme_store_start(int builtin, const char *name);
 void theme_store_follow(int builtin);
 const ThemePackage *theme_store_package(void);
-bool theme_store_card(void);
+bool theme_store_own(void);
 const char *theme_store_accent_name(int index);
 const ThemeIcons *theme_store_icons(void);
 uint8_t theme_store_revision(void);

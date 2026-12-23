@@ -52,24 +52,18 @@ jobs:
         run: python tools/package_tide.py
       - name: Smoke test
         run: |
-          mkdir -p smoke/.rippl smoke/Artist/Album internal
+          mkdir -p smoke/.rippl smoke/Artist/Album
           python -c "import sys; sys.path[:0] = ['tools/tests']; from pathlib import Path; from tide_fixture import silent_flac; silent_flac(Path('smoke/Artist/Album/01 - Song.flac'))"
           ${{ matrix.built }} sync smoke
           ${{ matrix.built }} sync smoke --check
-          ${{ matrix.built }} languages internal install de
-          test -f internal/Languages/de.bin
+          ${{ matrix.built }} languages install de 2>&1 | tee said.txt || true
+          grep -q "No player found" said.txt
       - name: Name the file for its platform
         run: mv "${{ matrix.built }}" "build/tide/${{ matrix.asset }}"
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.asset }}
           path: build/tide/${{ matrix.asset }}
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v7
-        if: runner.os == 'Linux'
-        with:
-          name: rippl-languages.zip
-          path: build/tide/rippl-languages.zip
           if-no-files-found: error
 
   release:

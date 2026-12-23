@@ -1,5 +1,6 @@
 import unittest
 
+from fake_player import FakeDevice, connect
 from tide_fixture import CardTest, silent_flac
 
 from tide import command
@@ -39,12 +40,10 @@ class BothFormsTest(CardTest):
         (self.card / ".rippl").mkdir(parents=True)
         for folder in ("Rock", "DJ sets"):
             (self.card / folder).mkdir()
-        self.internal = self.root / "internal"
-        (self.internal / "Languages").mkdir(parents=True)
-        (self.internal / "Languages" / "de.bin").write_bytes(b"")
+        connect(self, FakeDevice())
 
     def drive_for(self, kind):
-        return kind.from_words(str(self.card if isinstance(kind, Card) else self.internal))
+        return kind.from_words(str(self.card) if isinstance(kind, Card) else "")
 
     def test_every_change_on_a_form_is_a_command_that_means_the_same(self):
         for each in ACTIONS.values():
@@ -68,7 +67,8 @@ class BothFormsTest(CardTest):
             drive = self.drive_for(each.kinds[each.drive])
             values = {name: kind.from_form(kind.form(drive, each.defaults[name]))
                       for name, kind in each.fields.items()}
-            self.assertEqual(["tide", each.name, str(drive.root)],
+            place = [str(drive.root)] if isinstance(each.kinds[each.drive], Card) else []
+            self.assertEqual(["tide", each.name, *place],
                              each.words({each.drive: drive} | values))
 
     def test_ticks_have_two_choices(self):
@@ -80,7 +80,8 @@ class BothFormsTest(CardTest):
 
 class CommandTest(CardTest):
     def test_a_command_without_its_drive_stops(self):
-        for name in ACTIONS:
+        for name in (name for name, each in ACTIONS.items()
+                     if isinstance(each.kinds[each.drive], Card)):
             with self.assertRaises(SystemExit) as stopped:
                 self.tide(name)
             self.assertEqual(2, stopped.exception.code)

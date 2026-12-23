@@ -6,7 +6,9 @@
 enum {
     USB_CHANNEL_VERSION = 1,
     USB_CHANNEL_MAGIC = 0x43505052,
-    USB_CHANNEL_TEXT_BYTES = 32
+    USB_CHANNEL_TEXT_BYTES = 32,
+    USB_CHANNEL_BLOCK_BYTES = 512,
+    USB_CHANNEL_BLOCKS_AT_ONCE = 4
 };
 
 typedef enum UsbChannelCommand {
@@ -15,14 +17,19 @@ typedef enum UsbChannelCommand {
     USB_CHANNEL_RESCAN = 3,
     USB_CHANNEL_MODE = 4,
     USB_CHANNEL_SETTING = 5,
-    USB_CHANNEL_UPDATE = 6
+    USB_CHANNEL_UPDATE = 6,
+    USB_CHANNEL_READ = 7,
+    USB_CHANNEL_WRITE = 8,
+    USB_CHANNEL_TRIM = 9,
+    USB_CHANNEL_RELOAD = 10
 } UsbChannelCommand;
 
 typedef enum UsbChannelStatus {
     USB_CHANNEL_OK = 0,
     USB_CHANNEL_UNKNOWN = 1,
     USB_CHANNEL_REFUSED = 2,
-    USB_CHANNEL_BUSY = 3
+    USB_CHANNEL_BUSY = 3,
+    USB_CHANNEL_FAILED = 4
 } UsbChannelStatus;
 
 typedef enum UsbChannelMode {
@@ -52,6 +59,14 @@ typedef struct UsbChannelMessage {
 
 _Static_assert(sizeof(UsbChannelMessage) == 48, "a message is 48 bytes on both sides");
 
+typedef struct UsbChannelFiles {
+    uint32_t blocks;
+    bool (*read)(void *context, uint32_t block, uint32_t count, void *buffer);
+    bool (*write)(void *context, uint32_t block, uint32_t count, const void *buffer);
+    bool (*trim)(uint32_t block, uint32_t count);
+    void (*reload)(void);
+} UsbChannelFiles;
+
 typedef struct UsbChannelHost {
     const char *version;
     UsbChannelMode mode;
@@ -59,6 +74,7 @@ typedef struct UsbChannelHost {
     bool (*card_ready)(void);
     bool (*set_clock)(uint32_t unix_time, int32_t offset_minutes, bool save);
     bool (*change)(uint32_t setting, uint32_t value, const char *text);
+    UsbChannelFiles files;
 } UsbChannelHost;
 
 typedef struct UsbChannel {
@@ -66,9 +82,15 @@ typedef struct UsbChannel {
     UsbChannelMessage reply;
     UsbChannelAsk ask;
     bool reply_sent;
+    uint32_t block;
+    uint32_t reading;
+    uint32_t writing;
 } UsbChannel;
 
 void usb_channel_start(UsbChannel *channel, UsbChannelHost host);
 void usb_channel_handle(UsbChannel *channel, const UsbChannelMessage *request);
 void usb_channel_reply_sent(UsbChannel *channel);
 UsbChannelAsk usb_channel_take_ask(UsbChannel *channel);
+bool usb_channel_moving(const UsbChannel *channel);
+bool usb_channel_read(UsbChannel *channel, void *block);
+void usb_channel_write(UsbChannel *channel, const void *blocks, uint32_t bytes);

@@ -54,12 +54,9 @@ typedef enum HalUsbEnd {
 
 typedef struct HalUsbLast {
     HalUsbEnd end;
-    uint8_t left_mounted;
-    uint32_t internal_written;
-    uint32_t card_written;
+    uint32_t written;
     uint32_t writes_after_eject;
-    uint32_t internal_errors;
-    uint32_t card_errors;
+    uint32_t errors;
     uint32_t card_retries;
     uint32_t card_starts;
     uint8_t card_step;

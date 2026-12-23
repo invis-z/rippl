@@ -38,7 +38,7 @@ From maskrom, rippl-boot's `tools/maskrom_repair.py --uf2 build/device/RIPPL.UF2
 
 ## Diagnostics
 
-Turn it on in Settings → System → Diagnostics, or put an empty file named `debug` at the top of the internal drive. Its rows are grouped:
+Turn it on in Settings → System → Diagnostics. Its rows are grouped:
 
 | Group | Rows |
 |---|---|

@@ -265,14 +265,12 @@ static void the_theme_choice_lists_theme_files_after_the_built_in_themes(void)
     SettingsStore store;
     uint32_t size = 0;
     start_with_theme(&store, THEME_DARK);
-    theme_fixture_on_card("ember.rippltheme", "Ember.rippltheme", &size);
-    theme_fixture_on_card("dark.rippltheme", "Night Owl.RIPPLTHEME", &size);
-    fake_hal_add_directory_entry(THEME_STORE_FOLDER, "notes.txt", false, false);
-    fake_hal_add_directory_entry(THEME_STORE_FOLDER, "Hidden.rippltheme", false, true);
-    fake_hal_add_directory_entry(THEME_STORE_FOLDER, "Folder.rippltheme", true, false);
-    fake_hal_add_directory_entry(THEME_STORE_FOLDER, "A name far too long to show.rippltheme",
-                                 false, false);
-    fake_hal_add_directory_entry(THEME_STORE_FOLDER, ".rippltheme", false, false);
+    theme_fixture_installed("ember.rippltheme", "Ember.rippltheme", &size);
+    theme_fixture_installed("dark.rippltheme", "Night Owl.rippltheme", &size);
+    fake_hal_add_internal_file("themes/notes.txt", NULL, 0);
+    fake_hal_add_internal_file("languages/de.bin", NULL, 0);
+    fake_hal_add_internal_file("themes/A name far too long to show.rippltheme", NULL, 0);
+    fake_hal_add_internal_file("themes/.rippltheme", NULL, 0);
     open_theme_choice();
     CHECK_EQUAL(THEME_COUNT + 2, screens.choice.config.option_count);
     CHECK_EQUAL(0, strcmp("Ember", screens.choice.config.options[THEME_COUNT]));
@@ -294,7 +292,7 @@ static void a_chosen_theme_file_is_worn_named_and_remembered(void)
     SettingsStore store;
     uint32_t size = 0;
     start_with_theme(&store, THEME_LIGHT);
-    theme_fixture_on_card("ember.rippltheme", "Ember.rippltheme", &size);
+    theme_fixture_installed("ember.rippltheme", "Ember.rippltheme", &size);
     open_theme_choice();
     uint8_t revision = theme_store_revision();
     choose_theme_option(THEME_COUNT);
@@ -319,7 +317,7 @@ static void a_theme_file_without_accents_hides_the_accent_row(void)
     start_with_theme(&store, THEME_DARK);
     CHECK(row_is_shown(1));
     CHECK(row_is_shown(2));
-    theme_fixture_on_card("ember.rippltheme", "Ember.rippltheme", &size);
+    theme_fixture_installed("ember.rippltheme", "Ember.rippltheme", &size);
     open_theme_choice();
     choose_theme_option(THEME_COUNT);
     CHECK(!row_is_shown(1));
@@ -331,11 +329,11 @@ static void choosing_a_built_in_theme_takes_the_theme_file_off(void)
     SettingsStore store;
     uint32_t size = 0;
     start_with_theme(&store, THEME_DARK);
-    theme_fixture_on_card("ember.rippltheme", "Ember.rippltheme", &size);
+    theme_fixture_installed("ember.rippltheme", "Ember.rippltheme", &size);
     open_theme_choice();
     choose_theme_option(THEME_COUNT);
     choose_theme_option(THEME_HIGH_CONTRAST);
-    CHECK(!theme_store_card());
+    CHECK(!theme_store_own());
     CHECK_EQUAL(0, strcmp("High Contrast", theme_store_package()->name));
     CHECK_EQUAL(THEME_HIGH_CONTRAST, store.settings.options[OPTION_THEME]);
     CHECK_EQUAL(THEME_HIGH_CONTRAST, screens.choice.config.current(screens.choice.config.context));
@@ -351,11 +349,11 @@ static void a_damaged_theme_file_is_not_worn(void)
     SettingsStore store;
     uint32_t size = 0;
     start_with_theme(&store, THEME_DARK);
-    uint8_t *bytes = theme_fixture_on_card("ember.rippltheme", "Ember.rippltheme", &size);
+    uint8_t *bytes = theme_fixture_installed("ember.rippltheme", "Ember.rippltheme", &size);
     bytes[60] ^= 0x40;
     open_theme_choice();
     choose_theme_option(THEME_COUNT);
-    CHECK(!theme_store_card());
+    CHECK(!theme_store_own());
     CHECK(row_is_shown(1));
     CHECK_EQUAL(THEME_DARK, screens.choice.config.current(screens.choice.config.context));
 }
@@ -390,12 +388,12 @@ static void the_accent_choice_lists_the_accents_the_theme_offers(void)
     CHECK_EQUAL(8, screens.choice.config.option_count);
     CHECK_EQUAL(0, strcmp("Blue", screens.choice.config.options[0]));
     CHECK_EQUAL(0, strcmp("Graphite", screens.choice.config.options[7]));
-    uint8_t *bytes = theme_fixture_on_card("light.rippltheme", "Mine.rippltheme", &size);
+    uint8_t *bytes = theme_fixture_installed("light.rippltheme", "Mine.rippltheme", &size);
     rename_accent(bytes, size, 2, "Ruby");
     rename_accent(bytes, size, 3, "Garnet");
     open_theme_choice();
     choose_theme_option(THEME_COUNT);
-    CHECK(theme_store_card());
+    CHECK(theme_store_own());
     open_accent_choice();
     CHECK_EQUAL(0, strcmp("Red", screens.choice.config.options[1]));
     CHECK_EQUAL(0, strcmp("Ruby", screens.choice.config.options[2]));
@@ -421,7 +419,7 @@ static void hidden_rows_leave_the_other_display_rows_in_place(void)
     CHECK(shown_display_row_is(0, "Theme"));
     CHECK(shown_display_row_is(1, "Lyrics"));
     CHECK(shown_display_row_is(2, "Brightness"));
-    theme_fixture_on_card("fjord.rippltheme", "Fjord.rippltheme", &size);
+    theme_fixture_installed("fjord.rippltheme", "Fjord.rippltheme", &size);
     open_theme_choice();
     choose_theme_option(THEME_COUNT);
     CHECK_EQUAL(11, shown_display_rows());

@@ -5,11 +5,11 @@ import sys
 from functools import cache
 from pathlib import Path
 
+from tide import player_files
 from tide.actions import Result, action
 from tide.hashes import crc32
-from tide.kinds import Change, Installed, InternalDrive, Problem, Row
+from tide.kinds import Change, Installed, PlayerKind, Problem, Row
 
-FOLDER = "Languages"
 MAGIC = b"RPLN"
 VERSION = 1
 HEADER = struct.Struct("<4sBBHI")
@@ -55,36 +55,36 @@ def is_pack(data):
             and CHECKSUM.unpack_from(data, checked)[0] == crc32(data[:checked]))
 
 
-def pack_file(drive, code):
-    return drive.root / FOLDER / f"{code}.bin"
+def file_name(code):
+    return f"languages/{code}.bin"
 
 
 class Languages(Installed):
     example = "de fr"
 
-    def installed(self, drive):
-        return [Row(code, own_names()[code], name, int(pack_file(drive, code).is_file()))
+    def installed(self, target):
+        with target.open() as player:
+            there = player_files.names(player)
+        return [Row(code, own_names()[code], name, int(file_name(code) in there))
                 for code, name in names().items()]
 
 
 @action("Languages", "Languages on the player",
-        "English and Simplified Chinese are built in. Choose the others you want on the player's "
-        "internal drive.", "Apply")
-def languages(job, drive: InternalDrive(), change: Languages() = Change()):
+        "English and Simplified Chinese are built in. Choose the others you want on the "
+        "player.", "Apply")
+def languages(job, player: PlayerKind(), change: Languages() = Change()):
     unknown = [code for code in change.install + change.remove if code not in names()]
     if unknown:
         raise Problem(f"No language pack called {', '.join(unknown)}. Choose from "
                       f"{', '.join(names())}.")
+    new = {file_name(code): pack(code) for code in change.install}
     for code in change.install:
-        data = pack(code)
-        if not is_pack(data):
+        if not is_pack(new[file_name(code)]):
             raise Problem(f"The {names()[code]} pack is damaged.")
-        pack_file(drive, code).parent.mkdir(exist_ok=True)
-        pack_file(drive, code).write_bytes(data)
-    for code in change.remove:
-        pack_file(drive, code).unlink(missing_ok=True)
     changed = change.install or change.remove
+    if changed:
+        player_files.change(player, new, {file_name(code) for code in change.remove}, job)
     lines = ["Done. Restart the player, then choose under Settings, System, Language."]
     return Result(lines if changed else [], ("Code", "Language", "", ""),
                   [(row.key, row.note, row.label, "installed" if row.chosen else "")
-                   for row in Languages().installed(drive)])
+                   for row in Languages().installed(player)])

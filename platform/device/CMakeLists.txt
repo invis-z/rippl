@@ -171,6 +171,7 @@ set(RIPPL_OVERLAY_IMPORTS
     app_dac_keys_start
     app_dac_keys_stop
     app_dac_next_key
+    app_reload_internal_files
     app_remember_dac_volume
     app_set_clock
     app_show_dac
@@ -204,6 +205,7 @@ set(RIPPL_OVERLAY_IMPORTS
     emmc_read
     emmc_start
     emmc_volume_read
+    emmc_volume_trim
     emmc_volume_write
     emmc_write
     equalizer_curve_fittable
@@ -289,7 +291,6 @@ set(RIPPL_OVERLAY_IMPORTS
     usb_silence_audio
     usb_vbus_present
     utf8_next
-    volume_is_internal_name
 )
 set(RIPPL_DEVICE_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/board/rippl_device.ld)
 set_target_properties(rippl_device PROPERTIES
@@ -415,6 +416,7 @@ rippl_add_tinyusb(rippl_tinyusb
 )
 rippl_add_tinyusb(rippl_tinyusb_channel)
 target_compile_definitions(rippl_tinyusb_channel PUBLIC RIPPL_USB_CHANNEL_ONLY)
+target_compile_options(rippl_tinyusb_channel PUBLIC -flto)
 
 add_executable(rippl_usb_overlay
     overlay/usb_overlay.c
@@ -451,7 +453,7 @@ target_link_options(rippl_usb_overlay PRIVATE
     -Wl,-Map=${CMAKE_CURRENT_BINARY_DIR}/rippl_usb_overlay.map
 )
 
-set(RIPPL_CHANNEL_DATA_BYTES 2048)
+set(RIPPL_CHANNEL_DATA_BYTES 4608)
 set_property(SOURCE board/overlay.c APPEND PROPERTY COMPILE_DEFINITIONS
     RIPPL_CHANNEL_DATA_BYTES=${RIPPL_CHANNEL_DATA_BYTES})
 set(RIPPL_CHANNEL_OVERLAY_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/overlay/channel_overlay.ld)
@@ -472,7 +474,7 @@ target_include_directories(rippl_channel_overlay PRIVATE
 target_link_libraries(rippl_channel_overlay PRIVATE
     rippl_device_logic_plain rippl_tinyusb_channel rippl_options gcc)
 target_link_options(rippl_channel_overlay PRIVATE
-    -fno-lto
+    -flto -Os -Wl,-u,CHANNEL_OVERLAY_ENTRY
     -Wl,--defsym=CHANNEL_DATA_BYTES=${RIPPL_CHANNEL_DATA_BYTES}
     -T${RIPPL_CHANNEL_OVERLAY_LINKER_SCRIPT}
     -Wl,--just-symbols=$<TARGET_FILE:rippl_device>

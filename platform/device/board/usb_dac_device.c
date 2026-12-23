@@ -153,7 +153,7 @@ static const uint8_t UAC1_CONFIGURATION[] = {
     UAC1_SETTING(2, 3, UAC1_PACKET_24, 44100, 48000),
     TUD_HID_DESCRIPTOR(HID_INTERFACE, 0, HID_ITF_PROTOCOL_NONE, sizeof REPORT_DESCRIPTOR,
                        HID_ENDPOINT, HID_PACKET, FULL_SPEED_HID_INTERVAL),
-    USB_CHANNEL_INTERFACE(CHANNEL_INTERFACE),
+    USB_CHANNEL_INTERFACE(CHANNEL_INTERFACE, 0),
 };
 
 static const uint8_t UAC2_CONFIGURATION[] = {
@@ -174,7 +174,7 @@ static const uint8_t UAC2_CONFIGURATION[] = {
     UAC2_SETTING(3, 4, 32, UAC2_PACKET_32),
     TUD_HID_DESCRIPTOR(HID_INTERFACE, 0, HID_ITF_PROTOCOL_NONE, sizeof REPORT_DESCRIPTOR,
                        HID_ENDPOINT, HID_PACKET, HIGH_SPEED_HID_INTERVAL),
-    USB_CHANNEL_INTERFACE(CHANNEL_INTERFACE),
+    USB_CHANNEL_INTERFACE(CHANNEL_INTERFACE, 0),
 };
 
 _Static_assert(sizeof UAC1_CONFIGURATION == UAC1_LENGTH, "the UAC1 length matches its parts");
@@ -216,7 +216,7 @@ void usb_dac_device_start(bool always_uac1, uint32_t serial, UsbDacReceive recei
     report = 0;
     requests = 0;
     usb_dwc2_clear_counters();
-    usb_channel_device_start(USB_CHANNEL_MODE_DAC, CHANNEL_INTERFACE, false);
+    usb_channel_device_start(USB_CHANNEL_MODE_DAC, CHANNEL_INTERFACE);
     usb_stack_start(choose, serial, !always_uac1);
 }
 

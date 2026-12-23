@@ -2,7 +2,6 @@
 #include <string.h>
 
 #include "check.h"
-#include "core/volume_path.h"
 #include "hal/storage.h"
 #include "sim_storage.h"
 
@@ -90,60 +89,15 @@ static void a_file_grows_and_keeps_its_bytes(void)
     CHECK(memcmp(seen, FRESH, sizeof FRESH) == 0);
 }
 
-static void use_both_drives(void)
+static void the_internal_files_are_read_from_a_tar_file(void)
 {
-    sim_storage_configure(RIPPL_FIXTURE_DIR "/scan_music", RIPPL_TEST_OUTPUT_DIR);
-    sim_storage_configure_internal(RIPPL_FIXTURE_DIR "/tags");
-}
-
-static void internal_storage_is_not_listed_in_card_root(void)
-{
-    use_both_drives();
-    HalDir dir;
-    static HalDirEntry entry;
-    int internal_folders = 0;
-    CHECK(hal_dir_open(&dir, "/"));
-    while (hal_dir_next(&dir, &entry)) {
-        internal_folders += strcmp(entry.name, VOLUME_INTERNAL_NAME) == 0;
-    }
-    hal_dir_close(&dir);
-    CHECK_EQUAL(0, internal_folders);
-    CHECK(!find("/", VOLUME_INTERNAL_NAME).found);
-    CHECK(!find("/Artist A", VOLUME_INTERNAL_NAME).found);
-    CHECK(!find("/:internal", VOLUME_INTERNAL_NAME).found);
-}
-
-static void internal_paths_read_the_internal_drive(void)
-{
-    use_both_drives();
-    CHECK(find("/:internal/", "untagged.flac").found);
-    CHECK(!find("/:internal", "Root Song.mp3").found);
-    HalFile file;
-    uint8_t magic[4];
-    CHECK(hal_file_open(&file, "/:internal/tagged.flac"));
-    CHECK(hal_file_read(file, 0, magic, sizeof magic));
-    hal_file_close(&file);
-    CHECK(memcmp(magic, "fLaC", 4) == 0);
-    CHECK(!hal_file_open(&file, "/tagged.flac"));
-    CHECK(hal_file_open(&file, "/Root Song.mp3"));
-    hal_file_close(&file);
-}
-
-static void the_player_never_writes_to_internal_storage(void)
-{
-    static const uint8_t BYTES[4] = {1, 2, 3, 4};
-    use_both_drives();
-    CHECK(!hal_file_write("/:internal/new.bin", BYTES, sizeof BYTES));
-    CHECK(!hal_file_write_at("/:internal/tagged.flac", 0, BYTES, sizeof BYTES));
-    CHECK_EQUAL(HAL_RESERVE_FAILED, hal_file_reserve("/:internal/.rippl/x.bin", 4096));
-}
-
-static void without_internal_storage_nothing_is_listed(void)
-{
+    char seen[5] = {0};
     sim_storage_configure(RIPPL_FIXTURE_DIR "/scan_music", NULL);
-    HalDir dir;
-    CHECK(!find("/", VOLUME_INTERNAL_NAME).found);
-    CHECK(!hal_dir_open(&dir, "/:internal"));
+    CHECK(!hal_internal_read(0, seen, 4));
+    sim_storage_configure_internal(RIPPL_FIXTURE_DIR "/tags/tagged.flac");
+    CHECK(hal_internal_read(0, seen, 4));
+    CHECK(strcmp("fLaC", seen) == 0);
+    CHECK(!hal_internal_read(UINT32_MAX / 2, seen, 4));
 }
 
 int main(void)
@@ -154,10 +108,7 @@ int main(void)
         TEST_CASE(a_missing_folder_does_not_open),
         TEST_CASE(a_read_after_an_overwrite_sees_the_new_bytes),
         TEST_CASE(a_file_grows_and_keeps_its_bytes),
-        TEST_CASE(internal_storage_is_not_listed_in_card_root),
-        TEST_CASE(internal_paths_read_the_internal_drive),
-        TEST_CASE(the_player_never_writes_to_internal_storage),
-        TEST_CASE(without_internal_storage_nothing_is_listed),
+        TEST_CASE(the_internal_files_are_read_from_a_tar_file),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

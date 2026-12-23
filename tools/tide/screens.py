@@ -1,5 +1,4 @@
 from asyncio import Lock
-from shutil import disk_usage
 
 from rich.text import Text
 from textual import on, work
@@ -14,7 +13,6 @@ from textual.widgets.option_list import Option
 from tide.actions import DONE, RUNNING, Cancelled, Job
 from tide.catalogue import ACTIONS
 from tide.command import quoted
-from tide.drives import size_text
 from tide.form_rows import FormRows
 from tide.kinds import Problem, Tick
 from tide.pickers import DrivePicker, PathPicker
@@ -33,7 +31,7 @@ class Tide(App):
     TITLE = "Tide"
     ENABLE_COMMAND_PALETTE = False
     BINDINGS = [Binding("ctrl+r", "run", "Run", priority=True),
-                Binding("d", "drive", "Change drive"), Binding("q", "leave", "Quit")]
+                Binding("d", "drive", "Change card or player"), Binding("q", "leave", "Quit")]
     CSS = """
     #top { height: 3; background: $panel; padding: 1 2; }
     #brand { width: 14; color: $primary; text-style: bold; }
@@ -108,8 +106,7 @@ class Tide(App):
             drive = self.drives.get(title)
             text = Content.from_markup(
                 "$title  [b]$root[/]  $size", title=title,
-                root=str(drive.root) if drive else "not chosen",
-                size=size_text(disk_usage(drive.root).total) if drive else "")
+                root=drive.shown if drive else "not chosen", size=drive.detail if drive else "")
             self.query_one(f"#{self.label_id(title)}", Label).update(text)
 
     def values(self):
@@ -239,7 +236,7 @@ class Tide(App):
         if not job or not job.steps:
             return
         if not self.query("#steps"):
-            await self.fill(Label(f"{self.shown.title}: {self.drive.root}", classes="title",
+            await self.fill(Label(f"{self.shown.title}: {self.drive.shown}", classes="title",
                                   markup=False),
                             Static(id="steps"), ProgressBar(show_eta=False),
                             Static(id="notes", classes="notes", markup=False),

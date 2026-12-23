@@ -1,6 +1,6 @@
 # Tide
 
-Tide prepares a memory card and the player's internal drive on a computer. It builds the library and covers, so the player doesn't have to scan the card, and looks after folders, bookmarks, EQ presets, languages and themes. It runs on Windows, macOS and Linux, and hasn't been tested on a real card yet.
+Tide prepares a memory card and a player on a computer. It builds the library and covers, so the player doesn't have to scan the card, and looks after folders, bookmarks, EQ presets, languages and themes. It runs on Windows, macOS and Linux, and hasn't been tested on a real card or player yet, nor its USB connection on Windows.
 
 ## Get Tide
 
@@ -25,11 +25,11 @@ Download it from the release's assets. It's a single file with nothing to instal
 
 Run `tide` on its own to open its screens. Everything works with the keyboard or the mouse.
 
-1. Pick your music card from the list of drives. Tide never picks one itself; press **d** to change it. Languages and Themes use the player's internal drive and ask for that instead.
+1. Pick your music card from the list of drives. Tide never picks one itself; press **d** to change it. Languages and Themes are kept in the player itself: connect it, turn it on, and choose it there.
 2. Choose what to do on the left, set the options, then press the button or Ctrl+R.
-3. When it's done, eject the drive.
+3. When it's done, eject the card.
 
-The line at the bottom shows the command that does the same, to copy into a script. Every command needs its drive:
+The line at the bottom shows the command that does the same, to copy into a script. The card's commands need its drive; the player's find the one that's connected, and `--player` with its serial number picks one of several:
 
 | Screen | Command |
 |---|---|
@@ -37,10 +37,21 @@ The line at the bottom shows the command that does the same, to copy into a scri
 | Folders | `tide folders E: "DJ sets=off" Talks=podcasts` |
 | Bookmarks | `tide bookmarks E:` |
 | EQ presets | `tide eq E:` |
-| Languages | `tide languages F: install de fr` or `remove de` |
-| Themes | `tide themes F: install turntable.rippltheme` or `remove turntable` |
+| Languages | `tide languages install de fr` or `remove de` |
+| Themes | `tide themes install turntable.rippltheme` or `remove turntable` |
 
-On a Mac or Linux the drive is a folder, such as `/Volumes/CARD`. Without anything after the drive, `folders`, `languages` and `themes` only list what's there. `--json` prints any result as JSON, and `tide sync --help` lists a command's options.
+On a Mac or Linux the drive is a folder, such as `/Volumes/CARD`. With nothing else to do, `folders`, `languages` and `themes` only list what's there. `--json` prints any result as JSON, and `tide sync --help` lists a command's options.
+
+## Connect the player
+
+Connect it with a data cable and leave it on. It works while music plays, but not while the player is a drive or a sound card: eject the card, or hold ↩ on the player for a second, first. Windows and macOS need no driver.
+
+Linux lets only root use it until you add a rule and connect the player again:
+
+```sh
+echo 'SUBSYSTEM=="usb", ATTR{idVendor}=="1209", ATTR{idProduct}=="000[4-7]", TAG+="uaccess"' | sudo tee /etc/udev/rules.d/70-rippl.rules
+sudo udevadm control --reload
+```
 
 ## Sync
 

@@ -1,8 +1,8 @@
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 #include "board.h"
-#include "core/volume_path.h"
 #include "device/fat.h"
 #include "emmc.h"
 #include "hal/storage.h"
@@ -16,13 +16,8 @@ enum {
 
 enum {
     OPEN_FILE_CAPACITY = 8,
-    OPEN_DIR_CAPACITY = 16
-};
-
-enum {
-    CARD_VOLUME,
-    INTERNAL_VOLUME,
-    VOLUME_COUNT
+    OPEN_DIR_CAPACITY = 16,
+    INTERNAL_SECTOR = 512
 };
 
 typedef enum MountState {
@@ -33,41 +28,21 @@ typedef enum MountState {
 
 _Static_assert((int)HAL_NAME_CAPACITY == (int)FAT_NAME_CAPACITY, "listed names fit the HAL entry");
 
-static MountState mount_state[VOLUME_COUNT];
-static FatVolume volumes[VOLUME_COUNT];
+static MountState mount_state;
+static FatVolume card;
 static FatFile files[OPEN_FILE_CAPACITY];
 static bool in_use[OPEN_FILE_CAPACITY];
-static uint8_t file_volume[OPEN_FILE_CAPACITY];
 static FatDirCursor dirs[OPEN_DIR_CAPACITY];
 static bool dir_in_use[OPEN_DIR_CAPACITY];
-static uint8_t dir_volume[OPEN_DIR_CAPACITY];
 
-static bool start_device(int which, BlockDevice *device)
+static FatVolume *mounted(void)
 {
-    if (which == CARD_VOLUME) {
-        return sd_start(device);
-    }
-    EmmcInfo info;
-    *device = (BlockDevice){emmc_volume_read, NULL, NULL};
-    return emmc_start(&info);
-}
-
-static FatVolume *mounted(int which)
-{
-    if (mount_state[which] == MOUNT_NOT_TRIED) {
+    if (mount_state == MOUNT_NOT_TRIED) {
         BlockDevice device;
-        bool ready = start_device(which, &device) && fat_mount(&volumes[which], device);
-        mount_state[which] = ready ? MOUNT_READY : MOUNT_FAILED;
+        bool ready = sd_start(&device) && fat_mount(&card, device);
+        mount_state = ready ? MOUNT_READY : MOUNT_FAILED;
     }
-    return mount_state[which] == MOUNT_READY ? &volumes[which] : NULL;
-}
-
-static FatVolume *volume_for(const char **path, int *which)
-{
-    const char *inside = volume_internal_path(*path);
-    *which = inside != NULL ? INTERNAL_VOLUME : CARD_VOLUME;
-    *path = inside != NULL ? inside : *path;
-    return mounted(*which);
+    return mount_state == MOUNT_READY ? &card : NULL;
 }
 
 static int free_slot(void)
@@ -92,13 +67,11 @@ bool hal_file_open(HalFile *file, const char *path)
 {
     *file = (HalFile){.handle = -1, .size = 0};
     int slot = free_slot();
-    int which = CARD_VOLUME;
-    FatVolume *volume = slot < 0 ? NULL : volume_for(&path, &which);
+    FatVolume *volume = slot < 0 ? NULL : mounted();
     if (volume == NULL || !fat_open(volume, path, &files[slot])) {
         return false;
     }
     in_use[slot] = true;
-    file_volume[slot] = (uint8_t)which;
     *file = (HalFile){.handle = slot, .size = files[slot].size};
     return true;
 }
@@ -106,20 +79,17 @@ bool hal_file_open(HalFile *file, const char *path)
 bool hal_file_read(HalFile file, uint32_t offset, void *buffer, uint32_t length)
 {
     FatFile *open = file_of(file);
-    return open != NULL &&
-           fat_read(&volumes[file_volume[file.handle]], open, offset, buffer, length);
+    return open != NULL && fat_read(&card, open, offset, buffer, length);
 }
 
 uint32_t hal_file_read_start(HalFile file, uint32_t offset, void *buffer, uint32_t length)
 {
     FatFile *open = file_of(file);
-    if (open == NULL || file_volume[file.handle] != CARD_VOLUME ||
-        ((uintptr_t)buffer & (sizeof(uint32_t) - 1)) != 0) {
+    if (open == NULL || ((uintptr_t)buffer & (sizeof(uint32_t) - 1)) != 0) {
         return 0;
     }
     uint32_t lba = 0;
-    uint32_t sectors =
-        fat_read_plan(&volumes[CARD_VOLUME], open, offset, length, MMC_ASYNC_MAX_BLOCKS, &lba);
+    uint32_t sectors = fat_read_plan(&card, open, offset, length, MMC_ASYNC_MAX_BLOCKS, &lba);
     return sectors == 0 ? 0 : sd_read_start(lba, sectors, buffer) * FAT_SECTOR_SIZE;
 }
 
@@ -159,7 +129,7 @@ void hal_file_close(HalFile *file)
 bool hal_file_write(const char *path, const void *bytes, uint32_t length)
 {
     FatFile file;
-    FatVolume *volume = mounted(CARD_VOLUME);
+    FatVolume *volume = mounted();
     if (volume == NULL || !fat_open(volume, path, &file)) {
         return false;
     }
@@ -172,7 +142,7 @@ bool hal_file_write(const char *path, const void *bytes, uint32_t length)
 bool hal_file_write_at(const char *path, uint32_t offset, const void *bytes, uint32_t length)
 {
     FatFile file;
-    FatVolume *volume = mounted(CARD_VOLUME);
+    FatVolume *volume = mounted();
     if (volume == NULL || !fat_open(volume, path, &file)) {
         return false;
     }
@@ -224,7 +194,7 @@ static void stamp_from_clock(void)
 static HalReserveResult change_card(FatReserveResult (*change)(FatVolume *, const char *, uint32_t),
                                     const char *path, uint32_t size)
 {
-    FatVolume *volume = mounted(CARD_VOLUME);
+    FatVolume *volume = mounted();
     if (volume == NULL) {
         return HAL_RESERVE_FAILED;
     }
@@ -250,8 +220,7 @@ HalReserveResult hal_file_grow(const char *path, uint32_t size)
 
 void storage_reset(void)
 {
-    mount_state[CARD_VOLUME] = MOUNT_NOT_TRIED;
-    mount_state[INTERNAL_VOLUME] = MOUNT_NOT_TRIED;
+    mount_state = MOUNT_NOT_TRIED;
     for (int slot = 0; slot < OPEN_FILE_CAPACITY; slot++) {
         in_use[slot] = false;
     }
@@ -270,28 +239,44 @@ static int free_dir_slot(void)
     return -1;
 }
 
+bool hal_internal_read(uint32_t offset, void *buffer, uint32_t length)
+{
+    uint32_t sector[INTERNAL_SECTOR / 4];
+    uint8_t *target = buffer;
+    while (length > 0) {
+        uint32_t skip = offset % INTERNAL_SECTOR;
+        uint32_t part = INTERNAL_SECTOR - skip < length ? INTERNAL_SECTOR - skip : length;
+        if (!emmc_volume_read(NULL, offset / INTERNAL_SECTOR, 1, sector)) {
+            return false;
+        }
+        memcpy(target, (const uint8_t *)sector + skip, part);
+        target += part;
+        offset += part;
+        length -= part;
+    }
+    return true;
+}
+
 bool hal_storage_card_ready(void)
 {
-    return mounted(CARD_VOLUME) != NULL;
+    return mounted() != NULL;
 }
 
 bool board_card_present(void)
 {
     BlockDevice device;
-    return mounted(CARD_VOLUME) != NULL || sd_prepare(&device);
+    return mounted() != NULL || sd_prepare(&device);
 }
 
 bool hal_dir_open(HalDir *dir, const char *path)
 {
     dir->handle = -1;
     int slot = free_dir_slot();
-    int which = CARD_VOLUME;
-    FatVolume *volume = slot < 0 ? NULL : volume_for(&path, &which);
+    FatVolume *volume = slot < 0 ? NULL : mounted();
     if (volume == NULL || !fat_open_directory(volume, path, &dirs[slot])) {
         return false;
     }
     dir_in_use[slot] = true;
-    dir_volume[slot] = (uint8_t)which;
     dir->handle = slot;
     return true;
 }
@@ -301,7 +286,7 @@ bool hal_dir_next(HalDir *dir, HalDirEntry *entry)
     int slot = dir->handle;
     FatDirEntry listed;
     if (slot < 0 || slot >= OPEN_DIR_CAPACITY || !dir_in_use[slot] ||
-        !fat_next_entry(&volumes[dir_volume[slot]], &dirs[slot], &listed)) {
+        !fat_next_entry(&card, &dirs[slot], &listed)) {
         return false;
     }
     entry->directory = listed.file.directory;

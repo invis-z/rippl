@@ -83,6 +83,7 @@ typedef enum AppSetting {
 } AppSetting;
 
 bool app_set_clock(uint32_t unix_time, int32_t offset_minutes, bool save);
+void app_reload_internal_files(void);
 bool app_change_setting(uint32_t setting, uint32_t value, const char *text);
 void app_request_rescan_if_music_changed(void);
 void app_show_splash(void);

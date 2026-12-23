@@ -632,7 +632,7 @@ static const char *choice_value(const void *context)
     const SettingsEntry *entry = context;
     int current = entry->choice->slot != 0 ? current_slot(entry)
                                            : entry->choice->current(&entry->owner->context);
-    if (entry->choice->slot - 1 == OPTION_THEME && theme_store_card()) {
+    if (entry->choice->slot - 1 == OPTION_THEME && theme_store_own()) {
         return theme_store_package()->name;
     }
     if (entry->choice->slot - 1 == OPTION_ACCENT) {

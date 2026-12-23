@@ -1,11 +1,12 @@
 import unittest
 from unittest import mock
 
+from fake_player import FakeDevice, connect, stored
 from tide_fixture import FAT32, CardTest, silent_flac
 
 from textual.widgets import Input
 
-from tide import drives, folders, themes
+from tide import drives, folders, kinds, themes
 from tide.actions import Cancelled, Job
 from tide.card import AUDIOBOOKS, Volume
 from tide.catalogue import ACTIONS
@@ -17,14 +18,13 @@ from tide.screens import Tide
 class ScreensTest(CardTest, unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         super().setUp()
-        self.card, self.internal = self.root / "card", self.root / "internal"
+        self.card, self.device = self.root / "card", FakeDevice()
         silent_flac(self.card / "Books" / "One" / "01.flac")
         (self.card / ".rippl").mkdir()
-        self.internal.mkdir()
         found = [drives.FoundDrive(self.root, 1 << 40, Volume("NTFS")),
-                 drives.FoundDrive(self.card, 1 << 37, FAT32),
-                 drives.FoundDrive(self.internal, 1 << 33, FAT32)]
-        patch = mock.patch.object(drives, "drives", lambda: found)
+                 drives.FoundDrive(self.card, 1 << 37, FAT32)]
+        connect(self, self.device)
+        patch = mock.patch.object(kinds, "drives", lambda: found)
         patch.start()
         self.addCleanup(patch.stop)
 
@@ -100,7 +100,7 @@ class ScreensTest(CardTest, unittest.IsolatedAsyncioTestCase):
             self.assertIn("No bookmarks", self.text(app))
             self.assertFalse(app.query("#run"))
 
-    async def test_languages_ask_for_the_internal_drive(self):
+    async def test_languages_ask_for_the_player(self):
         app = Tide()
         async with app.run_test(size=(100, 40)) as pilot:
             await self.settle(app, pilot)
@@ -108,12 +108,12 @@ class ScreensTest(CardTest, unittest.IsolatedAsyncioTestCase):
             await self.open_page(app, pilot, "languages")
             await pilot.click("#drive")
             await self.choose_drive(app, pilot)
-            self.assertIn("is a music card", str(app.screen.query_one(".problem").render()))
-            await self.choose_drive(app, pilot, "down")
             await pilot.press("enter", "space")
             await pilot.press("ctrl+r")
             await self.settle(app, pilot)
-            self.assertTrue((self.internal / "Languages" / "ja.bin").is_file())
+            self.assertEqual(["languages/ja.bin"], list(stored()))
+            await pilot.click("#back")
+            await self.settle(app, pilot)
             self.assertEqual("日本語", app.query_one(FormRows).form.rows[0].label)
             self.assertEqual(1, app.query_one(FormRows).form.rows[0].before)
 
@@ -126,7 +126,7 @@ class ScreensTest(CardTest, unittest.IsolatedAsyncioTestCase):
             await pilot.press("escape")
             await self.open_page(app, pilot, "themes")
             await pilot.press("d")
-            await self.choose_drive(app, pilot, "down")
+            await self.choose_drive(app, pilot)
             await pilot.click(".add")
             await pilot.pause()
             self.assertIsInstance(app.screen, PathPicker)
@@ -138,7 +138,7 @@ class ScreensTest(CardTest, unittest.IsolatedAsyncioTestCase):
             await pilot.pause()
             await pilot.press("ctrl+r")
             await self.settle(app, pilot)
-            self.assertTrue((self.internal / "Themes" / "Night.rippltheme").is_file())
+            self.assertEqual(["themes/Night.rippltheme"], list(stored()))
 
     async def test_a_drive_that_went_away_is_said(self):
         app = Tide()

@@ -12,12 +12,12 @@ With a card in, the saved **Mode** is taken after 5 seconds without a key press;
 
 ## Storage
 
-1. Connect the player. Two drives appear: internal storage and the SD card.
-2. Copy music to either.
-3. **Eject both drives before you unplug.** Unplugging first can lose the last changes, and the player warns you.
+1. Connect the player and choose Storage. The SD card appears as a drive.
+2. Copy music to it.
+3. **Eject it before you unplug.** Unplugging first can lose the last changes, and the player warns you.
 4. If music changed, the player rescans by itself. Copying other files doesn't trigger a rescan.
 
-During a long copy the screen goes dark after 30 seconds; any button lights it again. If the drives drop off while the cable stays in, the player reconnects by itself.
+During a long copy the screen goes dark after 30 seconds; any button lights it again. If the drive drops off while the cable stays in, the player reconnects by itself.
 
 macOS leaves `._` files beside what it copies; Rippl ignores them, and `dot_clean` removes them.
 
@@ -27,7 +27,7 @@ Diagnostics → USB → **USB errors** shows what went wrong in the last session
 
 | Code | Meaning |
 |---|---|
-| `E1/2` | Commands that failed on internal storage / the SD card |
+| `E1` | Commands the SD card failed |
 | `r3` | SD card transfers that failed and were retried |
 | `i1` | Times the card had to be started again |
 | `s4:A208` | The card controller's step and status at the last failure |
@@ -52,7 +52,7 @@ The player picks Audio Class 2.0 on a high-speed port and Audio Class 1.0 on a f
 4. The player's buttons act like a headset's: ▶ play/pause, holding vol± next/previous, ≡ next when Menu button is set to Next track.
 5. Unplug when done, or hold ↩ for a second to go back to the player's own music.
 
-The volume is applied in software while in DAC mode. Music on the player stops and the drives don't appear: switch back to Storage to copy music.
+The volume is applied in software while in DAC mode. Music on the player stops and the card isn't a drive: switch back to Storage to copy music.
 
 With Audio Class 2.0 the player keeps its clock in step with the computer's through a feedback endpoint. With Audio Class 1.0 it occasionally drops or repeats a sample instead, up to a few hundred a minute in short bursts, which is normal.
 

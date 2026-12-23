@@ -24,6 +24,7 @@ add_library(rippl_app STATIC
     equalizer_store.c
     frame_overlay.c
     home_art.c
+    internal_files.c
     language_files.c
     library_rescan.c
     music_check.c

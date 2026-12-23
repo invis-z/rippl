@@ -37,145 +37,101 @@ static bool disk_write(void *context, uint32_t lba, uint32_t count, const void *
     return true;
 }
 
-static FakeDisk internal;
 static FakeDisk card;
 static uint8_t buffer[4 * SECTOR];
 
-static UsbStorage make(bool card_present)
+static UsbStorage make(uint32_t sectors)
 {
-    memset(&internal, 0, sizeof internal);
     memset(&card, 0, sizeof card);
-    UsbStorageLun luns[2] = {
-        {disk_read, disk_write, &internal, DISK_SECTORS, true, "Internal storage"},
-        {disk_read, disk_write, &card, DISK_SECTORS, card_present, "SD card"},
-    };
     UsbStorage storage;
-    usb_storage_init(&storage, luns, 2);
+    usb_storage_init(&storage, (UsbStorageDrive){disk_read, disk_write, &card, sectors});
     return storage;
-}
-
-static void both_disks_are_listed_with_their_names(void)
-{
-    UsbStorage storage = make(true);
-    CHECK(usb_storage_lun_count(&storage) == 2);
-    CHECK(strcmp(usb_storage_product(&storage, 0), "Internal storage") == 0);
-    CHECK(strcmp(usb_storage_product(&storage, 1), "SD card") == 0);
-    CHECK(strcmp(usb_storage_product(&storage, 2), "") == 0);
-    CHECK(usb_storage_sector_count(&storage, 0) == DISK_SECTORS);
 }
 
 static void reads_and_writes_reach_the_disk_and_are_counted(void)
 {
-    UsbStorage storage = make(true);
+    UsbStorage storage = make(DISK_SECTORS);
+    CHECK_EQUAL(DISK_SECTORS, usb_storage_sector_count(&storage));
     memset(buffer, 0x5A, sizeof buffer);
-    CHECK(usb_storage_write(&storage, 1, 8, 0, buffer, 2 * SECTOR) == 2 * SECTOR);
+    CHECK(usb_storage_write(&storage, 8, 0, buffer, 2 * SECTOR) == 2 * SECTOR);
     CHECK(card.bytes[8 * SECTOR] == 0x5A);
-    CHECK(internal.writes == 0);
     memset(buffer, 0, sizeof buffer);
-    CHECK(usb_storage_read(&storage, 1, 8, 0, buffer, 2 * SECTOR) == 2 * SECTOR);
+    CHECK(usb_storage_read(&storage, 8, 0, buffer, 2 * SECTOR) == 2 * SECTOR);
     CHECK(buffer[SECTOR + 7] == 0x5A);
-    UsbStorageStats stats = usb_storage_stats(&storage);
-    CHECK(stats.sectors_written == 2);
-    CHECK(stats.lun_sectors_written[1] == 2);
-    CHECK(stats.lun_sectors_written[0] == 0);
-    CHECK(stats.sectors_read == 2);
+    CHECK_EQUAL(2, usb_storage_stats(&storage).sectors_written);
+    CHECK_EQUAL(2, usb_storage_stats(&storage).sectors_read);
 }
 
 static void partial_sectors_and_out_of_range_requests_fail(void)
 {
-    UsbStorage storage = make(true);
-    CHECK(usb_storage_read(&storage, 0, 0, 0, buffer, SECTOR - 1) == -1);
-    CHECK(usb_storage_read(&storage, 0, 0, 16, buffer, SECTOR) == -1);
-    CHECK(usb_storage_read(&storage, 0, DISK_SECTORS - 1, 0, buffer, 2 * SECTOR) == -1);
-    CHECK(usb_storage_write(&storage, 0, DISK_SECTORS, 0, buffer, SECTOR) == -1);
-    CHECK(internal.reads == 0 && internal.writes == 0);
-    CHECK(usb_storage_stats(&storage).read_failures == 3);
-    CHECK(usb_storage_stats(&storage).write_failures == 1);
+    UsbStorage storage = make(DISK_SECTORS);
+    CHECK(usb_storage_read(&storage, 0, 0, buffer, SECTOR - 1) == -1);
+    CHECK(usb_storage_read(&storage, 0, 16, buffer, SECTOR) == -1);
+    CHECK(usb_storage_read(&storage, DISK_SECTORS - 1, 0, buffer, 2 * SECTOR) == -1);
+    CHECK(usb_storage_write(&storage, DISK_SECTORS, 0, buffer, SECTOR) == -1);
+    CHECK(card.reads == 0 && card.writes == 0);
+    CHECK_EQUAL(3, usb_storage_stats(&storage).read_failures);
+    CHECK_EQUAL(1, usb_storage_stats(&storage).write_failures);
 }
 
-static void disk_errors_are_counted_per_disk(void)
+static void disk_errors_are_counted(void)
 {
-    UsbStorage storage = make(true);
+    UsbStorage storage = make(DISK_SECTORS);
     card.fail = true;
-    CHECK(usb_storage_read(&storage, 1, 0, 0, buffer, SECTOR) == -1);
-    CHECK(usb_storage_write(&storage, 1, 0, 0, buffer, SECTOR) == -1);
-    UsbStorageStats stats = usb_storage_stats(&storage);
-    CHECK(stats.lun_failures[1] == 2);
-    CHECK(stats.lun_failures[0] == 0);
+    CHECK(usb_storage_read(&storage, 0, 0, buffer, SECTOR) == -1);
+    CHECK(usb_storage_write(&storage, 0, 0, buffer, SECTOR) == -1);
+    CHECK_EQUAL(1, usb_storage_stats(&storage).read_failures);
+    CHECK_EQUAL(1, usb_storage_stats(&storage).write_failures);
 }
 
-static void a_missing_card_is_never_ready_and_never_touched(void)
+static void a_card_that_does_not_answer_is_never_ready_and_never_touched(void)
 {
-    UsbStorage storage = make(false);
-    CHECK(usb_storage_ready(&storage, 0));
-    CHECK(!usb_storage_ready(&storage, 1));
-    CHECK(usb_storage_sector_count(&storage, 1) == 0);
-    CHECK(usb_storage_read(&storage, 1, 0, 0, buffer, SECTOR) == -1);
-    CHECK(card.reads == 0);
-    CHECK(usb_storage_stats(&storage).read_failures == 0);
+    UsbStorage storage = make(0);
+    CHECK(!usb_storage_ready(&storage));
+    CHECK_EQUAL(0, usb_storage_sector_count(&storage));
+    CHECK(usb_storage_read(&storage, 0, 0, buffer, SECTOR) == -1);
+    CHECK_EQUAL(0, card.reads);
+    CHECK_EQUAL(0, usb_storage_stats(&storage).read_failures);
 }
 
-static void ejecting_every_present_disk_finishes_the_session(void)
+static void only_a_stop_with_eject_ejects(void)
 {
-    UsbStorage storage = make(true);
-    CHECK(!usb_storage_finished(&storage));
-    CHECK(usb_storage_left_mounted(&storage) == 3);
-    usb_storage_start_stop(&storage, 0, false, true);
-    CHECK(!usb_storage_ready(&storage, 0));
-    CHECK(!usb_storage_finished(&storage));
-    CHECK(usb_storage_left_mounted(&storage) == 2);
-    usb_storage_start_stop(&storage, 1, false, true);
-    CHECK(usb_storage_finished(&storage));
-    CHECK(usb_storage_left_mounted(&storage) == 0);
-}
-
-static void without_a_card_ejecting_internal_storage_is_enough(void)
-{
-    UsbStorage storage = make(false);
-    usb_storage_start_stop(&storage, 0, false, true);
-    CHECK(usb_storage_finished(&storage));
-}
-
-static void stop_without_eject_or_a_start_does_not_eject(void)
-{
-    UsbStorage storage = make(true);
-    usb_storage_start_stop(&storage, 0, false, false);
-    usb_storage_start_stop(&storage, 0, true, true);
-    usb_storage_start_stop(&storage, 5, false, true);
-    CHECK(usb_storage_ready(&storage, 0));
-    CHECK(usb_storage_left_mounted(&storage) == 3);
+    UsbStorage storage = make(DISK_SECTORS);
+    usb_storage_start_stop(&storage, false, false);
+    usb_storage_start_stop(&storage, true, true);
+    CHECK(usb_storage_ready(&storage));
+    usb_storage_start_stop(&storage, false, true);
+    CHECK(storage.ejected);
+    CHECK(!usb_storage_ready(&storage));
+    CHECK_EQUAL(0, usb_storage_sector_count(&storage));
 }
 
 static void writes_after_an_eject_are_refused_and_counted(void)
 {
-    UsbStorage storage = make(true);
-    usb_storage_start_stop(&storage, 1, false, true);
-    CHECK(usb_storage_write(&storage, 1, 0, 0, buffer, SECTOR) == -1);
-    CHECK(card.writes == 0);
-    UsbStorageStats stats = usb_storage_stats(&storage);
-    CHECK(stats.writes_after_eject == 1);
-    CHECK(stats.write_failures == 0);
+    UsbStorage storage = make(DISK_SECTORS);
+    usb_storage_start_stop(&storage, false, true);
+    CHECK(usb_storage_write(&storage, 0, 0, buffer, SECTOR) == -1);
+    CHECK_EQUAL(0, card.writes);
+    CHECK_EQUAL(1, usb_storage_stats(&storage).writes_after_eject);
+    CHECK_EQUAL(0, usb_storage_stats(&storage).write_failures);
 }
 
 static void commands_are_counted(void)
 {
-    UsbStorage storage = make(true);
+    UsbStorage storage = make(DISK_SECTORS);
     usb_storage_count_command(&storage);
     usb_storage_count_command(&storage);
-    CHECK(usb_storage_stats(&storage).commands == 2);
+    CHECK_EQUAL(2, usb_storage_stats(&storage).commands);
 }
 
 int main(void)
 {
     static const TestCase cases[] = {
-        TEST_CASE(both_disks_are_listed_with_their_names),
         TEST_CASE(reads_and_writes_reach_the_disk_and_are_counted),
         TEST_CASE(partial_sectors_and_out_of_range_requests_fail),
-        TEST_CASE(disk_errors_are_counted_per_disk),
-        TEST_CASE(a_missing_card_is_never_ready_and_never_touched),
-        TEST_CASE(ejecting_every_present_disk_finishes_the_session),
-        TEST_CASE(without_a_card_ejecting_internal_storage_is_enough),
-        TEST_CASE(stop_without_eject_or_a_start_does_not_eject),
+        TEST_CASE(disk_errors_are_counted),
+        TEST_CASE(a_card_that_does_not_answer_is_never_ready_and_never_touched),
+        TEST_CASE(only_a_stop_with_eject_ejects),
         TEST_CASE(writes_after_an_eject_are_refused_and_counted),
         TEST_CASE(commands_are_counted),
     };

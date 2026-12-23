@@ -91,10 +91,10 @@ static bool read_system_directory(ArgumentCursor *cursor, SimOptions *options)
     return options->system_directory != NULL;
 }
 
-static bool read_internal_directory(ArgumentCursor *cursor, SimOptions *options)
+static bool read_internal_file(ArgumentCursor *cursor, SimOptions *options)
 {
-    options->internal_directory = next_value(cursor);
-    return options->internal_directory != NULL;
+    options->internal_file = next_value(cursor);
+    return options->internal_file != NULL;
 }
 
 static bool read_battery(ArgumentCursor *cursor, SimOptions *options)
@@ -154,7 +154,7 @@ static const OptionSpec OPTION_SPECS[] = {
     {"--keys", read_keys},
     {"--card", read_card},
     {"--system-dir", read_system_directory},
-    {"--internal", read_internal_directory},
+    {"--internal", read_internal_file},
     {"--battery", read_battery},
     {"--charging", read_charging},
     {"--no-clock", read_no_clock},

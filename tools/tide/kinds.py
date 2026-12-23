@@ -1,10 +1,11 @@
 import os
+import shutil
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from tide.card import RIPPL_FOLDER, Volume
-from tide.drives import drive_root, volume_of
+from tide.drives import drive_root, drives, size_text, volume_of
 
 NO, YES = 0, 1
 YES_NO = ("no", "yes")
@@ -22,6 +23,39 @@ class DriveRoot:
     @property
     def rippl(self):
         return self.root / RIPPL_FOLDER
+
+    @property
+    def shown(self):
+        return str(self.root)
+
+    @property
+    def detail(self):
+        return size_text(shutil.disk_usage(self.root).total)
+
+
+@dataclass(frozen=True)
+class ConnectedPlayer:
+    serial: str
+    version: str
+
+    @property
+    def shown(self):
+        return f"Rippl {self.version}"
+
+    @property
+    def detail(self):
+        return self.serial
+
+    def open(self):
+        from tide.player import player
+        return player(self.serial)
+
+
+@dataclass(frozen=True)
+class Choice:
+    words: str
+    cells: tuple
+    allowed: bool = True
 
 
 @dataclass
@@ -84,11 +118,23 @@ class Drive(Kind):
         ...
 
     @abstractmethod
-    def check(self, drive):
+    def choices(self):
         ...
 
+
+class Card(Drive):
+    title = "Card"
+    question = "Which drive is your music card?"
+    none = "No drives found. Connect one, then press r."
+    folders = True
+
+    def choices(self):
+        return [Choice(str(drive.root), (str(drive.root), drive.label, size_text(drive.size),
+                                         drive.volume.file_system, drive.hint),
+                       drive.volume.readable) for drive in drives()]
+
     def add_argument(self, parser, name, default):
-        parser.add_argument(name, help=f"the {self.title.lower()}, for example E: or /Volumes/CARD")
+        parser.add_argument(name, help="the card, for example E: or /Volumes/CARD")
 
     def from_words(self, words):
         drive = DriveRoot(drive_root(words), volume_of(drive_root(words)))
@@ -100,11 +146,6 @@ class Drive(Kind):
     def words(self, name, value, default):
         return [str(value.root).removesuffix("\\")]
 
-
-class Card(Drive):
-    title = "Card"
-    question = "Which drive is your music card?"
-
     def check(self, drive):
         if drive.rippl.is_dir():
             return
@@ -115,13 +156,31 @@ class Card(Drive):
             raise Problem(f"{drive.root} isn't a FAT32 or exFAT card.")
 
 
-class InternalDrive(Drive):
-    title = "Internal drive"
-    question = "Which drive is the player's internal storage?"
+class PlayerKind(Drive):
+    title = "Player"
+    question = "Which player?"
+    none = "No player found. Connect one and turn it on, then press r."
+    folders = False
 
-    def check(self, drive):
-        if drive.rippl.is_dir():
-            raise Problem(f"{drive.root} is a music card. Give the player's internal drive.")
+    def choices(self):
+        from tide.player import players
+        found = []
+        for each in players():
+            with each:
+                found.append(Choice(each.serial, (f"Rippl {each.version}", each.serial)))
+        return found
+
+    def add_argument(self, parser, name, default):
+        parser.add_argument(f"--{name}", metavar="SERIAL",
+                            help="which player, if several are connected")
+
+    def from_words(self, words):
+        from tide.player import player
+        with player(words) as found:
+            return ConnectedPlayer(found.serial, found.version)
+
+    def words(self, name, value, default):
+        return []
 
 
 @dataclass(frozen=True)

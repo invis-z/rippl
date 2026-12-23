@@ -1,13 +1,13 @@
 import struct
 from pathlib import Path
 
-from tide import card as cards
+from tide import player_files
 from tide.actions import Result, action
 from tide.drives import drive_root
 from tide.hashes import crc32
-from tide.kinds import YES, Change, Installed, InternalDrive, Problem, Row
+from tide.kinds import YES, Change, Installed, PlayerKind, Problem, Row
 
-FOLDER = "Themes"
+FOLDER = "themes/"
 SUFFIX = ".rippltheme"
 MAGIC = b"RPTH"
 VERSION = 1
@@ -32,12 +32,10 @@ def read_theme(path):
     raise Problem(f"{path.name} is damaged, or made for another version of Rippl.")
 
 
-def themes_on(drive):
-    folder = drive.root / FOLDER
-    if not folder.is_dir():
-        return []
-    return [Path(entry.path).stem for entry in sorted(cards.listing(folder, drive.volume))
-            if not entry.directory and entry.name.lower().endswith(SUFFIX.encode())]
+def themes_on(target):
+    with target.open() as player:
+        return [name.removeprefix(FOLDER).removesuffix(SUFFIX) for name in player_files.names(player)
+                if name.startswith(FOLDER) and name.endswith(SUFFIX)]
 
 
 def theme_row(path):
@@ -51,8 +49,8 @@ def theme_row(path):
 class ThemeFiles(Installed):
     example = "turntable.rippltheme"
 
-    def installed(self, drive):
-        return [Row(name, name, chosen=YES) for name in themes_on(drive)]
+    def installed(self, target):
+        return [Row(name, name, chosen=YES) for name in themes_on(target)]
 
     def form(self, drive, value):
         form = super().form(drive, value)
@@ -61,24 +59,24 @@ class ThemeFiles(Installed):
 
 
 @action("Themes", "Themes on the player",
-        "Theme files on the player's internal drive. The player lists them after its own.", "Apply")
-def themes(job, drive: InternalDrive(), change: ThemeFiles() = Change()):
-    files = {path.name: read_theme(path) for path in map(drive_root, change.install)}
-    there = {name.lower(): name for name in themes_on(drive)}
+        "Your own theme files. The player lists them after its own.", "Apply")
+def themes(job, player: PlayerKind(), change: ThemeFiles() = Change()):
+    new = {f"{FOLDER}{path.stem}{SUFFIX}": read_theme(path)
+           for path in map(drive_root, change.install)}
+    there = {name.lower(): name for name in themes_on(player)}
     gone = [name.removesuffix(SUFFIX) for name in change.remove]
     missing = [name for name in gone if name.lower() not in there]
     if missing:
-        raise Problem(f"No theme called {', '.join(missing)} on {drive.root}.")
-    folder = drive.root / FOLDER
-    for name, data in files.items():
-        folder.mkdir(exist_ok=True)
-        (folder / name).write_bytes(data)
-    for name in gone:
-        (folder / (there[name.lower()] + SUFFIX)).unlink()
-    present = themes_on(drive)
-    lines = ["Done. Choose one under Settings, Display, Theme."] if files or gone else []
+        raise Problem(f"No theme called {', '.join(missing)} on the player.")
+    if new or gone:
+        replaced = [name for name in there if f"{FOLDER}{there[name]}{SUFFIX}".lower()
+                    in {name.lower() for name in new}]
+        player_files.change(player, new, {f"{FOLDER}{there[name.lower()]}{SUFFIX}"
+                                          for name in gone + replaced}, job)
+    present = themes_on(player)
+    lines = ["Done. Choose one under Settings, Display, Theme."] if new or gone else []
     if not present:
-        lines.append("No theme files on this drive.")
+        lines.append("No theme files on the player.")
     elif len(present) > MOST_SHOWN:
         lines.append(f"The player shows the first {MOST_SHOWN} only.")
     return Result(lines, ("Theme",), [(name,) for name in present])

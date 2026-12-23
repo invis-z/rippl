@@ -67,11 +67,6 @@ static void hex_text(char *text, size_t capacity, uint32_t value, int digits)
     append_hex(&builder, value, digits);
 }
 
-static uint32_t drives_in(uint8_t mask)
-{
-    return (uint32_t)(mask & 1u) + (uint32_t)((mask >> 1) & 1u);
-}
-
 void diagnostics_usb_last_text(HalUsbLast last, char *text, size_t capacity)
 {
     StringBuilder builder = string_builder_make(text, capacity);
@@ -83,19 +78,12 @@ void diagnostics_usb_last_text(HalUsbLast last, char *text, size_t capacity)
         string_builder_append(&builder, i18n_text(STR_DIAG_USB_NO_HOST));
         return;
     }
-    char internal[ARGUMENT_CAPACITY];
-    char card[ARGUMENT_CAPACITY];
-    number_text(internal, sizeof internal, last.internal_written);
-    number_text(card, sizeof card, last.card_written);
-    if (last.end == HAL_USB_END_EJECTED) {
-        const char *arguments[] = {internal, card};
-        i18n_format(&builder, STR_DIAG_USB_EJECTED, arguments, 2);
-    } else {
-        char drives[ARGUMENT_CAPACITY];
-        number_text(drives, sizeof drives, drives_in(last.left_mounted));
-        const char *arguments[] = {drives, internal, card};
-        i18n_format(&builder, STR_DIAG_USB_UNPLUGGED, arguments, 3);
-    }
+    char written[ARGUMENT_CAPACITY];
+    number_text(written, sizeof written, last.written);
+    const char *arguments[] = {written};
+    i18n_format(&builder,
+                last.end == HAL_USB_END_EJECTED ? STR_DIAG_USB_EJECTED : STR_DIAG_USB_UNPLUGGED,
+                arguments, 1);
     if (last.writes_after_eject > 0) {
         string_builder_append(&builder, " A");
         string_builder_append_unsigned(&builder, last.writes_after_eject);
@@ -125,12 +113,7 @@ void diagnostics_usb_errors_text(HalUsbLast last, char *text, size_t capacity)
         string_builder_append(&builder, i18n_text(STR_DIAG_NONE));
         return;
     }
-    if (last.internal_errors > 0 || last.card_errors > 0) {
-        append_part(&builder, "E");
-        string_builder_append_unsigned(&builder, last.internal_errors);
-        string_builder_append_char(&builder, '/');
-        string_builder_append_unsigned(&builder, last.card_errors);
-    }
+    append_count(&builder, "E", last.errors);
     append_count(&builder, "r", last.card_retries);
     append_count(&builder, "i", last.card_starts);
     append_count(&builder, "s", last.card_step);

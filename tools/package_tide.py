@@ -19,13 +19,12 @@ def main():
     for language in lang_pack.read_languages(ROOT / LANGUAGES / "languages.json"):
         if not language.get("builtin"):
             (packs / f"{language['code']}.bin").write_bytes(built[language["code"]])
-    shutil.make_archive(str(work / "rippl-languages"), "zip", work, packs.name)
     files = {ROOT / LANGUAGES / "languages.json": LANGUAGES,
              ROOT / CATALOGUE / "strings_language.def": CATALOGUE, packs: Path("lang") / "packs"}
     PyInstaller.__main__.run([
         "--onefile", "--console", "--noconfirm", "--name", "tide", "--paths", str(ROOT / "tools"),
         "--distpath", str(work), "--workpath", str(work / "work"),
-        "--specpath", str(work / "work"),
+        "--specpath", str(work / "work"), "--collect-all", "libusb_package",
         *(f"--add-data={source}:{target}" for source, target in files.items()),
         str(ROOT / "tools" / "tide" / "__main__.py")])
 

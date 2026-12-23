@@ -465,7 +465,6 @@ void app_start(void)
     start_playback();
     start_hardware(now_ms);
     bluetooth_link_start(&app.bluetooth, &app.settings, &app.toast, now_ms);
-    app_check_debug_file();
     start_screens(now_ms);
     equalizer_screen_refresh(&app.screens.equalizer);
     app_report_card_files(files, now_ms);
@@ -489,7 +488,6 @@ void app_step(void)
     app.idle = false;
     if (app.music_check_requested && fade_finished(&app.splash, hal_clock_milliseconds())) {
         app.music_check_requested = false;
-        app_check_debug_file();
         app_show_notice(i18n_text(STR_RESCAN_MUSIC_TITLE), i18n_text(STR_RESCAN_CHECKING));
         bool changed =
             !library_store_open(&app.library) ||

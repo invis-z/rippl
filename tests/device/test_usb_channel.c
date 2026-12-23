@@ -3,6 +3,10 @@
 #include "check.h"
 #include "device/usb_channel.h"
 
+enum {
+    FILE_BLOCKS = 16
+};
+
 static bool card;
 static uint32_t clock_time;
 static int32_t clock_offset;
@@ -32,17 +36,53 @@ static bool change(uint32_t setting, uint32_t value, const char *text)
     return setting == 1;
 }
 
+static uint8_t files[FILE_BLOCKS * USB_CHANNEL_BLOCK_BYTES];
+static bool files_fail;
+static uint32_t trimmed_block;
+static uint32_t trimmed_count;
+static int reloads;
+
+static bool read_files(void *context, uint32_t block, uint32_t count, void *buffer)
+{
+    (void)context;
+    memcpy(buffer, files + block * USB_CHANNEL_BLOCK_BYTES, count * USB_CHANNEL_BLOCK_BYTES);
+    return !files_fail;
+}
+
+static bool write_files(void *context, uint32_t block, uint32_t count, const void *buffer)
+{
+    (void)context;
+    memcpy(files + block * USB_CHANNEL_BLOCK_BYTES, buffer, count * USB_CHANNEL_BLOCK_BYTES);
+    return !files_fail;
+}
+
+static bool trim_files(uint32_t block, uint32_t count)
+{
+    trimmed_block = block;
+    trimmed_count = count;
+    return true;
+}
+
+static void reload_files(void)
+{
+    reloads++;
+}
+
 static UsbChannel channel_in(UsbChannelMode mode)
 {
     UsbChannel channel;
     card = true;
     changed_setting = 0;
+    files_fail = false;
+    reloads = 0;
     usb_channel_start(&channel, (UsbChannelHost){.version = "1.2.3",
                                                  .mode = mode,
                                                  .app_free = mode == USB_CHANNEL_MODE_CONNECTED,
                                                  .card_ready = card_ready,
                                                  .set_clock = set_clock,
-                                                 .change = change});
+                                                 .change = change,
+                                                 .files = {FILE_BLOCKS, read_files, write_files,
+                                                           trim_files, reload_files}});
     return channel;
 }
 
@@ -164,6 +204,85 @@ static void a_text_always_ends(void)
     CHECK_EQUAL(USB_CHANNEL_TEXT_BYTES - 1, strlen(changed_text));
 }
 
+static void blocks_are_written_and_read_back(void)
+{
+    static uint8_t data[4 * USB_CHANNEL_BLOCK_BYTES];
+    uint8_t block[USB_CHANNEL_BLOCK_BYTES];
+    UsbChannel channel = channel_in(USB_CHANNEL_MODE_CONNECTED);
+    memset(data, 0x5A, sizeof data);
+    data[3 * USB_CHANNEL_BLOCK_BYTES] = 7;
+    CHECK_EQUAL(USB_CHANNEL_OK, tell(&channel, USB_CHANNEL_WRITE, 8, 8));
+    usb_channel_write(&channel, data, sizeof data);
+    CHECK(usb_channel_moving(&channel));
+    usb_channel_write(&channel, data, sizeof data);
+    CHECK(!usb_channel_moving(&channel));
+    CHECK_EQUAL(USB_CHANNEL_OK, channel.reply.code);
+    CHECK_EQUAL(USB_CHANNEL_OK, tell(&channel, USB_CHANNEL_READ, 12, 4));
+    for (int index = 0; index < 4; index++) {
+        CHECK(usb_channel_moving(&channel));
+        CHECK(usb_channel_read(&channel, block));
+    }
+    CHECK_EQUAL(7, block[0]);
+    CHECK(!usb_channel_moving(&channel));
+}
+
+static void blocks_outside_the_files_are_refused(void)
+{
+    UsbChannel channel = channel_in(USB_CHANNEL_MODE_CONNECTED);
+    trimmed_count = 0;
+    CHECK_EQUAL(USB_CHANNEL_REFUSED, tell(&channel, USB_CHANNEL_WRITE, FILE_BLOCKS, 4));
+    CHECK_EQUAL(USB_CHANNEL_REFUSED, tell(&channel, USB_CHANNEL_WRITE, FILE_BLOCKS - 4, 8));
+    CHECK_EQUAL(USB_CHANNEL_REFUSED, tell(&channel, USB_CHANNEL_WRITE, 4, UINT32_MAX - 3));
+    CHECK_EQUAL(USB_CHANNEL_REFUSED, tell(&channel, USB_CHANNEL_WRITE, 0, 3));
+    CHECK_EQUAL(USB_CHANNEL_REFUSED, tell(&channel, USB_CHANNEL_READ, 0, 0));
+    CHECK_EQUAL(USB_CHANNEL_REFUSED, tell(&channel, USB_CHANNEL_TRIM, 1, FILE_BLOCKS));
+    CHECK_EQUAL(0, trimmed_count);
+    CHECK(!usb_channel_moving(&channel));
+}
+
+static void a_failed_move_is_told_and_stops(void)
+{
+    static const uint8_t DATA[4 * USB_CHANNEL_BLOCK_BYTES];
+    uint8_t block[USB_CHANNEL_BLOCK_BYTES];
+    UsbChannel channel = channel_in(USB_CHANNEL_MODE_CONNECTED);
+    files_fail = true;
+    CHECK_EQUAL(USB_CHANNEL_OK, tell(&channel, USB_CHANNEL_WRITE, 0, 8));
+    usb_channel_write(&channel, DATA, sizeof DATA);
+    CHECK_EQUAL(USB_CHANNEL_FAILED, channel.reply.code);
+    CHECK(!usb_channel_moving(&channel));
+    CHECK_EQUAL(USB_CHANNEL_OK, tell(&channel, USB_CHANNEL_READ, 0, 8));
+    CHECK(!usb_channel_read(&channel, block));
+    CHECK_EQUAL(USB_CHANNEL_FAILED, channel.reply.code);
+    CHECK(!usb_channel_moving(&channel));
+}
+
+static void an_empty_packet_changes_nothing(void)
+{
+    static const uint8_t DATA[4 * USB_CHANNEL_BLOCK_BYTES];
+    UsbChannel channel = channel_in(USB_CHANNEL_MODE_CONNECTED);
+    CHECK_EQUAL(USB_CHANNEL_OK, tell(&channel, USB_CHANNEL_WRITE, 0, 4));
+    files_fail = true;
+    usb_channel_write(&channel, DATA, 0);
+    CHECK_EQUAL(USB_CHANNEL_OK, channel.reply.code);
+    files_fail = false;
+    usb_channel_write(&channel, DATA, sizeof DATA);
+    CHECK_EQUAL(USB_CHANNEL_OK, channel.reply.code);
+    CHECK(!usb_channel_moving(&channel));
+}
+
+static void the_rest_can_be_trimmed_and_the_files_reloaded(void)
+{
+    UsbChannel channel = channel_in(USB_CHANNEL_MODE_CONNECTED);
+    CHECK_EQUAL(USB_CHANNEL_OK, tell(&channel, USB_CHANNEL_TRIM, 5, FILE_BLOCKS - 5));
+    CHECK_EQUAL(5, trimmed_block);
+    CHECK_EQUAL(FILE_BLOCKS - 5, trimmed_count);
+    CHECK_EQUAL(USB_CHANNEL_OK, tell(&channel, USB_CHANNEL_RELOAD, 0, 0));
+    CHECK_EQUAL(1, reloads);
+    channel = channel_in(USB_CHANNEL_MODE_STORAGE);
+    CHECK_EQUAL(USB_CHANNEL_BUSY, tell(&channel, USB_CHANNEL_RELOAD, 0, 0));
+    CHECK_EQUAL(USB_CHANNEL_BUSY, tell(&channel, USB_CHANNEL_WRITE, 0, 4));
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -176,6 +295,11 @@ int main(void)
         TEST_CASE(the_clock_is_saved_only_while_the_app_is_free),
         TEST_CASE(settings_and_rescans_wait_for_the_app),
         TEST_CASE(a_text_always_ends),
+        TEST_CASE(blocks_are_written_and_read_back),
+        TEST_CASE(blocks_outside_the_files_are_refused),
+        TEST_CASE(a_failed_move_is_told_and_stops),
+        TEST_CASE(an_empty_packet_changes_nothing),
+        TEST_CASE(the_rest_can_be_trimmed_and_the_files_reloaded),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

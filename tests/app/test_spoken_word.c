@@ -424,7 +424,7 @@ static void show_a_face_at(uint32_t position_ms)
 {
     uint32_t size = 0;
     memset(face_options, 0, sizeof face_options);
-    theme_fixture_on_card("mixtape.rippltheme", "mixtape.rippltheme", &size);
+    theme_fixture_installed("mixtape.rippltheme", "mixtape.rippltheme", &size);
     CHECK(theme_store_wear("mixtape"));
     NowPlayingConfig config = {
         .player = &player, .library = library, .theme = &DEFAULT_THEME, .options = face_options};

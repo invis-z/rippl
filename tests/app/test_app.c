@@ -169,28 +169,32 @@ static const char SHOOTS_PATH[] = "/acloudyskye/This Won't Be The Last Time/01 -
 
 static uint32_t now_ms;
 
-static bool with_debug_file;
+static bool with_diagnostics;
 
-static void add_debug_file(void)
+static void add_diagnostics_setting(void)
 {
-    if (with_debug_file) {
-        fake_hal_add_file("/:internal/debug", NULL, 0);
+    static uint8_t bytes[SETTINGS_FILE_SIZE];
+    if (with_diagnostics) {
+        Settings settings = settings_defaults();
+        settings.options[OPTION_DIAGNOSTICS] = 1;
+        settings_encode(&settings, bytes);
+        fake_hal_add_file(SETTINGS_STORE_PATH, bytes, sizeof bytes);
     }
 }
 
 static void start_app(void)
 {
     fake_hal_reset();
-    add_debug_file();
+    add_diagnostics_setting();
     now_ms = START_MS;
     fake_hal_set_milliseconds(now_ms);
     app_start();
 }
 static void start_app_with_diagnostics(void)
 {
-    with_debug_file = true;
+    with_diagnostics = true;
     start_app();
-    with_debug_file = false;
+    with_diagnostics = false;
 }
 
 static void install_library(const uint8_t *bytes, uint32_t size)
@@ -216,7 +220,7 @@ static void start_app_with_library(void)
     uint32_t size = 0;
     const uint8_t *bytes = fixture_bytes(&size);
     fake_hal_reset();
-    add_debug_file();
+    add_diagnostics_setting();
     install_library(bytes, size);
     segment_store_open(&store, library_store_files());
     CHECK(fixture_covers_write(&store, fixture_library_open(&fixture)));
@@ -391,7 +395,7 @@ static void diagnostics_are_hidden_until_turned_on(void)
     CHECK(!title_is("Diagnostics"));
 }
 
-static void a_debug_file_on_internal_storage_shows_diagnostics(void)
+static void the_setting_shows_diagnostics(void)
 {
     start_app_with_diagnostics();
     move_down(HOME_DIAGNOSTICS_INDEX);
@@ -1291,7 +1295,7 @@ static void a_pack_on_the_internal_drive_is_listed_and_loaded(void)
 {
     start_app_with_library();
     uint32_t size = one_text_pack("Sprache");
-    fake_hal_add_file("/:internal/Languages/de.bin", language_pack, size);
+    fake_hal_add_internal_file("languages/de.bin", language_pack, size);
     open_setting(SETTINGS_SYSTEM, SYSTEM_LANGUAGE_ROW);
     move_down(2);
     tap(KEY_PLAY);
@@ -1314,12 +1318,12 @@ static void a_language_whose_pack_is_gone_starts_in_english(void)
 {
     start_app_with_library();
     uint32_t size = one_text_pack("Sprache");
-    fake_hal_add_file("/:internal/Languages/de.bin", language_pack, size);
+    fake_hal_add_internal_file("languages/de.bin", language_pack, size);
     open_setting(SETTINGS_SYSTEM, SYSTEM_LANGUAGE_ROW);
     move_down(2);
     tap(KEY_PLAY);
     CHECK_EQUAL(LANGUAGE_GERMAN, saved_language());
-    CHECK(hal_file_write("/:internal/Languages/de.bin", NULL, 0));
+    fake_hal_drop_internal_files();
     restart_app();
     CHECK_EQUAL(LANGUAGE_ENGLISH, fake_hal_language_requested());
     CHECK(strcmp("Language", i18n_text(STR_LANGUAGE_TITLE)) == 0);
@@ -2855,9 +2859,9 @@ static void idling_in_the_menus_stays_put_while_playing(void)
 
 static void the_key_test_stays_open_after_waking(void)
 {
-    with_debug_file = true;
+    with_diagnostics = true;
     start_app_with_library();
-    with_debug_file = false;
+    with_diagnostics = false;
     play_first_album_track();
     hold_back();
     move_down(HOME_DIAGNOSTICS_INDEX);
@@ -3581,7 +3585,7 @@ static void put_face_theme(uint8_t face)
     uint32_t size = 0;
     snprintf(fixture, sizeof fixture, "%s.rippltheme", FACE_THEMES[face]);
     snprintf(file, sizeof file, "%s.rippltheme", FACE_THEMES[face]);
-    theme_fixture_on_card(fixture, file, &size);
+    theme_fixture_installed(fixture, file, &size);
 }
 
 static void start_app_wearing_face(const Settings *settings, uint8_t face)
@@ -3903,7 +3907,7 @@ static void capsule_puts_now_playing_first_on_home_and_restores_on_dark(void)
     Settings defaults = settings_defaults();
     start_app_wearing_face(&defaults, NP_FACE_STANDARD);
     uint32_t size = 0;
-    theme_fixture_on_card("capsule.rippltheme", "capsule.rippltheme", &size);
+    theme_fixture_installed("capsule.rippltheme", "capsule.rippltheme", &size);
     play_first_album_track();
     wait_ms(SLIDE_DURATION_MS);
     hold_back();
@@ -3952,7 +3956,7 @@ static void capsule_home_menu_slides_between_items(void)
     Settings defaults = settings_defaults();
     start_app_wearing_face(&defaults, NP_FACE_STANDARD);
     uint32_t size = 0;
-    theme_fixture_on_card("capsule.rippltheme", "capsule.rippltheme", &size);
+    theme_fixture_installed("capsule.rippltheme", "capsule.rippltheme", &size);
     CHECK(theme_store_wear("capsule"));
     step();
     step();
@@ -4182,7 +4186,7 @@ static void start_app_wearing(const char *fixture, const char *name)
     char file[64];
     snprintf(file, sizeof file, "%s.rippltheme", name);
     if (fixture != NULL) {
-        theme_fixture_on_card(fixture, file, &size);
+        theme_fixture_installed(fixture, file, &size);
     }
     remember_theme_file(name);
     now_ms = START_MS;
@@ -4210,12 +4214,12 @@ static void a_theme_file_offers_its_accents_and_the_flat_highlight(void)
     uint32_t size = 0;
     fake_hal_reset();
     fake_hal_add_file(SETTINGS_STORE_PATH, bytes, sizeof bytes);
-    theme_fixture_on_card("light.rippltheme", "Mine.rippltheme", &size);
+    theme_fixture_installed("light.rippltheme", "Mine.rippltheme", &size);
     now_ms = START_MS;
     fake_hal_set_milliseconds(now_ms);
     app_start();
     step();
-    CHECK(theme_store_card());
+    CHECK(theme_store_own());
     int row = DEFAULT_THEME.metrics.header_height + DEFAULT_THEME.metrics.row_height / 2;
     CHECK_EQUAL(COLOR_RGB(192, 38, 46), fake_hal_pixel(2, row));
 }
@@ -4263,7 +4267,7 @@ static void a_theme_file_brings_its_icons_and_a_missing_one_brings_none(void)
     CHECK(theme_store_icons() != NULL);
     CHECK(theme_store_icons()->masks[THEME_ICON_BATTERY].levels == NULL);
     start_app_wearing(NULL, "Ember");
-    CHECK(!theme_store_card());
+    CHECK(!theme_store_own());
     CHECK(theme_store_icons()->masks[THEME_ICON_CHEVRON].levels == NULL);
 }
 
@@ -4301,7 +4305,7 @@ static void a_wallpaper_that_fails_its_check_leaves_the_plain_background(void)
 {
     uint32_t size = 0;
     fake_hal_reset();
-    uint8_t *bytes = theme_fixture_on_card("ember.rippltheme", "Ember.rippltheme", &size);
+    uint8_t *bytes = theme_fixture_installed("ember.rippltheme", "Ember.rippltheme", &size);
     bytes[size - 1] ^= 0x10;
     remember_theme_file("Ember");
     now_ms = START_MS;
@@ -4339,7 +4343,7 @@ static void start_wearing_a_scene(void)
 {
     uint32_t size = 0;
     prepare_library();
-    theme_fixture_on_card("mixtape.rippltheme", "Tape.rippltheme", &size);
+    theme_fixture_installed("mixtape.rippltheme", "Tape.rippltheme", &size);
     remember_theme_file("Tape");
     now_ms = START_MS;
     fake_hal_set_milliseconds(now_ms);
@@ -4386,7 +4390,7 @@ static void a_theme_worn_while_the_screen_is_idle_is_drawn_on_the_next_step(void
     uint32_t size = 0;
     start_app_with_library();
     wait_ms(IDLE_MS);
-    theme_fixture_on_card("ember.rippltheme", "Ember.rippltheme", &size);
+    theme_fixture_installed("ember.rippltheme", "Ember.rippltheme", &size);
     CHECK(theme_store_wear("Ember"));
     step();
     CHECK_EQUAL(COLOR_RGB(0x18, 0x12, 0x10), fake_hal_pixel(2, HAL_DISPLAY_HEIGHT - 1));
@@ -4411,7 +4415,7 @@ int main(void)
         TEST_CASE(a_long_back_returns_home_from_deep_screens),
         TEST_CASE(the_frame_overlay_is_off_until_enabled_in_diagnostics),
         TEST_CASE(diagnostics_are_hidden_until_turned_on),
-        TEST_CASE(a_debug_file_on_internal_storage_shows_diagnostics),
+        TEST_CASE(the_setting_shows_diagnostics),
         TEST_CASE(the_performance_overlay_takes_three_lines_in_landscape),
         TEST_CASE(the_performance_overlay_takes_five_lines_in_portrait),
         TEST_CASE(the_performance_overlay_fits_the_screen),

@@ -41,7 +41,7 @@ Values keep their first 255 bytes as trimmed UTF-8; control codes are dropped, b
 | title | The file name without its number prefix |
 | artist | The album artist, then "Unknown Artist" |
 | album artist | The artist, shared per album (below) |
-| album | The folder name ("Unknown Album" in the root or `:internal`) |
+| album | The folder name ("Unknown Album" in the root) |
 | genre | "Unknown Genre" |
 | disc, number | A `<disc>-<track> - ` or `<track> - ` file-name prefix, else disc 1, track 0 |
 | year | The first four digits of the date, else 0 |

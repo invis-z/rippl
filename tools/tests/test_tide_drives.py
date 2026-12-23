@@ -1,6 +1,7 @@
 import json
 import unittest
 
+from fake_player import FakeDevice, connect, stored
 from tide_fixture import FIXTURES, CardTest, silent_flac
 
 from tide import bookmarks, folders, languages, themes
@@ -111,17 +112,18 @@ class LanguagesTest(CardTest):
             self.assertFalse(languages.is_pack(bad))
 
     def test_packs_are_installed_and_removed(self):
-        self.assertEqual(0, self.tide("languages", self.root, "install", "de", "ru")[0])
-        self.tide("languages", self.root, "remove", "de", "install", "fr")
-        self.assertEqual(["fr.bin", "ru.bin"],
-                         sorted(path.name for path in (self.root / "Languages").iterdir()))
+        connect(self, FakeDevice())
+        self.assertEqual(0, self.tide("languages", "install", "de", "ru")[0])
+        self.tide("languages", "remove", "de", "install", "fr")
+        self.assertEqual({f"languages/{code}.bin": languages.pack(code) for code in ("fr", "ru")},
+                         stored())
 
-    def test_unknown_codes_and_the_card_are_refused(self):
+    def test_unknown_codes_are_refused(self):
+        device = FakeDevice()
+        connect(self, device)
         for words in (("install", "zh"), ("install",), ("de",)):
-            self.assertEqual(2, self.tide("languages", self.root, *words)[0])
-        self.rippl.mkdir()
-        self.assertEqual(2, self.tide("languages", self.root, "install", "de")[0])
-        self.assertFalse((self.root / "Languages").exists())
+            self.assertEqual(2, self.tide("languages", *words)[0])
+        self.assertEqual([], device.writes)
 
 
 class ThemesTest(CardTest):
@@ -131,12 +133,13 @@ class ThemesTest(CardTest):
         head = bytes(32)
         self.data = themes.HEADER.pack(b"RPTH", 1, 0, 48, 48, themes.crc32(head)) + head
         self.file.write_bytes(self.data)
+        connect(self, FakeDevice())
 
     def test_themes_are_installed_listed_and_removed(self):
-        self.assertIn("Midnight", self.tide("themes", self.root, "install", self.file)[1])
-        self.assertEqual(self.data, (self.root / "Themes" / self.file.name).read_bytes())
-        self.assertIn("No theme files", self.tide("themes", self.root, "remove", "midnight")[1])
-        self.assertEqual(2, self.tide("themes", self.root, "remove", "Midnight")[0])
+        self.assertIn("Midnight", self.tide("themes", "install", self.file)[1])
+        self.assertEqual({"themes/Midnight.rippltheme": self.data}, stored())
+        self.assertIn("No theme files", self.tide("themes", "remove", "midnight")[1])
+        self.assertEqual(2, self.tide("themes", "remove", "Midnight")[0])
 
     def test_files_the_player_would_refuse_are_refused(self):
         bad = (self.root / "Bad.rippltheme", self.root / ("n" * 24 + ".rippltheme"),
@@ -145,8 +148,14 @@ class ThemesTest(CardTest):
         bad[1].write_bytes(self.data)
         bad[2].write_bytes(self.data)
         for path in bad:
-            self.assertEqual(2, self.tide("themes", self.root, "install", self.file, path)[0])
-        self.assertFalse((self.root / "Themes").exists())
+            self.assertEqual(2, self.tide("themes", "install", self.file, path)[0])
+        self.assertEqual({}, stored())
+
+    def test_the_same_theme_in_other_letters_takes_its_place(self):
+        self.tide("themes", "install", self.file)
+        other = self.file.rename(self.root / "MIDNIGHT.rippltheme")
+        self.tide("themes", "install", other)
+        self.assertEqual(["themes/MIDNIGHT.rippltheme"], list(stored()))
 
 
 if __name__ == "__main__":

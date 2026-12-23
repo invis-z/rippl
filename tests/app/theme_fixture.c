@@ -35,14 +35,13 @@ static uint32_t read_fixture(const char *fixture, uint8_t *bytes)
     return 0;
 }
 
-uint8_t *theme_fixture_on_card(const char *fixture, const char *card_name, uint32_t *size)
+uint8_t *theme_fixture_installed(const char *fixture, const char *name, uint32_t *size)
 {
     char path[PATH_BYTES];
     uint8_t *bytes = slots[next_slot++ % FIXTURE_SLOTS];
     *size = read_fixture(fixture, bytes);
-    snprintf(path, sizeof path, "%s/%s", THEME_STORE_FOLDER, card_name);
-    fake_hal_add_file(path, bytes, *size);
-    fake_hal_add_directory_entry(THEME_STORE_FOLDER, card_name, false, false);
+    snprintf(path, sizeof path, "themes/%s", name);
+    fake_hal_add_internal_file(path, bytes, *size);
     return bytes;
 }
 
@@ -75,8 +74,8 @@ static uint8_t *put_boxes(uint8_t *at, const ThemeLayout *layout)
     return at;
 }
 
-uint8_t *theme_fixture_placed(const char *card_name, const ThemeLayout *wide,
-                              const ThemeLayout *tall, uint32_t *size)
+uint8_t *theme_fixture_placed(const char *name, const ThemeLayout *wide, const ThemeLayout *tall,
+                              uint32_t *size)
 {
     char path[PATH_BYTES];
     memset(placed, 0, sizeof placed);
@@ -94,8 +93,7 @@ uint8_t *theme_fixture_placed(const char *card_name, const ThemeLayout *wide,
     *size = (uint32_t)(end - placed);
     put_le(placed + 8, *size, 4);
     put_le(placed + 12, crc32_ieee(placed + 16, *size - 16), 4);
-    snprintf(path, sizeof path, "%s/%s", THEME_STORE_FOLDER, card_name);
-    fake_hal_add_file(path, placed, *size);
-    fake_hal_add_directory_entry(THEME_STORE_FOLDER, card_name, false, false);
+    snprintf(path, sizeof path, "themes/%s", name);
+    fake_hal_add_internal_file(path, placed, *size);
     return placed;
 }

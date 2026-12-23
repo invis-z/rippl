@@ -48,7 +48,7 @@ A firmware build prints how full each memory region is and writes two files:
 
 `tools/make_image.py` builds both; `--uf2` names the UF2 file. Rippl runs only under [rippl-boot](https://github.com/invis-z/rippl-boot). [Device testing](device-testing.md) covers installing it.
 
-The `host` build also packs the themes from `assets/themes` into `build/host/themes` (including `mixtape.rippltheme`, `turntable.rippltheme`, `cassette_player.rippltheme`), ready to copy to the player's internal drive's `Themes` folder.
+The `host` build also packs the themes from `assets/themes` into `build/host/themes` (including `mixtape.rippltheme`, `turntable.rippltheme`, `cassette_player.rippltheme`), ready to install with Tide.
 
 ## Tests
 
@@ -90,4 +90,4 @@ The simulator behaves like the player: on the first start it creates the save fi
 
 ## Tide
 
-Run [Tide](../user/tide.md) from the source with `python3 tools/tide`. `python3 tools/package_tide.py` makes it a single file for this computer's system with PyInstaller, in `build/tide`, along with `rippl-languages.zip`. The `tide` workflow does the same for Windows, macOS and Linux and adds the files to a release.
+Run [Tide](../user/tide.md) from the source with `python3 tools/tide`. `python3 tools/package_tide.py` makes it a single file for this computer's system with PyInstaller, in `build/tide`. The `tide` workflow does the same for Windows, macOS and Linux and adds the files to a release.

@@ -26,9 +26,6 @@ enum {
     COUNTER_TEXT_CAPACITY = 48,
     MESSAGE_CAPACITY = 192,
     STATUS_REFRESH_MS = 5000,
-    INTERNAL_LUN = 0,
-    CARD_LUN = 1,
-    LUN_COUNT = 2,
     WORKING_COMMANDS = 2,
     SCREEN_DARK_MS = 30000,
     SUSPEND_QUIET_MS = 200,
@@ -36,10 +33,8 @@ enum {
 };
 
 static UsbShared *shared;
-static bool card_present;
 static UsbStorage storage;
 static bool full_speed;
-static const char *connected_message = "";
 static UsbFallback fallback;
 static VbusDebounce vbus;
 static SdHealth card_at_start;
@@ -50,18 +45,12 @@ static char shown_title[COUNTER_TEXT_CAPACITY];
 static char shown_message[MESSAGE_CAPACITY];
 static uint32_t screen_used_ms;
 
-static void prepare_luns(void)
+static void prepare_card(void)
 {
     BlockDevice card;
     card_at_start = sd_health();
-    bool card_ready = sd_prepare(&card);
-    UsbStorageLun luns[LUN_COUNT] = {
-        {emmc_volume_read, emmc_volume_write, NULL, shared->internal.layout.volume_sectors,
-         shared->internal_ready, "Internal storage"},
-        {sd_read, sd_write, NULL, sd_sector_count(), card_ready, "SD card"},
-    };
-    card_present = card_ready;
-    usb_storage_init(&storage, luns, LUN_COUNT);
+    uint32_t sectors = sd_prepare(&card) ? sd_sector_count() : 0;
+    usb_storage_init(&storage, (UsbStorageDrive){sd_read, sd_write, NULL, sectors});
 }
 
 static void finish_last_reply(void)
@@ -141,7 +130,7 @@ static void show_counters(UsbStorageStats stats)
     append_count(&top, 'W', stats.sectors_written);
     append_count(&top, 'E', stats.read_failures + stats.write_failures);
     StringBuilder line = string_builder_make(message, sizeof message);
-    string_builder_append(&line, connected_message);
+    string_builder_append(&line, i18n_text(STR_USB_CONNECTED_EJECT));
     show(title, message);
 }
 
@@ -200,7 +189,7 @@ static UsbSessionEnd serve(void)
         if (usb_fallback_due(&fallback, session_works(), hal_clock_milliseconds())) {
             fall_back_to_full_speed();
         }
-        if (usb_storage_finished(&storage)) {
+        if (storage.ejected) {
             finish_last_reply();
             return USB_SESSION_EJECTED;
         }
@@ -223,12 +212,9 @@ static void remember_session(UsbSessionEnd end)
     bool card_failed = card.failures != card_at_start.failures;
     shared->last_session =
         (HalUsbLast){.end = hal_end(end),
-                     .left_mounted = usb_storage_left_mounted(&storage),
-                     .internal_written = stats.lun_sectors_written[INTERNAL_LUN],
-                     .card_written = stats.lun_sectors_written[CARD_LUN],
+                     .written = stats.sectors_written,
                      .writes_after_eject = stats.writes_after_eject,
-                     .internal_errors = stats.lun_failures[INTERNAL_LUN],
-                     .card_errors = stats.lun_failures[CARD_LUN],
+                     .errors = stats.read_failures + stats.write_failures,
                      .card_retries = card.retry.retries - card_at_start.retry.retries,
                      .card_starts = card.starts - card_at_start.starts,
                      .card_step = card_failed ? (uint8_t)card.failure.step : 0,
@@ -258,15 +244,13 @@ static UsbSessionEnd run(void)
     fallback = (UsbFallback){.watching = false};
     full_speed = shared->high_speed_failed;
     usb_power_up();
-    prepare_luns();
+    prepare_card();
     usb_silence_audio();
     usb_storage_device_start(&storage, shared->internal.serial, !full_speed);
     UsbSessionEnd end = USB_SESSION_NO_HOST;
     if (wait_for_host()) {
         usb_fallback_start(&fallback, !full_speed, hal_clock_milliseconds());
-        connected_message =
-            i18n_text(card_present ? STR_USB_CONNECTED_EJECT_BOTH : STR_USB_CONNECTED_EJECT_ONE);
-        show_storage(connected_message);
+        show_storage(i18n_text(STR_USB_CONNECTED_EJECT));
         end = serve();
         light_screen();
     }
@@ -278,8 +262,7 @@ static UsbSessionEnd run(void)
 
 static bool card_changed(void)
 {
-    UsbStorageStats stats = usb_storage_stats(&storage);
-    return stats.lun_sectors_written[CARD_LUN] > 0 || stats.lun_sectors_written[INTERNAL_LUN] > 0 ||
+    return usb_storage_stats(&storage).sectors_written > 0 ||
            sd_health().starts != card_at_start.starts;
 }
 
@@ -288,10 +271,8 @@ UsbStorageOutcome usb_storage_session(UsbShared *state)
     shared = state;
     UsbSessionEnd end = run();
     bool cable_back = end == USB_SESSION_UNPLUGGED && usb_vbus_present();
-    bool written =
-        shared->last_session.card_written > 0 || shared->last_session.internal_written > 0;
-    if (end == USB_SESSION_UNPLUGGED && !cable_back && shared->last_session.left_mounted != 0 &&
-        written && !host_suspended) {
+    if (end == USB_SESSION_UNPLUGGED && !cable_back && shared->last_session.written > 0 &&
+        !host_suspended) {
         app_show_notice(i18n_text(STR_USB_UNPLUGGED_TITLE), i18n_text(STR_USB_UNPLUGGED_MESSAGE));
         board_wait_for_key(UNPLUG_NOTICE_MS);
     }

@@ -63,6 +63,7 @@ typedef struct HalDirEntry {
     char name[HAL_NAME_CAPACITY];
 } HalDirEntry;
 
+bool hal_internal_read(uint32_t offset, void *buffer, uint32_t length);
 bool hal_storage_card_ready(void);
 bool hal_dir_open(HalDir *dir, const char *path);
 bool hal_dir_next(HalDir *dir, HalDirEntry *entry);

@@ -36,7 +36,7 @@ This packs every `.toml` in `my-themes` into `my-themes/packed/<file>.rippltheme
 | Sources | Packed by | Goes |
 |---|---|---|
 | `assets/themes/*.toml` (built-ins) | The `rippl_theme_packs` build target | Built into the player |
-| `assets/themes/*.toml` and `.scene` | The `rippl_themes` target | `themes` in the build folder, for `/:internal/Themes` |
+| `assets/themes/*.toml` and `.scene` | The `rippl_themes` target | `themes` in the build folder, to install with Tide |
 
 ## Limits
 

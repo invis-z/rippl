@@ -53,13 +53,13 @@ static const tusb_desc_device_qualifier_t QUALIFIER = {
 static const uint8_t FULL_SPEED_CONFIGURATION[] = {
     TUD_CONFIG_DESCRIPTOR(1, INTERFACE_COUNT, 0, CONFIGURATION_LENGTH, 0, MAX_POWER_MA),
     TUD_MSC_DESCRIPTOR(INTERFACE_STORAGE, 0, ENDPOINT_OUT, ENDPOINT_IN, FULL_SPEED_PACKET),
-    USB_CHANNEL_INTERFACE(INTERFACE_CHANNEL),
+    USB_CHANNEL_INTERFACE(INTERFACE_CHANNEL, 0),
 };
 
 static const uint8_t HIGH_SPEED_CONFIGURATION[] = {
     TUD_CONFIG_DESCRIPTOR(1, INTERFACE_COUNT, 0, CONFIGURATION_LENGTH, 0, MAX_POWER_MA),
     TUD_MSC_DESCRIPTOR(INTERFACE_STORAGE, 0, ENDPOINT_OUT, ENDPOINT_IN, HIGH_SPEED_PACKET),
-    USB_CHANNEL_INTERFACE(INTERFACE_CHANNEL),
+    USB_CHANNEL_INTERFACE(INTERFACE_CHANNEL, 0),
 };
 
 static const UsbDescriptors FULL_SPEED = {(const uint8_t *)&DEVICE, (const uint8_t *)&QUALIFIER,
@@ -82,7 +82,7 @@ void usb_storage_device_start(UsbStorage *storage, uint32_t serial, bool high_sp
     active = storage;
     host_resets = 0;
     stopping = false;
-    usb_channel_device_start(USB_CHANNEL_MODE_STORAGE, INTERFACE_CHANNEL, false);
+    usb_channel_device_start(USB_CHANNEL_MODE_STORAGE, INTERFACE_CHANNEL);
     usb_stack_start(choose, serial, high_speed);
 }
 
@@ -132,37 +132,36 @@ static void copy_padded(uint8_t *field, size_t width, const char *text)
     memcpy(field, text, length < width ? length : width);
 }
 
-uint8_t tud_msc_get_maxlun_cb(void)
-{
-    return active != NULL ? usb_storage_lun_count(active) : 1;
-}
-
 void tud_msc_inquiry_cb(uint8_t lun, uint8_t vendor[8], uint8_t product[16], uint8_t revision[4])
 {
+    (void)lun;
     usb_storage_count_command(active);
     copy_padded(vendor, 8, "RIPPL");
-    copy_padded(product, 16, usb_storage_product(active, lun));
+    copy_padded(product, 16, "SD card");
     copy_padded(revision, 4, "0.1");
 }
 
 bool tud_msc_test_unit_ready_cb(uint8_t lun)
 {
+    (void)lun;
     usb_storage_count_command(active);
-    return usb_storage_ready(active, lun);
+    return usb_storage_ready(active);
 }
 
 void tud_msc_capacity_cb(uint8_t lun, uint32_t *block_count, uint16_t *block_size)
 {
+    (void)lun;
     usb_storage_count_command(active);
-    *block_count = usb_storage_sector_count(active, lun);
+    *block_count = usb_storage_sector_count(active);
     *block_size = USB_STORAGE_SECTOR_SIZE;
 }
 
 bool tud_msc_start_stop_cb(uint8_t lun, uint8_t power_condition, bool start, bool load_eject)
 {
+    (void)lun;
     (void)power_condition;
     usb_storage_count_command(active);
-    usb_storage_start_stop(active, lun, start, load_eject);
+    usb_storage_start_stop(active, start, load_eject);
     return true;
 }
 
@@ -174,13 +173,15 @@ bool tud_msc_is_writable_cb(uint8_t lun)
 
 int32_t tud_msc_read10_cb(uint8_t lun, uint32_t lba, uint32_t offset, void *buffer, uint32_t size)
 {
-    return usb_storage_read(active, lun, lba, offset, buffer, size);
+    (void)lun;
+    return usb_storage_read(active, lba, offset, buffer, size);
 }
 
 int32_t tud_msc_write10_cb(uint8_t lun, uint32_t lba, uint32_t offset, uint8_t *buffer,
                            uint32_t size)
 {
-    return usb_storage_write(active, lun, lba, offset, buffer, size);
+    (void)lun;
+    return usb_storage_write(active, lba, offset, buffer, size);
 }
 
 void tud_msc_read10_complete_cb(uint8_t lun)

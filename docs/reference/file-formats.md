@@ -1,6 +1,6 @@
 # File formats
 
-The files Rippl keeps in `/.rippl/` on the microSD card, plus read-only packs in `/:internal/`. Everything is little-endian. Strings are UTF-8 (NFC), NUL-terminated or NUL-padded as noted.
+The files Rippl keeps in `/.rippl/` on the microSD card, plus the themes and languages in internal storage. Everything is little-endian. Strings are UTF-8 (NFC), NUL-terminated or NUL-padded as noted.
 
 - **Integrity checks:** standard **IEEE CRC-32** (`zlib.crc32`, polynomial `0xEDB88320`, init `0xFFFFFFFF`, final XOR `0xFFFFFFFF`) over the bytes before the checksum unless noted.
 - **Hashes and IDs:** **FNV-1a** (32-bit or 64-bit) is used for lookup keys and IDs (path IDs, album keys, folder keys, EQ curve keys, cover stamps), not for integrity checks.
@@ -33,10 +33,18 @@ Every binary file, A/B slot and shard header sector starts with the same 8-byte 
 | `/.rippl/bookmarks/Bnnnn.BIN` | `RPBK` | 16,896 B (on demand) | Player, Tide | 512 B header + 512 × 32 B audiobook and podcast bookmark records |
 | `/.rippl/equaliser/map.bin` | `RPEM` | 512 B | Player, Tide | Preset curve key to fit slot map (100 slots) |
 | `/.rippl/equaliser/Enn.BIN` | `RPEF` | 4,096 B (on demand) | Player, Tide | Fitted EQ filter stages per sample rate (`E00.BIN`–`E99.BIN`) |
-| `/:internal/Themes/*.rippltheme` | `RPTH` | Variable (read-only) | Theme packer | Theme packages (colours, boxes, spacing, icons, wallpapers, scenes) |
-| `/:internal/Languages/*.bin` | `RPLN` | ≤ 16 KiB (read-only) | `lang_pack.py`, Built-in | Language translation packs |
+| `themes/*.rippltheme` in [internal storage](#internal-storage) | `RPTH` | Variable (read-only) | Theme packer, Tide | Theme packages (colours, boxes, spacing, icons, wallpapers, scenes) |
+| `languages/*.bin` in internal storage | `RPLN` | ≤ 16 KiB (read-only) | `lang_pack.py`, Tide | Language translation packs |
 
-`/` is strictly the microSD card (media, `/EQ/`, and `/.rippl/`). Internal storage (`/:internal/`) is read-only on the player and holds only system files (`/:internal/Themes/`, `/:internal/Languages/`, `/:internal/debug`, and firmware images); it is never scanned or browsed for media.
+Every path is on the microSD card.
+
+## Internal storage
+
+The eMMC's user volume holds one plain ustar tar file from its first block, with no file system around it, and the rest is trimmed. Tide writes it over the [USB channel](hardware.md#usb) and the player only reads it.
+
+- The player uses each header's name (up to 99 bytes, no prefix), size, checksum, type `0` and `ustar` magic, and ignores the rest. The first header that isn't valid ends the list.
+- The files carry their own CRC-32, so the tar adds none.
+- To change anything, Tide reads the files, clears the first 2 KB, writes everything after them, and writes the first 2 KB last. A cut-off change leaves no files, never half of one. Then the player reloads its theme, and Tide trims what the old files leave behind.
 
 ## Segment store (`manifest.bin`, `RPMN`)
 
@@ -262,9 +270,9 @@ Replaces `rescan_times.bin` and `update.bin`.
 - **Banner (bytes `0..511`):** 8 lines of 63 ASCII characters + `\n` (`512 B`). Line 0 is `### FFFFFFFF SSSSSSSS CCCCCCCC ################################`, where `FFFFFFFF` is the bitmask of active warnings (bit 0: card full, bit 1: couldn't save bookmark, bit 2: couldn't save settings, bit 3: couldn't save library, bit 4: couldn't save log), `SSSSSSSS` is a session counter, always 0, and `CCCCCCCC` is the IEEE CRC-32 of the 8-byte little-endian pair `(flags, session)`. Lines 1–6 hold human-readable status text (space-padded); line 7 is a `#` border.
 - **Log lines (bytes `512+`):** `[YYYY-MM-DD HH:MM:SS] text\n` (or `[0000-00-00 HH:MM:SS]` uptime when the RTC is unset). Always logs errors (capped at 64 entries per session) and card-full events; when **Debug log** is enabled in Diagnostics, also logs rescan and EQ fit timings.
 
-## Theme files (`/:internal/Themes/*.rippltheme`, `RPTH`)
+## Theme files (`themes/*.rippltheme`, `RPTH`)
 
-Theme files live on internal storage (`/:internal/Themes/`, read-only on the player); built-in themes use the same format embedded into the firmware image at build time. Packed by `tools/theme_pack.py` ([theme format](theme-format.md)):
+Theme files live in internal storage; built-in themes use the same format embedded into the firmware image at build time. Packed by `tools/theme_pack.py` ([theme format](theme-format.md)):
 
 | Offset | Size | Type | Field |
 |---|---|---|---|
@@ -282,9 +290,9 @@ Asset kinds:
 - `3`: Home scene
 - `4`–`7`: Editor-only scene source and design metadata (ignored by the player)
 
-## Language packs (`/:internal/Languages/*.bin`, `RPLN`)
+## Language packs (`languages/*.bin`, `RPLN`)
 
-Live on internal storage (`/:internal/Languages/`, read-only on the player) and built into the firmware image at build time (`tools/lang_pack.py`; max 16,384 bytes):
+They live in internal storage, and English and Chinese are built into the firmware image at build time (`tools/lang_pack.py`; max 16,384 bytes):
 
 | Offset | Size | Type | Field |
 |---|---|---|---|

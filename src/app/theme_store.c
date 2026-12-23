@@ -1,34 +1,33 @@
 #include "theme_store.h"
 
 #include <stddef.h>
+#include <string.h>
 
 #include "core/crc32.h"
 #include "core/string_builder.h"
 #include "core/text.h"
-#include "core/volume_path.h"
 #include "default_theme.h"
 #include "gfx/pool.h"
-#include "hal/storage.h"
 #include "hal/system.h"
+#include "internal_files.h"
 #include "np_faces/scene.h"
 
 enum {
     PATH_CAPACITY = 64,
+    FOLDER_BYTES = 7,
     SUFFIX_BYTES = 11,
-    CASE_BIT = 0x20,
     NO_BUILTIN = -1,
     SCENES_MOST_BYTES = 6144,
     WORD_BYTES = 4
 };
 
-const char THEME_STORE_FOLDER[] = "/" VOLUME_INTERNAL_NAME "/Themes";
-
+static const char FOLDER[FOLDER_BYTES + 1] = "themes/";
 static const char SUFFIX[SUFFIX_BYTES + 1] = ".rippltheme";
 
 typedef struct ThemeMemory {
     ThemePackage package;
     bool active;
-    bool card;
+    bool own;
     int8_t builtin;
     uint8_t revision;
     uint8_t count;
@@ -69,22 +68,19 @@ static void copy_name(char *target, const char *source, size_t length)
     }
 }
 
-static size_t stem_length(const char *file)
+static size_t stem_length(const char *name)
 {
     size_t length = 0;
-    while (file[length] != '\0') {
+    while (name[length] != '\0') {
         length++;
     }
-    if (length <= SUFFIX_BYTES || length - SUFFIX_BYTES >= THEME_PACKAGE_NAME_BYTES) {
+    if (length <= FOLDER_BYTES + SUFFIX_BYTES ||
+        length - FOLDER_BYTES - SUFFIX_BYTES >= THEME_PACKAGE_NAME_BYTES ||
+        memcmp(name, FOLDER, FOLDER_BYTES) != 0 ||
+        memcmp(name + length - SUFFIX_BYTES, SUFFIX, SUFFIX_BYTES) != 0) {
         return 0;
     }
-    for (size_t index = 0; index < SUFFIX_BYTES; index++) {
-        char letter = file[length - SUFFIX_BYTES + index];
-        if ((letter | (index > 0 ? CASE_BIT : 0)) != SUFFIX[index]) {
-            return 0;
-        }
-    }
-    return length - SUFFIX_BYTES;
+    return length - FOLDER_BYTES - SUFFIX_BYTES;
 }
 
 static bool decode(ThemeMemory *block, uint32_t size)
@@ -105,19 +101,18 @@ static bool decode(ThemeMemory *block, uint32_t size)
     return true;
 }
 
-static bool open_card(const char *name, ThemeSource *source)
+static bool open_file(const char *name, ThemeSource *source)
 {
     char path[PATH_CAPACITY];
+    InternalFile file;
     StringBuilder builder = string_builder_make(path, sizeof path);
-    string_builder_append(&builder, THEME_STORE_FOLDER);
-    string_builder_append_char(&builder, '/');
+    string_builder_append(&builder, FOLDER);
     string_builder_append(&builder, name);
     string_builder_append(&builder, SUFFIX);
-    source->builtin = NO_BUILTIN;
-    if (!hal_file_open(&source->file, path)) {
+    if (!internal_files_find(path, &file)) {
         return false;
     }
-    source->size = source->file.size;
+    *source = (ThemeSource){.offset = file.offset, .size = file.size, .builtin = NO_BUILTIN};
     return true;
 }
 
@@ -128,17 +123,10 @@ static bool open_builtin(int theme, ThemeSource *source)
     return source->size > 0;
 }
 
-static void close_source(ThemeSource *source)
-{
-    if (source->builtin == NO_BUILTIN) {
-        hal_file_close(&source->file);
-    }
-}
-
 static bool open_worn(const ThemeMemory *block, ThemeSource *source)
 {
-    return block->card ? open_card(block->package.name, source)
-                       : open_builtin(block->builtin, source);
+    return block->own ? open_file(block->package.name, source)
+                      : open_builtin(block->builtin, source);
 }
 
 static bool read_package(ThemeMemory *block, ThemeSource *source)
@@ -146,14 +134,13 @@ static bool read_package(ThemeMemory *block, ThemeSource *source)
     uint8_t *file = file_bytes();
     uint32_t held = source->size < THEME_PACKAGE_MAX_BYTES ? source->size : THEME_PACKAGE_MAX_BYTES;
     bool read = file != NULL && theme_source_read(source, 0, file, held);
-    close_source(source);
     return read && decode(block, held);
 }
 
-static bool read_card(ThemeMemory *block, const char *name)
+static bool read_file(ThemeMemory *block, const char *name)
 {
     ThemeSource source;
-    if (name[0] == '\0' || !open_card(name, &source) || !read_package(block, &source)) {
+    if (name[0] == '\0' || !open_file(name, &source) || !read_package(block, &source)) {
         return false;
     }
     copy_name(block->package.name, name, THEME_PACKAGE_NAME_BYTES - 1);
@@ -166,10 +153,10 @@ static bool read_builtin(ThemeMemory *block)
     return open_builtin(block->builtin, &source) && read_package(block, &source);
 }
 
-static void apply(ThemeMemory *block, const char *card)
+static void apply(ThemeMemory *block, const char *own)
 {
-    block->card = read_card(block, card);
-    block->active = block->card || read_builtin(block);
+    block->own = read_file(block, own);
+    block->active = block->own || read_builtin(block);
     theme_assets_reset(&block->assets);
     block->revision++;
 }
@@ -188,7 +175,7 @@ void theme_store_start(int builtin, const char *name)
 void theme_store_follow(int builtin)
 {
     ThemeMemory *block = memory();
-    if (block != NULL && !block->card && block->builtin != builtin) {
+    if (block != NULL && !block->own && block->builtin != builtin) {
         block->builtin = (int8_t)builtin;
         apply(block, "");
     }
@@ -200,10 +187,10 @@ const ThemePackage *theme_store_package(void)
     return block != NULL && block->active ? &block->package : NULL;
 }
 
-bool theme_store_card(void)
+bool theme_store_own(void)
 {
     const ThemeMemory *block = memory();
-    return block != NULL && block->card;
+    return block != NULL && block->own;
 }
 
 const char *theme_store_accent_name(int index)
@@ -261,7 +248,6 @@ bool theme_store_tend_assets(void)
         return reread;
     }
     bool changed = theme_assets_tend(&block->assets, &block->package, &source);
-    close_source(&source);
     return changed || reread;
 }
 
@@ -315,7 +301,6 @@ static bool load_scenes(ThemeMemory *block, uint8_t *item)
     bool loaded =
         read_scene(&source, block->package.scene, room) &&
         read_scene(&source, block->package.home_scene, room + section_bytes(block->package.scene));
-    close_source(&source);
     return loaded;
 }
 
@@ -397,31 +382,20 @@ uint8_t theme_store_revision(void)
     return block != NULL ? block->revision : 0;
 }
 
-static void note_file(ThemeMemory *block, const HalDirEntry *entry)
-{
-    size_t length = entry->directory || entry->hidden ? 0 : stem_length(entry->name);
-    if (length > 0 && block->count < THEME_STORE_FILES) {
-        copy_name(block->names[block->count], entry->name, length);
-        block->count++;
-    }
-}
-
 int theme_store_scan(void)
 {
     ThemeMemory *block = memory();
-    HalDir dir;
-    HalDirEntry entry;
+    InternalFile file = {0};
     if (block == NULL) {
         return 0;
     }
     block->count = 0;
-    if (!hal_dir_open(&dir, THEME_STORE_FOLDER)) {
-        return 0;
+    while (block->count < THEME_STORE_FILES && internal_files_next(&file)) {
+        size_t length = stem_length(file.name);
+        if (length > 0) {
+            copy_name(block->names[block->count++], file.name + FOLDER_BYTES, length);
+        }
     }
-    while (block->count < THEME_STORE_FILES && hal_dir_next(&dir, &entry)) {
-        note_file(block, &entry);
-    }
-    hal_dir_close(&dir);
     return block->count;
 }
 
@@ -434,7 +408,7 @@ const char *theme_store_name(int index)
 int theme_store_current(void)
 {
     const ThemeMemory *block = memory();
-    for (int index = 0; block != NULL && block->card && index < block->count; index++) {
+    for (int index = 0; block != NULL && block->own && index < block->count; index++) {
         if (text_same(block->names[index], block->package.name)) {
             return index;
         }
@@ -449,7 +423,7 @@ bool theme_store_choose(int index)
         return false;
     }
     apply(block, theme_store_name(index));
-    return block->card;
+    return block->own;
 }
 
 void theme_store_choose_builtin(int builtin)
@@ -469,7 +443,7 @@ bool theme_store_wear(const char *name)
         return false;
     }
     apply(block, name);
-    return block->card;
+    return block->own;
 }
 
 const char **theme_store_options(void)

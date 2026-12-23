@@ -76,11 +76,44 @@ static UsbChannelStatus switch_mode(UsbChannel *channel, uint32_t mode)
     return USB_CHANNEL_OK;
 }
 
+static UsbChannelStatus move_blocks(UsbChannel *channel, const UsbChannelMessage *request)
+{
+    const UsbChannelFiles *files = &channel->host.files;
+    uint32_t block = request->a;
+    uint32_t count = request->b;
+    if (!channel->host.app_free) {
+        return USB_CHANNEL_BUSY;
+    }
+    if (count == 0 || block >= files->blocks || count > files->blocks - block) {
+        return USB_CHANNEL_REFUSED;
+    }
+    if (request->code == USB_CHANNEL_TRIM) {
+        return files->trim(block, count) ? USB_CHANNEL_OK : USB_CHANNEL_FAILED;
+    }
+    if (count % USB_CHANNEL_BLOCKS_AT_ONCE != 0) {
+        return USB_CHANNEL_REFUSED;
+    }
+    channel->block = block;
+    channel->reading = request->code == USB_CHANNEL_READ ? count : 0;
+    channel->writing = request->code == USB_CHANNEL_WRITE ? count : 0;
+    return USB_CHANNEL_OK;
+}
+
+static UsbChannelStatus reload(const UsbChannel *channel)
+{
+    if (!channel->host.app_free) {
+        return USB_CHANNEL_BUSY;
+    }
+    channel->host.files.reload();
+    return USB_CHANNEL_OK;
+}
+
 static UsbChannelStatus carry_out(UsbChannel *channel, const UsbChannelMessage *request)
 {
     switch (request->code) {
     case USB_CHANNEL_HELLO:
         channel->reply.a = USB_CHANNEL_VERSION | (uint32_t)channel->host.mode << MODE_SHIFT;
+        channel->reply.b = channel->host.files.blocks;
         copy_text(channel->reply.text, channel->host.version);
         return USB_CHANNEL_OK;
     case USB_CHANNEL_CLOCK:
@@ -93,6 +126,12 @@ static UsbChannelStatus carry_out(UsbChannel *channel, const UsbChannelMessage *
         return change(channel, request);
     case USB_CHANNEL_UPDATE:
         return restart_to_update(channel);
+    case USB_CHANNEL_READ:
+    case USB_CHANNEL_WRITE:
+    case USB_CHANNEL_TRIM:
+        return move_blocks(channel, request);
+    case USB_CHANNEL_RELOAD:
+        return reload(channel);
     default:
         return USB_CHANNEL_UNKNOWN;
     }
@@ -102,6 +141,8 @@ void usb_channel_handle(UsbChannel *channel, const UsbChannelMessage *request)
 {
     channel->ask = USB_CHANNEL_ASK_NOTHING;
     channel->reply_sent = false;
+    channel->reading = 0;
+    channel->writing = 0;
     channel->reply = (UsbChannelMessage){.magic = USB_CHANNEL_MAGIC, .id = request->id};
     channel->reply.code =
         (uint16_t)(request->magic == USB_CHANNEL_MAGIC ? carry_out(channel, request)
@@ -120,4 +161,37 @@ UsbChannelAsk usb_channel_take_ask(UsbChannel *channel)
         channel->ask = USB_CHANNEL_ASK_NOTHING;
     }
     return ask;
+}
+
+bool usb_channel_moving(const UsbChannel *channel)
+{
+    return channel->reading > 0 || channel->writing > 0;
+}
+
+bool usb_channel_read(UsbChannel *channel, void *block)
+{
+    if (!channel->host.files.read(NULL, channel->block, 1, block)) {
+        channel->reply.code = USB_CHANNEL_FAILED;
+        channel->reading = 0;
+        return false;
+    }
+    channel->block++;
+    channel->reading--;
+    return true;
+}
+
+void usb_channel_write(UsbChannel *channel, const void *blocks, uint32_t bytes)
+{
+    uint32_t count = bytes / USB_CHANNEL_BLOCK_BYTES;
+    if (channel->writing == 0 || bytes == 0) {
+        return;
+    }
+    if (count > channel->writing || bytes % USB_CHANNEL_BLOCK_BYTES != 0 ||
+        !channel->host.files.write(NULL, channel->block, count, blocks)) {
+        channel->reply.code = USB_CHANNEL_FAILED;
+        channel->writing = 0;
+        return;
+    }
+    channel->block += count;
+    channel->writing -= count;
 }

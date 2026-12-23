@@ -3,6 +3,7 @@
 #include <stddef.h>
 
 #include "core/crc32.h"
+#include "hal/storage.h"
 #include "hal/system.h"
 
 enum {
@@ -78,7 +79,7 @@ bool theme_source_read(const ThemeSource *source, uint32_t offset, void *target,
     }
     return source->builtin >= 0
                ? hal_system_builtin_theme_read((uint32_t)source->builtin, offset, target, length)
-               : hal_file_read(source->file, offset, target, length);
+               : hal_internal_read(source->offset + offset, target, length);
 }
 
 static void fill_pairs(uint32_t *pairs, const uint8_t *palette)

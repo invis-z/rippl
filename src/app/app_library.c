@@ -22,18 +22,6 @@ static RescanCancelState rescan_cancel;
 
 static void number_text(char *text, size_t capacity, uint32_t value);
 
-static const char DEBUG_FILE_PATH[] = "/" VOLUME_INTERNAL_NAME "/debug";
-
-void app_check_debug_file(void)
-{
-    HalFile file;
-    bool found = hal_file_open(&file, DEBUG_FILE_PATH);
-    if (found) {
-        hal_file_close(&file);
-    }
-    app.screens.diagnostics_gate.debug_file = found;
-}
-
 void app_report_card_files(CardFilesReport files, uint32_t now_ms)
 {
     if (files.card_full) {

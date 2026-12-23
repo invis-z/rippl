@@ -63,6 +63,13 @@ static bool change(Settings *settings, uint32_t setting, uint32_t value, const c
     }
 }
 
+void app_reload_internal_files(void)
+{
+    const Settings *settings = &app.settings.settings;
+    theme_store_start(settings->options[OPTION_THEME], settings->theme_name);
+    app.frame_stable = false;
+}
+
 bool app_change_setting(uint32_t setting, uint32_t value, const char *text)
 {
     if (!change(&app.settings.settings, setting, value, text)) {

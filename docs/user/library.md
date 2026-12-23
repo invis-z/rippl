@@ -5,7 +5,7 @@ Where Rippl looks for music, how it builds the library, and how to control what'
 ## Putting music on the player
 
 - **microSD card:** FAT32 or exFAT, any folder layout. A card is required: the music and the library live on it.
-- **Internal storage** (about 8 GB; the computer shows it as ECHO MINI unless you renamed it) isn't read for music, and the player never writes to it.
+- **Internal storage** isn't a drive and holds no music. It keeps the firmware and the themes and languages you install with [Tide](tide.md).
 - **Playlists:** `.m3u` and `.m3u8` files anywhere on the card appear under Music → Playlists. Entries are matched relative to the playlist, to the card's root, or by their trailing path parts, so absolute Windows paths (as MusicBee writes) work too.
 - **Covers:** art inside one of an album's first four tracks (a front cover wins), otherwise a `cover`, `folder`, `front` or `albumart` JPEG or PNG next to the tracks.
 - **Ignored:** hidden files and folders, firmware images and other files that aren't music or playlists.

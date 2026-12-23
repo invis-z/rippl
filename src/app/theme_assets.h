@@ -3,11 +3,10 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#include "hal/storage.h"
 #include "ui/theme_package.h"
 
 typedef struct ThemeSource {
-    HalFile file;
+    uint32_t offset;
     uint32_t size;
     int builtin;
 } ThemeSource;

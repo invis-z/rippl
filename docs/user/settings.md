@@ -31,7 +31,7 @@ A USB session puts the old value back too.
 
 | Setting | Values |
 |---|---|
-| Theme | Dark (default), Light, High contrast, then up to eight theme files from `Themes` on the player's internal drive ([themes](themes.md)) |
+| Theme | Dark (default), Light, High contrast, then up to eight of your own ([themes](themes.md)) |
 | Accent colour | The selection bar's colour, on Dark and Light |
 | Highlight | Gradient or flat, on themes with a gradient bar |
 | Lyrics | On, Off |
@@ -91,7 +91,7 @@ Selecting **Ask when connected** or **Always UAC1** switches it on or off.
 
 ### Languages
 
-Japanese, Korean, German, French, Spanish, Italian, Portuguese, Dutch, Swedish, Danish, Norwegian, Finnish, Russian, Ukrainian, Polish and Indonesian are packs on the internal drive. Install them with [Tide](tide.md), or copy `<code>.bin`, for example `de.bin` for German, from the release's `rippl-languages.zip` into a `Languages` folder there. Settings → Language lists what it finds. A change applies after a restart. Song, artist and album names are never translated.
+Japanese, Korean, German, French, Spanish, Italian, Portuguese, Dutch, Swedish, Danish, Norwegian, Finnish, Russian, Ukrainian, Polish and Indonesian are packs you install with [Tide](tide.md). Settings → Language lists the ones on the player. A change applies after a restart. Song, artist and album names are never translated.
 
 ### Clock
 
@@ -101,4 +101,4 @@ The player's clock chip keeps time while it's off. Set it in Settings → System
 
 ### Diagnostics
 
-Diagnostics is hidden until Settings → System → **Diagnostics** is On. An empty file named `debug` at the top of the internal drive shows it too, whatever the setting; the player looks for the file when it starts and after USB. Its rows are grouped: Audio, Display, Storage, USB, Power, System and Boot.
+Diagnostics is hidden until Settings → System → **Diagnostics** is On. Its rows are grouped: Audio, Display, Storage, USB, Power, System and Boot.

@@ -14,7 +14,7 @@ enum {
     FUZZ_ROUNDS = 3000
 };
 
-static const char GERMAN_PATH[] = "/:internal/Languages/de.bin";
+static const char GERMAN_NAME[] = "languages/de.bin";
 static uint8_t pack[PACK_CAPACITY + 64];
 
 static void put_u16(uint8_t *bytes, uint32_t value)
@@ -58,10 +58,10 @@ static void install(uint32_t size)
 {
     fake_hal_reset();
     i18n_detach();
-    fake_hal_add_file(GERMAN_PATH, pack, size);
+    fake_hal_add_internal_file(GERMAN_NAME, pack, size);
 }
 
-static void a_valid_pack_on_the_internal_drive_is_listed_and_used(void)
+static void a_valid_pack_in_the_internal_files_is_listed_and_used(void)
 {
     install(make_pack("Sprache"));
     CHECK(language_files_available(LANGUAGE_GERMAN));
@@ -78,15 +78,6 @@ static void english_and_chinese_need_no_file(void)
     CHECK(!language_files_available(LANGUAGE_GERMAN));
     CHECK(!language_files_attach(LANGUAGE_GERMAN));
     CHECK(!language_files_attach(LANGUAGE_CHINESE));
-}
-
-static void the_path_is_the_languages_folder_and_the_code(void)
-{
-    char path[LANGUAGE_FILE_PATH_CAPACITY];
-    CHECK(language_files_path(LANGUAGE_UKRAINIAN, path, sizeof path));
-    CHECK(strcmp("/:internal/Languages/uk.bin", path) == 0);
-    CHECK(!language_files_path((Language)LANGUAGE_COUNT, path, sizeof path));
-    CHECK(!language_files_path(LANGUAGE_GERMAN, path, 10));
 }
 
 static void refused(uint32_t size)
@@ -159,7 +150,7 @@ static void a_failed_load_never_leaves_the_old_text_pointing_at_the_buffer(void)
     pack[size - CRC_BYTES - 1] = 'y';
     stamp_crc(size);
     fake_hal_reset();
-    fake_hal_add_file(GERMAN_PATH, pack, size);
+    fake_hal_add_internal_file(GERMAN_NAME, pack, size);
     CHECK(!language_files_attach(LANGUAGE_GERMAN));
     CHECK(strcmp(i18n_english(STR_LANGUAGE_TITLE), i18n_text(STR_LANGUAGE_TITLE)) == 0);
 }
@@ -210,9 +201,8 @@ static void random_packs_never_read_outside_the_file(void)
 int main(void)
 {
     static const TestCase cases[] = {
-        TEST_CASE(a_valid_pack_on_the_internal_drive_is_listed_and_used),
+        TEST_CASE(a_valid_pack_in_the_internal_files_is_listed_and_used),
         TEST_CASE(english_and_chinese_need_no_file),
-        TEST_CASE(the_path_is_the_languages_folder_and_the_code),
         TEST_CASE(broken_headers_are_refused),
         TEST_CASE(a_pack_too_big_for_the_buffer_is_refused_not_cut),
         TEST_CASE(offsets_past_the_end_and_unended_strings_are_refused),

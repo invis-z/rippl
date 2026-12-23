@@ -9,7 +9,6 @@ import psutil
 from tide.card import RIPPL_FOLDER, Volume
 
 MOUNT_FOLDERS = ("/Volumes/", "/media/", "/run/media/", "/mnt/")
-INTERNAL_FOLDERS = ("Themes", "Languages")
 
 
 @dataclass(frozen=True)
@@ -25,8 +24,6 @@ class FoundDrive:
             return "not a FAT32 or exFAT drive"
         if (self.root / RIPPL_FOLDER).is_dir():
             return "used by the player"
-        if any((self.root / folder).is_dir() for folder in INTERNAL_FOLDERS):
-            return "the player's internal drive?"
         return ""
 
 

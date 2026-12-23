@@ -61,11 +61,6 @@ typedef struct BrowseEntry {
     bool present;
 } BrowseEntry;
 
-typedef struct DiagnosticsGate {
-    const uint8_t *options;
-    bool debug_file;
-} DiagnosticsGate;
-
 typedef struct AppScreens AppScreens;
 
 typedef struct DiagnosticsGroupEntry {
@@ -95,7 +90,6 @@ struct AppScreens {
     Core1AccelOption core1_accel;
     MenuItem home_items[HOME_ITEM_COUNT];
     bool home_now_playing_first;
-    DiagnosticsGate diagnostics_gate;
     HomeArt home_art;
     MenuScene home_scene;
     MenuItem music_items[MUSIC_ITEM_COUNT];

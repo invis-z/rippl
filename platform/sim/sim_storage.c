@@ -10,7 +10,6 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-#include "core/volume_path.h"
 #include "hal/storage.h"
 
 enum {
@@ -24,7 +23,7 @@ static const char SYSTEM_PREFIX[] = "/.rippl/";
 typedef struct SimStorage {
     const char *card_directory;
     const char *system_directory;
-    const char *internal_directory;
+    const char *internal_file;
     FILE *files[OPEN_FILE_CAPACITY];
     DIR *dirs[OPEN_DIR_CAPACITY];
     char dir_paths[OPEN_DIR_CAPACITY][PATH_CAPACITY];
@@ -36,12 +35,24 @@ void sim_storage_configure(const char *card_directory, const char *system_direct
 {
     storage.card_directory = card_directory;
     storage.system_directory = system_directory;
-    storage.internal_directory = NULL;
+    storage.internal_file = NULL;
 }
 
-void sim_storage_configure_internal(const char *internal_directory)
+void sim_storage_configure_internal(const char *internal_file)
 {
-    storage.internal_directory = internal_directory;
+    storage.internal_file = internal_file;
+}
+
+bool hal_internal_read(uint32_t offset, void *buffer, uint32_t length)
+{
+    FILE *file = storage.internal_file != NULL ? fopen(storage.internal_file, "rb") : NULL;
+    if (file == NULL) {
+        return false;
+    }
+    bool read =
+        fseek(file, (long)offset, SEEK_SET) == 0 && fread(buffer, 1, length, file) == length;
+    fclose(file);
+    return read;
 }
 
 bool hal_storage_card_ready(void)
@@ -52,14 +63,8 @@ bool hal_storage_card_ready(void)
 bool sim_storage_host_path(const char *path, char *buffer, size_t capacity)
 {
     size_t prefix_length = sizeof SYSTEM_PREFIX - 1;
-    const char *inside = volume_internal_path(path);
     int written = -1;
-    if (inside != NULL) {
-        if (storage.internal_directory != NULL) {
-            written = snprintf(buffer, capacity, "%s%s", storage.internal_directory, inside);
-        }
-    } else if (storage.system_directory != NULL &&
-               strncmp(path, SYSTEM_PREFIX, prefix_length) == 0) {
+    if (storage.system_directory != NULL && strncmp(path, SYSTEM_PREFIX, prefix_length) == 0) {
         written =
             snprintf(buffer, capacity, "%s/%s", storage.system_directory, path + prefix_length);
     } else if (storage.card_directory != NULL) {

@@ -37,7 +37,7 @@ Get-FileHash RIPPL.UF2           # Windows PowerShell
 
 ## Before you install
 
-1. Copy anything you want to keep off the player's internal storage.
+1. Copy anything you want to keep off the player's internal storage. Rippl uses that space for itself: it's no longer a drive, and **every file on it is lost**.
 2. Charge the battery.
 
 ## Install rippl-boot

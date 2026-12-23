@@ -746,6 +746,25 @@ void dcd_edpt_stall(uint8_t rhport, uint8_t ep_addr)
     tusb_dwc2_dcd_edpt_stall(rhport, ep_addr);
 }
 
+#ifdef RIPPL_USB_CHANNEL_ONLY
+static bool dwc2_cancel_out(uint8_t rhport, uint8_t epnum)
+{
+    if (epnum == 0u || epnum >= DWC2_EP_MAX) {
+        return false;
+    }
+    usbd_spin_lock(false);
+    bool waiting = ep_out_state[epnum].active;
+    if (waiting) {
+        dwc2_dep_t *epout = &DWC2_REG(rhport)->epout[epnum];
+        dwc2_disable_out(rhport, epout);
+        epout->doepint = DWC2_EP_INT_ALL;
+        ep_out_state[epnum].active = false;
+    }
+    usbd_spin_unlock(false);
+    return waiting;
+}
+#endif
+
 void dcd_edpt_clear_stall(uint8_t rhport, uint8_t ep_addr)
 {
     dwc2_regs_t *dwc2 = DWC2_REG(rhport);
@@ -767,6 +786,11 @@ void dcd_edpt_clear_stall(uint8_t rhport, uint8_t ep_addr)
         }
         return;
     }
+#ifdef RIPPL_USB_CHANNEL_ONLY
+    if (dwc2_cancel_out(rhport, tu_edpt_number(ep_addr))) {
+        dcd_event_xfer_complete(rhport, ep_addr, 0u, XFER_RESULT_FAILED, false);
+    }
+#endif
     tusb_dwc2_dcd_edpt_clear_stall(rhport, ep_addr);
 }
 

@@ -16,7 +16,7 @@
 | [USB](user/usb.md) | Copying music and DAC |
 | [Bluetooth](user/bluetooth.md) | Pairing and using headphones |
 | [Audiobooks and podcasts](user/audiobooks-podcasts.md) | Shelves, bookmarks and chapters |
-| [Tide](user/tide.md) | Preparing the card and the internal drive on a computer |
+| [Tide](user/tide.md) | Preparing the card and the player on a computer |
 | [Troubleshooting](user/troubleshooting.md) | Errors, failed installs, reporting problems |
 | [Known issues](user/known-issues.md) | What's untested, limited or missing |
 

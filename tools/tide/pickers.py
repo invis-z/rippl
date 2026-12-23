@@ -7,7 +7,6 @@ from textual.screen import ModalScreen
 from textual.widgets import DirectoryTree, Input, Label, OptionList
 from textual.widgets.option_list import Option
 
-from tide import drives
 from tide.kinds import Problem
 
 OTHER = "other"
@@ -67,21 +66,23 @@ class DrivePicker(ModalScreen):
         self.action_look()
 
     def action_look(self):
-        found = drives.drives()
         options = self.query_one(OptionList)
         options.clear_options()
-        shown = [(str(drive.root), drive.label, drives.size_text(drive.size),
-                  drive.volume.file_system, drive.hint) for drive in found]
-        widths = [max(map(len, column)) for column in zip(*shown)]
-        for drive, cells in zip(found, shown):
-            text = "  ".join(cell.ljust(width) for cell, width in zip(cells, widths))
-            options.add_option(Option(text, str(drive.root), disabled=not drive.volume.readable))
+        try:
+            found, none = self.kind.choices(), self.kind.none
+        except Problem as problem:
+            found, none = [], str(problem)
+        widths = [max(map(len, column)) for column in zip(*(choice.cells for choice in found))]
+        for choice in found:
+            text = "  ".join(cell.ljust(width) for cell, width in zip(choice.cells, widths))
+            options.add_option(Option(text, choice.words, disabled=not choice.allowed))
         if not found:
-            options.add_option(Option("No drives found. Connect one, then press r.", disabled=True))
-        options.add_option(None)
-        options.add_option(Option("Choose a folder...", OTHER))
-        options.highlighted = next(index for index, option in enumerate(options.options)
-                                   if not option.disabled)
+            options.add_option(Option(none, disabled=True))
+        if self.kind.folders:
+            options.add_option(None)
+            options.add_option(Option("Choose a folder...", OTHER))
+        options.highlighted = next((index for index, option in enumerate(options.options)
+                                    if not option.disabled), None)
         options.focus()
 
     @on(OptionList.OptionSelected)

@@ -10,8 +10,9 @@ The first Rippl release.
 
 - **Files move from `/.echo` to `/.rippl`.** The first start sets the card up again: settings, the equaliser, resume, Up Next, favourites, bookmarks, Bluetooth devices, music folder choices and the library start fresh. Old `/.echo` files can be deleted.
 - **Rippl runs only under [rippl-boot](https://github.com/invis-z/rippl-boot).** Install rippl-boot first, then copy `RIPPL.UF2` to its recovery drive `RIPPLBOOT`. FiiO's updater and EchoPod can't install Rippl, and going back to FiiO uses rippl-boot's tools ([install](docs/user/install.md)).
-- **The Now Playing face is part of the theme.** Settings → Display → Now Playing is gone: copy the Mixtape, Turntable or Cassette Player theme to `Themes` on the internal drive and choose it under Theme ([themes](docs/user/themes.md#face-themes)).
-- **Only English and Simplified Chinese are built in.** Install your language's pack with [Tide](docs/user/tide.md) or copy it to `Languages` on the internal drive first ([languages](docs/user/settings.md)), or the player starts in English.
+- **The Now Playing face is part of the theme.** Settings → Display → Now Playing is gone: install the Mixtape, Turntable or Cassette Player theme with [Tide](docs/user/tide.md) and choose it under Theme ([themes](docs/user/themes.md#face-themes)).
+- **Only English and Simplified Chinese are built in.** Install your language's pack with [Tide](docs/user/tide.md) first ([languages](docs/user/settings.md)), or the player starts in English.
+- **The internal drive is gone, with every file on it.** The computer sees only the SD card. Internal storage now holds nothing but the themes and languages you install with Tide. Copy off what you want to keep first.
 
 ### Added
 
@@ -22,14 +23,14 @@ The first Rippl release.
 - 352.8 and 384 kHz WAV, FLAC and ALAC, and 32-bit FLAC and ALAC up to 96 kHz. 32-bit WAV goes to the DAC with all 32 bits.
 - The **DAC** USB mode is a USB Audio Class 2.0 sound card at 44.1–384 kHz and 16, 24 or 32 bits on a high-speed port, with clock feedback to the computer, and Audio Class 1.0 (16-bit at 44.1–96 kHz, 24-bit at 44.1 or 48 kHz) on a full-speed port or with **Always UAC1**. It runs on TinyUSB.
 - Cassette Player, a Now Playing face that turns the screen into the player's window onto a cassette.
-- **Themes**, ported from EchoPod 0.13.0: `.rippltheme` files in `Themes` on the internal drive change colours, boxes, spacing, icons and the picture behind the lists, and a theme can draw Now Playing and Home from a short scene script. See [themes](docs/user/themes.md).
+- **Themes**, ported from EchoPod 0.13.0: `.rippltheme` files you install with Tide change colours, boxes, spacing, icons and the picture behind the lists, and a theme can draw Now Playing and Home from a short scene script. See [themes](docs/user/themes.md).
 - **[Tide](docs/user/tide.md)**, a tool for Windows, macOS and Linux in place of echo-sync: builds the library and covers, sets folder roles, lists bookmarks, fits EQ presets, and installs languages and themes, from its own screens or as commands. Not yet tested on a real card.
 - Lyrics fade in once the slide to Now Playing has ended, and when the next song starts.
 - The selection slides from row to row; held keys still jump.
 - Daylight saving for the clock: Europe, US & Canada, Australia and New Zealand.
 - **DRE** setting for the DACs' dynamic range enhancement.
 - `/.rippl/rippl.log`, listing files the player couldn't open or use, with the reason.
-- **Diagnostics** is hidden until Settings → System → Diagnostics is on, or a file named `debug` is on the internal drive, and its rows are grouped by subsystem. There's one firmware image.
+- **Diagnostics** is hidden until Settings → System → Diagnostics is on, and its rows are grouped by subsystem. There's one firmware image.
 
 ### Changed
 
@@ -45,10 +46,11 @@ The first Rippl release.
 - **Drawing:** rings, spokes and rounded boxes are anti-aliased the same way in every direction.
 - **Settings:** Start screen moves to System, Lyrics to Display. Balance and Brightness are sliders you hear and see while moving: ▶ saves, ↩ cancels, and ≡ centres the balance.
 - **Buttons:** in portrait, the rocker's top end is louder either way up, while holds skip and seek as in landscape. Portrait and Portrait, flipped have changed places, so Portrait suits the right hand. Swap volume buttons reverses only the volume.
-- **Languages:** extra languages load as packs from the internal drive; the remaining English strings are translated; GBK and JIS X 0213 names draw.
+- **Languages:** extra languages are packs you install with Tide; the remaining English strings are translated; GBK and JIS X 0213 names draw.
 - **Memory:** Core 0's RAM is split along its two hardware banks: code on one side, and state, buffers, constants and the language pack in one pool on the other. The start-up and UI overlays are gone. Covers, theme scenes, glyphs and overlays share one pool after the code, so each takes only what it needs.
 - **Firmware image:** a rippl-boot RBFW image, `RIPPL.UF2` for rippl-boot's recovery, in place of FiiO's `RKnanoFW` format. Each loaded part has a slot with room to grow and all glyph data is in one region. Rippl reads its parts from the slot rippl-boot started, so a fallback to Slot B still works.
 - **Start-up:** Rippl checks rippl-boot's handoff and restarts into rippl-boot's recovery if it wasn't started by rippl-boot or its image doesn't match its slot.
+- **Internal storage:** one plain tar file in place of a FAT32 drive. A change that is cut off leaves no half-written file.
 - Rippl writes only inside the user volume, never to the firmware slots or boot areas.
 - **Folders:** Music → Folders is read live from the card, folders first, sorted by name.
 

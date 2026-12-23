@@ -18,7 +18,6 @@ rippl_add_unit_test(NAME test_deadline SOURCES core/test_deadline.c LIBRARIES ri
 rippl_add_unit_test(NAME test_frame_stats SOURCES core/test_frame_stats.c LIBRARIES rippl_core)
 rippl_add_unit_test(NAME test_key_tracker SOURCES core/test_key_tracker.c LIBRARIES rippl_core)
 rippl_add_unit_test(NAME test_utf8 SOURCES core/test_utf8.c LIBRARIES rippl_core)
-rippl_add_unit_test(NAME test_volume_path SOURCES core/test_volume_path.c LIBRARIES rippl_core)
 rippl_add_unit_test(NAME test_i18n SOURCES core/test_i18n.c LIBRARIES rippl_core)
 string(REPLACE ";" "|" RIPPL_LANGUAGE_PACK_PATHS "${RIPPL_LANGUAGE_PACK_FILES}")
 rippl_add_unit_test(NAME test_language_packs SOURCES core/test_language_packs.c LIBRARIES rippl_core rippl_settings)
@@ -274,6 +273,11 @@ rippl_add_unit_test(NAME test_cover_flow_order
 )
 rippl_add_unit_test(NAME test_equalizer_files
     SOURCES app/test_equalizer_files.c app/fake_hal.c
+    LIBRARIES rippl_app rippl_library_fixtures
+    PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app
+)
+rippl_add_unit_test(NAME test_internal_files
+    SOURCES app/test_internal_files.c app/fake_hal.c
     LIBRARIES rippl_app rippl_library_fixtures
     PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app
 )

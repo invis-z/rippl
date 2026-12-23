@@ -16,7 +16,7 @@ def quoted(words):
 
 def parser():
     root = argparse.ArgumentParser(
-        prog="tide", description="Prepare a memory card and the player's internal drive for Rippl. "
+        prog="tide", description="Prepare a memory card and a player for Rippl. "
                                  "Without an action, tide opens its screens.")
     actions = root.add_subparsers(dest="action", metavar="action", required=True)
     for action in ACTIONS.values():

@@ -18,17 +18,17 @@ static void the_last_usb_row_waits_for_a_session(void)
 static void the_last_usb_row_shows_a_clean_eject_and_the_sectors_written(void)
 {
     char text[DIAGNOSTICS_VALUE_CAPACITY];
-    HalUsbLast last = {.end = HAL_USB_END_EJECTED, .internal_written = 12, .card_written = 3};
+    HalUsbLast last = {.end = HAL_USB_END_EJECTED, .written = 12};
     diagnostics_usb_last_text(last, text, sizeof text);
-    CHECK(text_is("Ejected W12/3", text));
+    CHECK(text_is("Ejected W12", text));
 }
 
-static void the_last_usb_row_counts_drives_left_mounted_at_unplug(void)
+static void the_last_usb_row_shows_an_unplug_without_an_eject(void)
 {
     char text[DIAGNOSTICS_VALUE_CAPACITY];
-    HalUsbLast last = {.end = HAL_USB_END_UNPLUGGED, .left_mounted = 3, .internal_written = 1};
+    HalUsbLast last = {.end = HAL_USB_END_UNPLUGGED, .written = 1};
     diagnostics_usb_last_text(last, text, sizeof text);
-    CHECK(text_is("Unplugged 2 up W1/0", text));
+    CHECK(text_is("Unplugged W1", text));
 }
 
 static void the_last_usb_row_flags_writes_after_an_eject(void)
@@ -36,7 +36,7 @@ static void the_last_usb_row_flags_writes_after_an_eject(void)
     char text[DIAGNOSTICS_VALUE_CAPACITY];
     HalUsbLast last = {.end = HAL_USB_END_EJECTED, .writes_after_eject = 2};
     diagnostics_usb_last_text(last, text, sizeof text);
-    CHECK(text_is("Ejected W0/0 A2", text));
+    CHECK(text_is("Ejected W0 A2", text));
 }
 
 static void the_last_usb_row_says_when_no_host_answered(void)
@@ -62,7 +62,7 @@ static void the_usb_errors_row_lists_each_kind_of_trouble(void)
 {
     char text[DIAGNOSTICS_VALUE_CAPACITY];
     HalUsbLast last = {.end = HAL_USB_END_UNPLUGGED,
-                       .card_errors = 2,
+                       .errors = 2,
                        .card_retries = 3,
                        .card_starts = 1,
                        .card_step = 4,
@@ -72,15 +72,15 @@ static void the_usb_errors_row_lists_each_kind_of_trouble(void)
                        .fell_back = true,
                        .full_speed = true};
     diagnostics_usb_errors_text(last, text, sizeof text);
-    CHECK(text_is("E0/2 r3 i1 s4:A208 b1 v2 FS", text));
+    CHECK(text_is("E2 r3 i1 s4:A208 b1 v2 FS", text));
 }
 
 static void the_usb_errors_row_marks_a_session_that_started_at_full_speed(void)
 {
     char text[DIAGNOSTICS_VALUE_CAPACITY];
-    HalUsbLast last = {.end = HAL_USB_END_EJECTED, .internal_errors = 1, .full_speed = true};
+    HalUsbLast last = {.end = HAL_USB_END_EJECTED, .errors = 1, .full_speed = true};
     diagnostics_usb_errors_text(last, text, sizeof text);
-    CHECK(text_is("E1/0 fs", text));
+    CHECK(text_is("E1 fs", text));
 }
 
 static void the_usb_errors_row_shows_only_what_happened(void)
@@ -395,7 +395,7 @@ int main(void)
         TEST_CASE(the_accelerator_row_shows_both_classes_and_the_timing),
         TEST_CASE(the_last_usb_row_waits_for_a_session),
         TEST_CASE(the_last_usb_row_shows_a_clean_eject_and_the_sectors_written),
-        TEST_CASE(the_last_usb_row_counts_drives_left_mounted_at_unplug),
+        TEST_CASE(the_last_usb_row_shows_an_unplug_without_an_eject),
         TEST_CASE(the_last_usb_row_flags_writes_after_an_eject),
         TEST_CASE(the_last_usb_row_says_when_no_host_answered),
         TEST_CASE(the_usb_errors_row_is_none_without_a_session_or_trouble),

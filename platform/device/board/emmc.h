@@ -17,3 +17,4 @@ bool emmc_read(void *context, uint32_t lba, uint32_t count, void *buffer);
 bool emmc_write(void *context, uint32_t lba, uint32_t count, const void *buffer);
 bool emmc_volume_read(void *context, uint32_t lba, uint32_t count, void *buffer);
 bool emmc_volume_write(void *context, uint32_t lba, uint32_t count, const void *buffer);
+bool emmc_volume_trim(uint32_t lba, uint32_t count);

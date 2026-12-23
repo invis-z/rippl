@@ -153,6 +153,9 @@ if(CMAKE_CROSSCOMPILING)
         ieee_crc.c
         image_crc.c
         image_date.c
+        jack_sense.c
+        key_ladder.c
+        key_scanner.c
         mp3_probe.c
         panel.c
         panic_text.c
@@ -160,8 +163,11 @@ if(CMAKE_CROSSCOMPILING)
         pll.c
         sd_card.c
         stack_mark.c
+        stall_watch.c
         start_record.c
+        usb_channel.c
         usb_storage.c
+        vbus_debounce.c
         PROPERTIES COMPILE_OPTIONS -Os
     )
 endif()

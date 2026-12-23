@@ -15,7 +15,6 @@
 #include "core/low_battery.h"
 #include "core/power_policy.h"
 #include "core/string_builder.h"
-#include "core/volume_path.h"
 #include "cover_cache.h"
 #include "dac_screen.h"
 #include "default_theme.h"
@@ -164,7 +163,6 @@ int app_theme_key(void);
 void app_dress_theme(void);
 void app_draw_notice(void *context, Canvas *canvas);
 extern uint32_t app_row_hashes[HAL_DISPLAY_LONG_SIDE];
-void app_check_debug_file(void);
 void app_report_card_files(CardFilesReport files, uint32_t now_ms);
 void app_prepare_equalizer_fits(void);
 void app_show_card_setup(void);
