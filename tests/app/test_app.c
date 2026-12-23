@@ -3409,6 +3409,58 @@ static void synced_lyrics_beside_a_track_follow_its_position(void)
     CHECK(app_now_playing_lyric() == NULL);
 }
 
+enum {
+    LYRICS_FADE_MS = 200,
+    LYRICS_AREA_TOP = 49,
+    LYRICS_AREA_BOTTOM = 144,
+    LYRICS_AREA_LEFT = 134
+};
+
+static int brightest_lyric(void)
+{
+    int brightest = 0;
+    for (int y = LYRICS_AREA_TOP; y < LYRICS_AREA_BOTTOM; y++) {
+        for (int x = LYRICS_AREA_LEFT; x < HAL_DISPLAY_WIDTH; x++) {
+            int green = fake_hal_pixel(x, y) >> 5 & 0x3F;
+            brightest = green > brightest ? green : brightest;
+        }
+    }
+    return brightest;
+}
+
+static void lyrics_fade_in_after_the_slide(void)
+{
+    start_app_with_library();
+    fake_hal_add_file("/AC DC/Back In Black/1-01 - Hells Bells.lrc", HELLS_BELLS_LYRICS,
+                      sizeof HELLS_BELLS_LYRICS - 1);
+    play_first_album_track();
+    fake_hal_audio_set_position(1000);
+    wait_ms(SLIDE_DURATION_MS);
+    wait_ms(20);
+    wait_ms(LYRICS_FADE_MS);
+    int full = brightest_lyric();
+    CHECK(full > 50);
+    hold_back();
+    tap(KEY_MENU);
+    CHECK(title_is("Now Playing"));
+    fake_hal_audio_set_position(1000);
+    wait_ms(SLIDE_DURATION_MS / 2);
+    wait_ms(SLIDE_DURATION_MS / 2);
+    int first = brightest_lyric();
+    int last = first;
+    int steps = 0;
+    for (int waited = 0; waited < LYRICS_FADE_MS; waited += 20) {
+        wait_ms(20);
+        int now = brightest_lyric();
+        CHECK(now >= last);
+        steps += now > last ? 1 : 0;
+        last = now;
+    }
+    CHECK(first < full / 2);
+    CHECK(steps >= 4);
+    CHECK_EQUAL(full, last);
+}
+
 static void lyrics_in_capitals_are_found_and_the_setting_hides_them(void)
 {
     start_app_with_library();
@@ -3557,7 +3609,7 @@ static void play_for_shot(ShotState state)
     fake_hal_audio_set_position(state == SHOT_LYRICS ? 1000 : SHOT_POSITION_MS);
     wait_ms(SLIDE_DURATION_MS);
     step();
-    step();
+    wait_ms(state == SHOT_LYRICS ? LYRICS_FADE_MS : 0);
 }
 
 static void reach_shot_state(ShotState state)
@@ -4500,6 +4552,7 @@ int main(void)
         TEST_CASE(a_large_status_bar_grows_the_portrait_status_band),
         TEST_CASE(power_on_hold_is_asked_for_at_the_next_start),
         TEST_CASE(synced_lyrics_beside_a_track_follow_its_position),
+        TEST_CASE(lyrics_fade_in_after_the_slide),
         TEST_CASE(lyrics_in_capitals_are_found_and_the_setting_hides_them),
         TEST_CASE(a_track_without_lyrics_shows_none),
         TEST_CASE(the_standard_now_playing_keeps_its_pixels),

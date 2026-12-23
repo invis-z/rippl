@@ -6,7 +6,7 @@
 enum {
     POOL_BLOCK_BYTES = 512,
     POOL_ITEMS = 16,
-    POOL_LEAST_GLYPH_BLOCKS = 48
+    POOL_LEAST_GLYPH_BLOCKS = 32
 };
 
 typedef enum PoolKind {

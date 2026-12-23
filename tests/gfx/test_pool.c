@@ -150,7 +150,7 @@ static void loaded_code_ends_where_the_memory_does(void)
     CHECK(holds(POOL_SMALL_COVER, 1, SMALL));
     CHECK(holds(POOL_LARGE_COVER, 2, LARGE));
     pool_give_end_back();
-    CHECK(pool_take_end(160 * POOL_BLOCK_BYTES) != NULL);
+    CHECK(pool_take_end(180 * POOL_BLOCK_BYTES) != NULL);
     CHECK(pool_find(POOL_LARGE_COVER, 2) == NULL);
     CHECK(pool_take_end((BLOCKS + 1) * POOL_BLOCK_BYTES) == NULL);
     pool_give_end_back();

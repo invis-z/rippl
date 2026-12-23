@@ -488,16 +488,17 @@ class OverlayTest(unittest.TestCase):
                 make_image.overlay_from_elf(self.overlay_elf(content, extra=[extra]))
 
     def test_the_pool_after_the_code_must_hold_the_tightest_frame(self):
-        most = 0x030A0000 - 0x03050000 - (make_image.POOL_FRAME + 48) * 512
-        self.assertEqual(make_image.POOL_FRAME + 48, make_image.check_pool(bytes(most), {}))
+        needed = make_image.POOL_FRAME + make_image.POOL_LEAST_GLYPHS
+        most = 0x030A0000 - 0x03050000 - needed * 512
+        self.assertEqual(needed, make_image.check_pool(bytes(most), {}))
         with self.assertRaises(make_image.ImageError):
             make_image.check_pool(bytes(most + 4), {})
 
     def test_the_pool_must_hold_each_overlay_beside_the_glyphs(self):
         code = bytes(0x030A0000 - 0x03050000 - 300 * 512)
-        make_image.check_pool(code, {"the overlay": bytes(252 * 512)})
+        make_image.check_pool(code, {"the overlay": bytes(268 * 512)})
         with self.assertRaises(make_image.ImageError):
-            make_image.check_pool(code, {"the overlay": bytes(252 * 512 + 1)})
+            make_image.check_pool(code, {"the overlay": bytes(268 * 512 + 1)})
 
     def test_the_usb_overlay_lands_at_its_own_offset_with_its_own_magic(self):
         parts = firmware(code_tail=b"Uf" * 32)

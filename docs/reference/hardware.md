@@ -57,7 +57,7 @@ Everything that can be read again from storage shares the RAM between the end of
 - **The FLAC header buffer only takes glyph pages,** because the next song can open between two strips of a frame.
 - **Overlays end where the RAM does,** at an address the linker works out from their size.
 
-The build fails if the pool can't hold the tightest frame, the slide between Cover Flow and Now Playing with two different albums, or an overlay, each next to at least 48 blocks of glyphs.
+The build fails if the pool can't hold the tightest frame, the slide between Cover Flow and Now Playing with two different albums, or an overlay, each next to at least 32 blocks of glyphs. Those hold 160 characters of 12 px or 96 of 16 px; plain Latin letters are built in and need none. Now Playing leaves the place of the lyrics empty during that slide and fades them in after it, so they never share those blocks with both screens' titles.
 
 ## Display
 

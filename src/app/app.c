@@ -322,6 +322,7 @@ static void dispatch_key_events(uint32_t now_ms)
 static void update_screen(uint32_t now_ms)
 {
     Screen *screen = app_top_screen();
+    app.screens.now_playing.sliding = app_slide_running();
     if (screen->update != NULL) {
         screen->update(screen->context, now_ms);
     }
@@ -339,7 +340,9 @@ static void flush_save(void)
 static bool frame_needed(uint32_t now_ms)
 {
     bool busy = app.key_activity || app.options.show_frame_time || app.light_after_frame ||
-                app_fade_running() || app_slide_running();
+                app_fade_running() || app_slide_running() ||
+                (app_top_screen() == &app.screens.now_playing.screen &&
+                 now_playing_lyrics_fading(&app.screens.now_playing));
     return busy || !app.frame_stable || deadline_reached(now_ms, app.idle_render_ms);
 }
 

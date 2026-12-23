@@ -78,6 +78,8 @@ typedef struct NowPlayingLyrics {
     bool ready;
     int current;
     uint32_t current_ms;
+    bool visible;
+    uint32_t visible_ms;
 } NowPlayingLyrics;
 
 enum {
@@ -103,6 +105,7 @@ typedef struct NowPlayingScreen {
     char artist[NOW_PLAYING_TEXT_CAPACITY];
     char album[NOW_PLAYING_TEXT_CAPACITY];
     NowPlayingLyrics lyrics;
+    bool sliding;
 } NowPlayingScreen;
 
 NowPlayingCommand now_playing_command_for(KeyEvent event, bool scrubbing);
@@ -119,6 +122,7 @@ bool now_playing_feedback_visible(NowPlayingFeedback feedback, uint32_t started_
                                   uint32_t now_ms);
 int now_playing_volume_width(uint8_t volume, int width);
 const char *now_playing_lyric(const NowPlayingScreen *now_playing);
+bool now_playing_lyrics_fading(const NowPlayingScreen *now_playing);
 const ThemeColors *now_playing_face_colors(const NowPlayingScreen *now_playing);
 void now_playing_sync_face(NowPlayingScreen *now_playing);
 void now_playing_follow(NowPlayingScreen *now_playing, uint32_t now_ms);

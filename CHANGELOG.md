@@ -23,6 +23,7 @@ The first Rippl release.
 - Cassette Player, a Now Playing face that turns the screen into the player's window onto a cassette.
 - **Themes**, ported from EchoPod 0.13.0: `.rippltheme` files in `Themes` on the internal drive change colours, boxes, spacing, icons and the picture behind the lists, and a theme can draw Now Playing and Home from a short scene script. See [themes](docs/user/themes.md).
 - **[Tide](docs/user/tide.md)**, a tool for Windows, macOS and Linux in place of echo-sync: builds the library and covers, sets folder roles, lists bookmarks, fits EQ presets, and installs languages and themes, from its own screens or as commands. Not yet tested on a real card.
+- Lyrics fade in once the slide to Now Playing has ended, and when the next song starts.
 - The selection slides from row to row; held keys still jump.
 - Daylight saving for the clock: Europe, US & Canada, Australia and New Zealand.
 - **DRE** setting for the DACs' dynamic range enhancement.

@@ -53,6 +53,7 @@ enum {
     LYRICS_TOP = 49,
     LYRICS_ROWS = 5,
     LYRICS_ROW_HEIGHT = 19,
+    LYRICS_FADE_MS = 200,
     EXTENSION_ROOM = 5,
     TIMES_GAP = TIMES_TOP - PROGRESS_TOP - PROGRESS_HEIGHT,
     FACE_STREAM_CAPACITY = 24,
@@ -429,6 +430,7 @@ static void load_lyrics(NowPlayingScreen *now_playing, const LibraryTrack *track
 {
     NowPlayingLyrics *lyrics = &now_playing->lyrics;
     lyrics->ready = false;
+    lyrics->visible = false;
     lyrics->current = LYRICS_NONE;
     lyrics_start(&lyrics->lyrics);
     char path[PLAYER_PATH_CAPACITY] = "/";
@@ -560,6 +562,32 @@ static void follow_lyrics(NowPlayingScreen *now_playing, uint32_t now_ms)
     }
 }
 
+static uint32_t lyrics_fade_ms(const NowPlayingScreen *now_playing)
+{
+    const uint8_t *options = now_playing->config.options;
+    return options != NULL ? settings_animation_ms(options, LYRICS_FADE_MS) : 0;
+}
+
+static void show_lyrics_after_slide(NowPlayingScreen *now_playing, uint32_t now_ms)
+{
+    NowPlayingLyrics *lyrics = &now_playing->lyrics;
+    if (now_playing->sliding) {
+        lyrics->visible = false;
+    } else if (!lyrics->visible) {
+        lyrics->visible = true;
+        lyrics->visible_ms = now_ms;
+    }
+}
+
+static Color lyrics_color(const NowPlayingScreen *now_playing, Color color)
+{
+    uint32_t fade_ms = lyrics_fade_ms(now_playing);
+    uint32_t elapsed_ms = now_playing->now_ms - now_playing->lyrics.visible_ms;
+    return elapsed_ms >= fade_ms ? color
+                                 : color_between(now_playing->config.theme->colors->background,
+                                                 color, (int)elapsed_ms, (int)fade_ms);
+}
+
 static bool lyrics_shown(const NowPlayingScreen *now_playing)
 {
     return now_playing->lyrics.ready && now_playing->lyrics.lyrics.count > 0 &&
@@ -573,11 +601,18 @@ const char *now_playing_lyric(const NowPlayingScreen *now_playing)
                : NULL;
 }
 
+bool now_playing_lyrics_fading(const NowPlayingScreen *now_playing)
+{
+    return lyrics_shown(now_playing) && now_playing->lyrics.visible &&
+           now_playing->now_ms - now_playing->lyrics.visible_ms < lyrics_fade_ms(now_playing);
+}
+
 static void update(void *context, uint32_t now_ms)
 {
     NowPlayingScreen *now_playing = context;
     refresh_face(now_playing, now_ms);
     follow_lyrics(now_playing, now_ms);
+    show_lyrics_after_slide(now_playing, now_ms);
     if (now_playing->config.covers != NULL && now_playing->status.has_track &&
         now_playing->album_index != LIBRARY_NONE) {
         cover_cache_load_full(now_playing->config.covers, now_playing->album_index);
@@ -780,7 +815,7 @@ static void draw_lyrics(const NowPlayingScreen *now_playing, Canvas *canvas, con
     bool synced = lyrics->lyrics.synced;
     int rows = area.height / LYRICS_ROW_HEIGHT < LYRICS_ROWS ? area.height / LYRICS_ROW_HEIGHT
                                                              : LYRICS_ROWS;
-    for (int row = 0; row < rows && area.width > 0; row++) {
+    for (int row = 0; row < rows && area.width > 0 && lyrics->visible; row++) {
         int index = lyrics->current - rows / 2 + row;
         if (index < 0 || index >= lyrics->lyrics.count) {
             continue;
@@ -788,13 +823,13 @@ static void draw_lyrics(const NowPlayingScreen *now_playing, Canvas *canvas, con
         Label label = {{area.x, area.y + row * LYRICS_ROW_HEIGHT, area.width, LYRICS_ROW_HEIGHT},
                        lyrics_line(&lyrics->lyrics, index)};
         if (synced && index == lyrics->current) {
-            TextStyle style = {.font = theme->fonts.title, .color = theme->colors->text};
+            TextStyle style = {.font = theme->fonts.title,
+                               .color = lyrics_color(now_playing, theme->colors->text)};
             draw_moving_line(now_playing, canvas, (Line){label, style, align}, lyrics->current_ms);
             continue;
         }
-        TextStyle style = {.font = theme->fonts.body,
-                           .color = synced ? theme->colors->text_tertiary
-                                           : theme->colors->text_secondary};
+        Color color = synced ? theme->colors->text_tertiary : theme->colors->text_secondary;
+        TextStyle style = {.font = theme->fonts.body, .color = lyrics_color(now_playing, color)};
         label_draw(canvas, style, aligned(align, style.font, label));
     }
 }
