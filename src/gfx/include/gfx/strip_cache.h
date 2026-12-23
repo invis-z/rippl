@@ -13,7 +13,6 @@ typedef enum StripCacheAction {
 } StripCacheAction;
 
 typedef struct StripCacheKey {
-    const void *owner;
     uint32_t magic;
     uint32_t stamp;
     uint32_t owner_size;

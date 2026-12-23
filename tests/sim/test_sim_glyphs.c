@@ -12,7 +12,8 @@ static const Font *const ALL_FONTS[] = {
 };
 
 enum {
-    FONT_COUNT = sizeof ALL_FONTS / sizeof ALL_FONTS[0]
+    FONT_COUNT = sizeof ALL_FONTS / sizeof ALL_FONTS[0],
+    TEST_PAGES = 32
 };
 
 static void the_committed_accent_packs_load(void)
@@ -53,7 +54,9 @@ static void the_no_break_space_is_blank(void)
 
 int main(void)
 {
+    static uint32_t memory[TEST_PAGES * FONT_PACK_PAGE_BYTES / sizeof(uint32_t)];
     sim_glyphs_attach();
+    font_pack_use_pages(memory, 0, TEST_PAGES);
     static const TestCase cases[] = {
         TEST_CASE(the_committed_accent_packs_load),
         TEST_CASE(every_accented_letter_comes_from_a_pack),

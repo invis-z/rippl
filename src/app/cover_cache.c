@@ -1,29 +1,13 @@
 #include "cover_cache.h"
 
 #include "core/i18n.h"
-#include "hal/system.h"
+#include "gfx/pool.h"
 
-static void clear_slots(CoverCache *cache)
+static void forget_covers(CoverCache *cache)
 {
-    for (int slot = 0; slot < COVER_CACHE_SLOTS; slot++) {
-        cache->halves[slot].state = COVER_EMPTY;
-        cache->halves[slot].position = -1;
-    }
-    cache->full_state = COVER_EMPTY;
-}
-
-static bool pixels_ready(const CoverCache *cache)
-{
-    return cache->pixels != NULL && cache->wipes == hal_system_scratch_wipes();
-}
-
-static void sync_wipes(CoverCache *cache)
-{
-    uint32_t wipes = hal_system_scratch_wipes();
-    if (cache->wipes != wipes) {
-        clear_slots(cache);
-        cache->wipes = wipes;
-    }
+    pool_clear(POOL_SMALL_COVER);
+    pool_clear(POOL_LARGE_COVER);
+    cache->missing_count = 0;
 }
 
 void cover_cache_close(CoverCache *cache)
@@ -33,61 +17,49 @@ void cover_cache_close(CoverCache *cache)
 
 void cover_cache_open(CoverCache *cache, const Library *library, SegmentStore *store)
 {
-    uint32_t size = 0;
-    void *memory = hal_system_cover_cache(&size);
-    cache->pixels = memory != NULL && size >= sizeof(CoverCachePixels) ? memory : NULL;
-    cache->wipes = hal_system_scratch_wipes();
     cache->library = library;
-    clear_slots(cache);
+    forget_covers(cache);
     uint32_t albums = library != NULL ? library_count(library, LIBRARY_ALBUMS) : 0;
     cache->available = store != NULL && albums > 0 && covers_open(&cache->covers, store, albums);
 }
 
-static int slot_of(int position)
+static bool known_missing(const CoverCache *cache, uint32_t album)
 {
-    return position % COVER_CACHE_SLOTS;
+    for (uint32_t index = 0; index < cache->missing_count && index < COVER_CACHE_MISSING; index++) {
+        if (cache->missing[index] == album) {
+            return true;
+        }
+    }
+    return false;
 }
 
-static CoverState state_of(CoverState state, Image *image, Image loaded)
+static void note_missing(CoverCache *cache, uint32_t album)
 {
-    if (state == COVER_LOADED) {
-        *image = loaded;
+    if (!known_missing(cache, album)) {
+        cache->missing[cache->missing_count % COVER_CACHE_MISSING] = album;
+        cache->missing_count++;
     }
-    return state;
 }
 
-CoverState cover_cache_half(const CoverCache *cache, int position, uint32_t album, Image *image)
+static CoverState cover_of(const CoverCache *cache, PoolKind kind, uint32_t album, Image *image)
 {
-    if (!pixels_ready(cache)) {
-        return COVER_EMPTY;
+    const Color *pixels = pool_find(kind, album);
+    if (pixels == NULL) {
+        return known_missing(cache, album) ? COVER_MISSING : COVER_EMPTY;
     }
-    int index = slot_of(position);
-    const CoverSlot *slot = &cache->halves[index];
-    if (slot->position != position || slot->album != album) {
-        return COVER_EMPTY;
-    }
-    Image loaded = {.pixels = cache->pixels->halves[index],
-                    .width = COVER_HALF_SIZE,
-                    .height = COVER_HALF_SIZE};
-    return state_of(slot->state, image, loaded);
+    int size = kind == POOL_LARGE_COVER ? COVER_FULL_SIZE : COVER_HALF_SIZE;
+    *image = (Image){.pixels = pixels, .width = size, .height = size};
+    return COVER_LOADED;
+}
+
+CoverState cover_cache_half(const CoverCache *cache, uint32_t album, Image *image)
+{
+    return cover_of(cache, POOL_SMALL_COVER, album, image);
 }
 
 CoverState cover_cache_full(const CoverCache *cache, uint32_t album, Image *image)
 {
-    if (!pixels_ready(cache) || cache->full_state == COVER_EMPTY || cache->full_album != album) {
-        return COVER_EMPTY;
-    }
-    Image loaded = {
-        .pixels = cache->pixels->full, .width = COVER_FULL_SIZE, .height = COVER_FULL_SIZE};
-    return state_of(cache->full_state, image, loaded);
-}
-
-static CoverState read_cover(CoverCache *cache, uint32_t album, CoverSize size, Color *pixels)
-{
-    uint32_t rank = 0;
-    bool found = cache->available && library_album_rank(cache->library, album, &rank) &&
-                 covers_read(&cache->covers, rank, size, pixels);
-    return found ? COVER_LOADED : COVER_MISSING;
+    return cover_of(cache, POOL_LARGE_COVER, album, image);
 }
 
 bool cover_cache_has_cover(CoverCache *cache, uint32_t album)
@@ -98,37 +70,39 @@ bool cover_cache_has_cover(CoverCache *cache, uint32_t album)
            covers_slot(&cache->covers, rank, &slot);
 }
 
-bool cover_cache_load_half(CoverCache *cache, int position, uint32_t album)
+static bool load_cover(CoverCache *cache, PoolKind kind, uint32_t album)
 {
-    sync_wipes(cache);
-    if (cache->pixels == NULL) {
+    if (known_missing(cache, album) || pool_find(kind, album) != NULL) {
         return false;
     }
-    Image ignored;
-    if (cover_cache_half(cache, position, album, &ignored) != COVER_EMPTY) {
+    if (!cover_cache_has_cover(cache, album)) {
+        note_missing(cache, album);
+        return true;
+    }
+    bool large = kind == POOL_LARGE_COVER;
+    bool there = false;
+    Color *pixels = pool_get(
+        kind, album, (large ? COVER_FULL_PIXELS : COVER_HALF_PIXELS) * sizeof(Color), &there);
+    if (there || pixels == NULL) {
         return false;
     }
-    int index = slot_of(position);
-    CoverSlot *slot = &cache->halves[index];
-    slot->position = position;
-    slot->album = album;
-    slot->state = read_cover(cache, album, COVER_HALF, cache->pixels->halves[index]);
+    uint32_t rank = 0;
+    if (!library_album_rank(cache->library, album, &rank) ||
+        !covers_read(&cache->covers, rank, large ? COVER_FULL : COVER_HALF, pixels)) {
+        pool_release(kind, album);
+        note_missing(cache, album);
+    }
     return true;
+}
+
+bool cover_cache_load_half(CoverCache *cache, uint32_t album)
+{
+    return load_cover(cache, POOL_SMALL_COVER, album);
 }
 
 bool cover_cache_load_full(CoverCache *cache, uint32_t album)
 {
-    sync_wipes(cache);
-    if (cache->pixels == NULL) {
-        return false;
-    }
-    Image ignored;
-    if (cover_cache_full(cache, album, &ignored) != COVER_EMPTY) {
-        return false;
-    }
-    cache->full_album = album;
-    cache->full_state = read_cover(cache, album, COVER_FULL, cache->pixels->full);
-    return true;
+    return load_cover(cache, POOL_LARGE_COVER, album);
 }
 
 bool cover_cache_is_favorite(CoverCache *cache, uint32_t album)

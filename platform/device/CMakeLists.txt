@@ -344,7 +344,7 @@ target_link_options(rippl_device PRIVATE
     -Wl,-Map=${CMAKE_CURRENT_BINARY_DIR}/rippl_device.map
 )
 
-set(RIPPL_OVERLAY_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/overlay/rescan_overlay.ld)
+set(RIPPL_OVERLAY_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/overlay/overlay.ld)
 add_executable(rippl_rescan_overlay overlay/rescan_overlay.c)
 set_target_properties(rippl_rescan_overlay PROPERTIES
     SUFFIX .elf
@@ -360,7 +360,6 @@ target_link_options(rippl_rescan_overlay PRIVATE
     -Wl,-Map=${CMAKE_CURRENT_BINARY_DIR}/rippl_rescan_overlay.map
 )
 
-set(RIPPL_FIT_OVERLAY_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/overlay/fit_overlay.ld)
 add_executable(rippl_fit_overlay
     overlay/fit_overlay.c
     ${PROJECT_SOURCE_DIR}/src/app/equalizer_fits_refresh.c
@@ -370,7 +369,7 @@ add_executable(rippl_fit_overlay
 )
 set_target_properties(rippl_fit_overlay PROPERTIES
     SUFFIX .elf
-    LINK_DEPENDS "${RIPPL_FIT_OVERLAY_LINKER_SCRIPT};$<TARGET_FILE:rippl_device>"
+    LINK_DEPENDS "${RIPPL_OVERLAY_LINKER_SCRIPT};$<TARGET_FILE:rippl_device>"
 )
 add_dependencies(rippl_fit_overlay rippl_device)
 target_include_directories(rippl_fit_overlay PRIVATE
@@ -387,7 +386,7 @@ target_compile_options(rippl_fit_overlay PRIVATE -Os)
 target_link_libraries(rippl_fit_overlay PRIVATE rippl_options gcc)
 target_link_options(rippl_fit_overlay PRIVATE
     -fno-lto
-    -T${RIPPL_FIT_OVERLAY_LINKER_SCRIPT}
+    -T${RIPPL_OVERLAY_LINKER_SCRIPT}
     -Wl,--just-symbols=$<TARGET_FILE:rippl_device>
     -Wl,--allow-multiple-definition
     -Wl,-Map=${CMAKE_CURRENT_BINARY_DIR}/rippl_fit_overlay.map
@@ -409,7 +408,6 @@ target_include_directories(rippl_tinyusb SYSTEM
 target_compile_definitions(rippl_tinyusb PRIVATE DWC2_PORT_HEADER="usb_dwc2_port.h")
 target_compile_options(rippl_tinyusb PRIVATE -w -Os -ffunction-sections -fdata-sections)
 
-set(RIPPL_USB_OVERLAY_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/overlay/usb_overlay.ld)
 add_executable(rippl_usb_overlay
     overlay/usb_overlay.c
     board/usb_dac_device.c
@@ -421,7 +419,7 @@ add_executable(rippl_usb_overlay
 )
 set_target_properties(rippl_usb_overlay PROPERTIES
     SUFFIX .elf
-    LINK_DEPENDS "${RIPPL_USB_OVERLAY_LINKER_SCRIPT};$<TARGET_FILE:rippl_device>"
+    LINK_DEPENDS "${RIPPL_OVERLAY_LINKER_SCRIPT};$<TARGET_FILE:rippl_device>"
 )
 add_dependencies(rippl_usb_overlay rippl_device)
 target_include_directories(rippl_usb_overlay PRIVATE
@@ -438,7 +436,7 @@ target_include_directories(rippl_usb_overlay PRIVATE
 target_link_libraries(rippl_usb_overlay PRIVATE rippl_device_logic_plain rippl_tinyusb rippl_options gcc)
 target_link_options(rippl_usb_overlay PRIVATE
     -fno-lto
-    -T${RIPPL_USB_OVERLAY_LINKER_SCRIPT}
+    -T${RIPPL_OVERLAY_LINKER_SCRIPT}
     -Wl,--just-symbols=$<TARGET_FILE:rippl_device>
     -Wl,--allow-multiple-definition
     -Wl,-Map=${CMAKE_CURRENT_BINARY_DIR}/rippl_usb_overlay.map

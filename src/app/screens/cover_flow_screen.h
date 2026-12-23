@@ -7,13 +7,14 @@
 #include "cover_cache.h"
 #include "library/library.h"
 #include "player.h"
+#include "ui/cover_flow.h"
 #include "ui/screen.h"
 #include "ui/theme.h"
 #include "ui/toast.h"
 
 enum {
     COVER_FLOW_TEXT_CAPACITY = 128,
-    COVER_FLOW_TILES = COVER_CACHE_SLOTS
+    COVER_FLOW_TILES = COVER_FLOW_MAX_VISIBLE
 };
 
 typedef enum CoverFlowKind {

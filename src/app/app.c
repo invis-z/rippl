@@ -1,5 +1,6 @@
 #include "app/app.h"
 #include "app_state.h"
+#include "gfx/pool.h"
 
 const KeyConfig APP_KEY_CONFIG = {
     .timing =
@@ -443,6 +444,9 @@ void app_start(void)
     app.slide = (Slide){.active = false};
     app.leaving = NULL;
     app.now_ms = now_ms;
+    uint32_t pool_bytes = 0;
+    void *pool = hal_system_pool(&pool_bytes);
+    pool_start(pool, pool_bytes);
     rippl_log_forget();
     CardFilesReport files = card_files_prepare(app_show_card_setup);
     settings_store_load(&app.settings);
@@ -539,6 +543,7 @@ void app_step(void)
         app_use_wanted_clock();
     }
     toast_update(&app.toast, now_ms);
+    pool_step();
     if (app.display_on) {
         update_screen(now_ms);
     }

@@ -1085,7 +1085,6 @@ void scene_draw(const NowPlayingFrame *frame, Canvas *canvas)
     StripListKey list_key = {
         .cache =
             {
-                .owner = scene->code,
                 .stamp = scene->cache_stamp,
                 .owner_size = scene->code_size,
                 .meta = (uint32_t)frame->theme->colors->background |

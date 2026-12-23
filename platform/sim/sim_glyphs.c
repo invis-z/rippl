@@ -17,7 +17,6 @@ typedef struct FaceFile {
 
 static const char FACE_PATHS[] = RIPPL_GLYPH_FACE_PATHS;
 static FaceFile faces[FONT_PACK_FACES];
-static uint32_t cache[SIM_GLYPHS_CACHE_BYTES / 4];
 static uint32_t loaded;
 
 static bool load(const char *path, FaceFile *face)
@@ -65,12 +64,12 @@ static void load_all(void)
     }
 }
 
-uint32_t sim_glyphs_attach(void)
+void sim_glyphs_attach(void)
 {
     if (loaded == 0) {
         load_all();
     }
-    return font_pack_attach((FontPackReader){read_face, NULL}, cache, sizeof cache);
+    font_pack_attach((FontPackReader){read_face, NULL});
 }
 
 uint32_t sim_glyphs_face_count(void)

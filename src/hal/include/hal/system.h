@@ -88,8 +88,7 @@ enum {
 };
 
 void *hal_system_cover_scratch(uint32_t *size);
-void *hal_system_cover_cache(uint32_t *size);
-uint32_t hal_system_scratch_wipes(void);
+void *hal_system_pool(uint32_t *size);
 
 typedef enum HalAsset {
     HAL_ASSET_SPLASH_LOGO,
@@ -99,6 +98,7 @@ typedef enum HalAsset {
 const uint8_t *hal_system_asset(HalAsset asset);
 const void *hal_system_load_rescan_code(void);
 const void *hal_system_load_fit_code(void);
+void hal_system_drop_code(void);
 
 typedef enum HalFitState {
     HAL_FIT_RUNNING,
@@ -113,8 +113,7 @@ HalFitState hal_system_fit_poll(EqualizerFit *candidate, bool *found);
 enum {
     HAL_THEME_MEMORY_BYTES = 1536,
     HAL_THEME_ASSET_BYTES = 28224,
-    HAL_THEME_FILE_BYTES = 3072,
-    HAL_SCENE_MEMORY_BYTES = 7424
+    HAL_THEME_FILE_BYTES = 3072
 };
 
 void *hal_system_theme_memory(uint32_t *size);
@@ -123,8 +122,6 @@ bool hal_system_builtin_theme_read(uint32_t theme, uint32_t offset, void *target
 
 void *hal_system_theme_assets(uint32_t *size);
 void *hal_system_theme_file(uint32_t *size);
-void *hal_system_scene_memory(uint32_t *size);
-uint32_t hal_system_scene_wipes(void);
 uint32_t hal_system_theme_asset_wipes(void);
 void *hal_system_borrow_scratch(uint32_t *size);
 void *hal_system_borrow_listing(uint32_t *size);

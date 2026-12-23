@@ -27,8 +27,7 @@ typedef struct StripCache {
     uint8_t pad[3];
 } StripCache;
 
-_Static_assert(sizeof(StripCacheKey) == sizeof(const void *) + 32,
-               "the strip cache key has no padding bytes");
+_Static_assert(sizeof(StripCacheKey) == 32, "the strip cache key has no padding bytes");
 
 static Color *pixel_at(const Canvas *canvas, int x, int y)
 {

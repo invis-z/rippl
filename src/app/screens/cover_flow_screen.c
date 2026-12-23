@@ -468,16 +468,21 @@ static void refresh_text(CoverFlowScreen *flow, bool force)
 static bool load_nearest_half(CoverFlowScreen *flow)
 {
     int center = center_of(flow);
-    for (int distance = 0; distance <= COVER_CACHE_SLOTS / 2; distance++) {
+    bool loaded = false;
+    for (int distance = 0; distance <= COVER_FLOW_REACH; distance++) {
         for (int side = -1; side <= 1; side += 2) {
             int position = center + side * distance;
-            if (position >= flow->first && position < flow->count &&
-                cover_cache_load_half(flow->config.covers, position, album_of(flow, position))) {
-                return true;
+            if (position < flow->first || position >= flow->count) {
+                continue;
+            }
+            Image shown;
+            uint32_t album = album_of(flow, position);
+            if (cover_cache_half(flow->config.covers, album, &shown) == COVER_EMPTY && !loaded) {
+                loaded = cover_cache_load_half(flow->config.covers, album);
             }
         }
     }
-    return false;
+    return loaded;
 }
 
 static void load_covers(CoverFlowScreen *flow)
@@ -684,8 +689,10 @@ static bool cover_image(const CoverFlowScreen *flow, int position, Image *image)
         return image->pixels != NULL;
     }
     uint32_t album = album_of(flow, position);
-    return cover_cache_full(flow->config.covers, album, image) == COVER_LOADED ||
-           cover_cache_half(flow->config.covers, position, album, image) == COVER_LOADED;
+    int32_t relative = (int32_t)position * COVER_FLOW_ONE - flow->position;
+    bool centered = relative > -COVER_FLOW_ONE && relative < COVER_FLOW_ONE;
+    return (centered && cover_cache_full(flow->config.covers, album, image) == COVER_LOADED) ||
+           cover_cache_half(flow->config.covers, album, image) == COVER_LOADED;
 }
 
 static bool three_covers(const CoverFlowScreen *flow)

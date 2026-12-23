@@ -74,10 +74,12 @@ static EqualizerFitsReport fit_equalizer_presets(const char *only, bool all)
     EqualizerFitsReport report = {0, 0, 0};
     const EqualizerFitsEntry *entry = hal_system_load_fit_code();
     if (entry == NULL || entry->magic != EQUALIZER_FITS_MAGIC) {
+        hal_system_drop_code();
         return report;
     }
     EqualizerFitsRequest request = {.only = only, .all = all, .log = rippl_log_debug_enabled()};
     report = entry->refresh((EqualizerFitsProgress){show_fit_progress, NULL}, request);
+    hal_system_drop_code();
     if (report.fitted + report.failed > 0) {
         app_show_notice(i18n_text(STR_SETTINGS_EQUALIZER), i18n_text(STR_RESCAN_CHECKING));
         app_wake();

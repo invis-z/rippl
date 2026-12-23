@@ -9,84 +9,215 @@ enum {
     FOUR_BIT_LEVELS = 0,
     TWO_BIT_LEVELS = 2,
     FOUR_BIT_PER_BYTE = 2,
-    TWO_BIT_PER_BYTE = 4
+    TWO_BIT_PER_BYTE = 4,
+    TAG_LEVELS_SHIFT = 8,
+    TAG_NOT_IN_FACE = 0x8000,
+    SLOTS_PER_PAGE = 16,
+    NO_SLOT = 0xFFFF,
+    BUCKETS = 256
 };
+
+typedef enum PageKind {
+    PAGE_FREE,
+    PAGE_SMALL,
+    PAGE_MEDIUM,
+    PAGE_LARGE,
+    PAGE_KINDS
+} PageKind;
 
 static const uint8_t MAGIC[4] = {'R', 'G', 'L', 'F'};
 
 typedef struct PackFace {
     uint8_t state;
     uint16_t directory_count;
+    uint16_t directory_first;
     uint32_t glyph_count;
     uint32_t index_offset;
-    uint8_t directory[2 * FONT_PACK_MAX_DIRECTORY];
 } PackFace;
 
-typedef struct PackSlot {
-    uint32_t key;
-    bool present;
+typedef struct Slot {
+    uint16_t tag;
+    uint16_t next;
+    uint16_t used;
     Glyph glyph;
-    uint8_t bitmap[FONT_PACK_MAX_BITMAP];
-} PackSlot;
+} Slot;
 
-typedef struct LargeSlot {
-    uint32_t key;
-    bool present;
-    Glyph glyph;
-    uint8_t bitmap[FONT_PACK_MAX_LARGE_BITMAP];
-} LargeSlot;
+typedef struct Page {
+    uint8_t kind;
+    uint16_t used;
+} Page;
 
-typedef struct PackState {
-    PackFace faces[FONT_PACK_FACES];
-    uint8_t entries[FONT_PACK_ENTRIES_PER_SECTOR * FONT_PACK_ENTRY_BYTES];
-    LargeSlot large;
-} PackState;
+static const uint16_t SLOT_BYTES[PAGE_KINDS] = {0, 100, 160, FONT_PACK_PAGE_BYTES};
+static const uint8_t PAGE_SLOTS[PAGE_KINDS] = {0, 10, 6, 1};
+
+_Static_assert(sizeof(Slot) == 16, "a slot's head leaves room for ten small glyphs a page");
+_Static_assert(sizeof(Slot) + FONT_PACK_MAX_BITMAP <= FONT_PACK_PAGE_BYTES,
+               "the largest glyph fits in a page");
 
 static FontPackReader pack_reader;
-static PackState *state;
-static PackSlot *slots;
-static uint32_t slot_count;
-static uint32_t victim;
+static PackFace faces[FONT_PACK_FACES];
+static uint8_t directories[2 * FONT_PACK_DIRECTORY_SECTORS];
+static uint32_t directories_used;
+static uint8_t entries[FONT_PACK_ENTRIES_PER_SECTOR * FONT_PACK_ENTRY_BYTES];
+static uint8_t *pages_base;
+static uint32_t first_page;
+static uint32_t end_page;
+static Page pages[FONT_PACK_MAX_PAGES];
+static uint16_t buckets[BUCKETS];
+static uint16_t frame;
+static bool was_full;
 
-uint32_t font_pack_attach(FontPackReader reader, void *memory, size_t bytes)
+static Slot *slot_at(uint32_t page, uint32_t index)
 {
-    font_pack_detach();
-    size_t set_bytes = FONT_PACK_WAYS * sizeof(PackSlot);
-    if (reader.read == NULL || memory == NULL || bytes < sizeof(PackState) + set_bytes) {
-        return 0;
+    return (Slot *)(void *)(pages_base + page * FONT_PACK_PAGE_BYTES +
+                            index * SLOT_BYTES[pages[page].kind]);
+}
+
+static Slot *slot_of(uint16_t number)
+{
+    return slot_at(number / SLOTS_PER_PAGE, number % SLOTS_PER_PAGE);
+}
+
+static uint16_t age_of(uint16_t used)
+{
+    return (uint16_t)(frame - used);
+}
+
+static uint16_t *bucket_of(uint32_t codepoint, uint32_t tag)
+{
+    uint32_t mixed = (codepoint ^ (tag & 0xFFu) << 11) * 2654435761u;
+    return &buckets[mixed >> 24];
+}
+
+static void link_slot(uint16_t number, Slot *slot)
+{
+    uint16_t *bucket = bucket_of(slot->glyph.codepoint, slot->tag);
+    slot->next = *bucket;
+    *bucket = number;
+}
+
+static void unlink_slot(uint16_t number, Slot *slot)
+{
+    uint16_t *link = bucket_of(slot->glyph.codepoint, slot->tag);
+    while (*link != NO_SLOT && *link != number) {
+        link = &slot_of(*link)->next;
     }
-    size_t state_offset = (bytes - sizeof(PackState)) & ~(size_t)3u;
-    uint32_t sets = (uint32_t)(state_offset / set_bytes);
-    if (sets == 0) {
-        return 0;
+    if (*link == number) {
+        *link = slot->next;
     }
+    slot->tag = 0;
+}
+
+static void link_all(void)
+{
+    for (uint32_t bucket = 0; bucket < BUCKETS; bucket++) {
+        buckets[bucket] = NO_SLOT;
+    }
+    for (uint32_t page = first_page; page < end_page; page++) {
+        for (uint32_t index = 0; index < PAGE_SLOTS[pages[page].kind]; index++) {
+            Slot *slot = slot_at(page, index);
+            if (slot->tag != 0) {
+                link_slot((uint16_t)(page * SLOTS_PER_PAGE + index), slot);
+            }
+        }
+    }
+}
+
+static void clear_page(uint32_t page, PageKind kind)
+{
+    pages[page] = (Page){.kind = (uint8_t)kind, .used = frame};
+    for (uint32_t index = 0; index < PAGE_SLOTS[kind]; index++) {
+        slot_at(page, index)->tag = 0;
+    }
+}
+
+static uint32_t coldest_page(void)
+{
+    uint32_t coldest = first_page;
+    for (uint32_t page = first_page; page < end_page; page++) {
+        if (pages[page].kind == PAGE_FREE) {
+            return page;
+        }
+        if (age_of(pages[page].used) > age_of(pages[coldest].used)) {
+            coldest = page;
+        }
+    }
+    return coldest;
+}
+
+static void save_page(uint32_t page)
+{
+    if (pages[page].kind == PAGE_FREE || first_page == end_page) {
+        return;
+    }
+    uint32_t target = coldest_page();
+    if (pages[target].kind == PAGE_FREE || age_of(pages[target].used) > age_of(pages[page].used)) {
+        __builtin_memcpy(pages_base + target * FONT_PACK_PAGE_BYTES,
+                         pages_base + page * FONT_PACK_PAGE_BYTES, FONT_PACK_PAGE_BYTES);
+        pages[target] = pages[page];
+    }
+}
+
+void font_pack_use_pages(void *base, uint32_t first, uint32_t end)
+{
+    end = end < FONT_PACK_MAX_PAGES ? end : FONT_PACK_MAX_PAGES;
+    first = first < end ? first : end;
+    if (base != pages_base) {
+        pages_base = base;
+        first_page = first;
+        end_page = end;
+        font_pack_forget();
+        return;
+    }
+    if (first == first_page && end == end_page) {
+        return;
+    }
+    uint32_t old_first = first_page;
+    uint32_t old_end = end_page;
+    first_page = first;
+    end_page = end;
+    for (uint32_t page = old_first; page < old_end; page++) {
+        if (page < first || page >= end) {
+            save_page(page);
+            pages[page].kind = PAGE_FREE;
+        }
+    }
+    link_all();
+}
+
+void font_pack_attach(FontPackReader reader)
+{
     pack_reader = reader;
-    slots = memory;
-    state = (PackState *)((uint8_t *)memory + state_offset);
-    slot_count = sets * FONT_PACK_WAYS;
     font_pack_forget();
-    return slot_count;
 }
 
 void font_pack_detach(void)
 {
-    state = NULL;
-    slots = NULL;
-    slot_count = 0;
+    font_pack_attach((FontPackReader){0});
 }
 
 void font_pack_forget(void)
 {
-    if (state == NULL) {
-        return;
-    }
     for (uint32_t face = 0; face < FONT_PACK_FACES; face++) {
-        state->faces[face].state = FACE_UNKNOWN;
+        faces[face].state = FACE_UNKNOWN;
     }
-    state->large.key = 0;
-    for (uint32_t index = 0; index < slot_count; index++) {
-        slots[index].key = 0;
+    directories_used = 0;
+    for (uint32_t page = 0; page < FONT_PACK_MAX_PAGES; page++) {
+        pages[page].kind = PAGE_FREE;
     }
+    link_all();
+}
+
+void font_pack_next_frame(void)
+{
+    frame++;
+}
+
+bool font_pack_was_full(void)
+{
+    bool full = was_full;
+    was_full = false;
+    return full;
 }
 
 static bool read_face(uint32_t face, uint32_t offset, void *buffer, uint32_t length)
@@ -109,18 +240,24 @@ static bool open_face(uint32_t index, PackFace *face)
     uint32_t sectors = (count + FONT_PACK_ENTRIES_PER_SECTOR - 1) / FONT_PACK_ENTRIES_PER_SECTOR;
     if (header[4] != FONT_PACK_VERSION || header[5] != FONT_PACK_ENTRY_BYTES ||
         bytes_get16(header + 6) != FONT_PACK_ENTRIES_PER_SECTOR || count == 0 ||
-        sectors > FONT_PACK_MAX_DIRECTORY) {
+        sectors > FONT_PACK_DIRECTORY_SECTORS - directories_used) {
         return false;
     }
     face->glyph_count = count;
     face->directory_count = (uint16_t)sectors;
+    face->directory_first = (uint16_t)directories_used;
     face->index_offset = bytes_get32(header + 16);
-    return read_face(index, bytes_get32(header + 12), face->directory, 2 * sectors);
+    if (!read_face(index, bytes_get32(header + 12), directories + 2 * directories_used,
+                   2 * sectors)) {
+        return false;
+    }
+    directories_used += sectors;
+    return true;
 }
 
 static PackFace *ready_face(uint32_t index)
 {
-    PackFace *face = &state->faces[index];
+    PackFace *face = &faces[index];
     if (face->state == FACE_UNKNOWN) {
         face->state = open_face(index, face) ? FACE_READY : FACE_MISSING;
     }
@@ -129,12 +266,13 @@ static PackFace *ready_face(uint32_t index)
 
 static int index_sector(const PackFace *face, uint32_t codepoint)
 {
+    const uint8_t *directory = directories + 2 * (uint32_t)face->directory_first;
     int low = 0;
     int high = (int)face->directory_count - 1;
     int found = -1;
     while (low <= high) {
         int middle = low + (high - low) / 2;
-        if (bytes_get16(face->directory + 2 * middle) <= codepoint) {
+        if (bytes_get16(directory + 2 * middle) <= codepoint) {
             found = middle;
             low = middle + 1;
         } else {
@@ -155,14 +293,14 @@ static const uint8_t *find_entry(uint32_t index, const PackFace *face, uint32_t 
                          ? face->glyph_count - first
                          : FONT_PACK_ENTRIES_PER_SECTOR;
     uint32_t offset = face->index_offset + (uint32_t)sector * FONT_PACK_SECTOR_BYTES;
-    if (!read_face(index, offset, state->entries, count * FONT_PACK_ENTRY_BYTES)) {
+    if (!read_face(index, offset, entries, count * FONT_PACK_ENTRY_BYTES)) {
         return NULL;
     }
     int low = 0;
     int high = (int)count - 1;
     while (low <= high) {
         int middle = low + (high - low) / 2;
-        const uint8_t *entry = state->entries + middle * FONT_PACK_ENTRY_BYTES;
+        const uint8_t *entry = entries + middle * FONT_PACK_ENTRY_BYTES;
         uint32_t found = bytes_get16(entry);
         if (found == codepoint) {
             return entry;
@@ -176,85 +314,119 @@ static const uint8_t *find_entry(uint32_t index, const PackFace *face, uint32_t 
     return NULL;
 }
 
-typedef struct GlyphTarget {
-    Glyph *glyph;
-    uint8_t *bitmap;
-    uint32_t capacity;
-    uint8_t levels;
-} GlyphTarget;
+typedef struct Coldest {
+    uint32_t page;
+    uint32_t slot;
+    int32_t age;
+} Coldest;
 
-typedef enum GlyphLoad {
-    GLYPH_MISSING,
-    GLYPH_LOADED,
-    GLYPH_TOO_BIG
-} GlyphLoad;
+static Coldest coldest_slot(PageKind kind)
+{
+    Coldest coldest = {.age = -1};
+    for (uint32_t page = first_page; page < end_page; page++) {
+        for (uint32_t index = 0; pages[page].kind == kind && index < PAGE_SLOTS[kind]; index++) {
+            const Slot *slot = slot_at(page, index);
+            int32_t age = slot->tag == 0 ? INT32_MAX : age_of(slot->used);
+            if (age > coldest.age) {
+                coldest = (Coldest){page, index, age};
+            }
+        }
+    }
+    return coldest;
+}
 
-static GlyphLoad load_glyph(uint32_t index, uint32_t codepoint, GlyphTarget target)
+static void empty_page(uint32_t page, PageKind kind)
+{
+    for (uint32_t index = 0; index < PAGE_SLOTS[pages[page].kind]; index++) {
+        Slot *slot = slot_at(page, index);
+        if (slot->tag != 0) {
+            unlink_slot((uint16_t)(page * SLOTS_PER_PAGE + index), slot);
+        }
+    }
+    clear_page(page, kind);
+}
+
+static Slot *take_slot(PageKind kind, uint16_t *number)
+{
+    if (first_page == end_page) {
+        return NULL;
+    }
+    Coldest own = coldest_slot(kind);
+    if (own.age != INT32_MAX) {
+        uint32_t page = coldest_page();
+        bool free = pages[page].kind == PAGE_FREE;
+        was_full |= !free;
+        if (free || own.age < 0 || (int32_t)age_of(pages[page].used) > own.age) {
+            empty_page(page, kind);
+            own = (Coldest){page, 0, INT32_MAX};
+        }
+    }
+    Slot *slot = slot_at(own.page, own.slot);
+    *number = (uint16_t)(own.page * SLOTS_PER_PAGE + own.slot);
+    if (slot->tag != 0) {
+        unlink_slot(*number, slot);
+    }
+    return slot;
+}
+
+static PageKind kind_for(uint32_t bytes)
+{
+    return bytes + sizeof(Slot) <= SLOT_BYTES[PAGE_SMALL]    ? PAGE_SMALL
+           : bytes + sizeof(Slot) <= SLOT_BYTES[PAGE_MEDIUM] ? PAGE_MEDIUM
+                                                             : PAGE_LARGE;
+}
+
+static bool load_bitmap(uint32_t face, const uint8_t *entry, uint32_t bytes, Slot *slot)
+{
+    return bytes == 0 || read_face(face, bytes_get32(entry + 8), slot + 1, bytes);
+}
+
+static const Glyph *load_glyph(uint32_t index, uint32_t codepoint, uint8_t levels, uint16_t tag)
 {
     const PackFace *face = ready_face(index);
     const uint8_t *entry = face != NULL ? find_entry(index, face, codepoint) : NULL;
-    if (entry == NULL || entry[7] != target.levels) {
-        return GLYPH_MISSING;
+    uint32_t bytes = 0;
+    Glyph glyph = {.codepoint = (uint16_t)codepoint};
+    if (entry != NULL && entry[7] == levels) {
+        uint32_t per_byte = levels == TWO_BIT_LEVELS ? TWO_BIT_PER_BYTE : FOUR_BIT_PER_BYTE;
+        bytes = ((uint32_t)entry[2] * entry[3] + per_byte - 1) / per_byte;
+        glyph.width = entry[2];
+        glyph.height = entry[3];
+        glyph.left = (int8_t)entry[4];
+        glyph.top = (int8_t)entry[5];
+        glyph.advance = entry[6];
     }
-    uint32_t per_byte = target.levels == TWO_BIT_LEVELS ? TWO_BIT_PER_BYTE : FOUR_BIT_PER_BYTE;
-    uint32_t bytes = ((uint32_t)entry[2] * entry[3] + per_byte - 1) / per_byte;
-    if (bytes > target.capacity) {
-        return GLYPH_TOO_BIG;
+    bool held = entry != NULL && entry[7] == levels && bytes <= FONT_PACK_MAX_BITMAP;
+    uint16_t number = NO_SLOT;
+    Slot *slot = take_slot(kind_for(held ? bytes : 0), &number);
+    if (slot == NULL) {
+        return NULL;
     }
-    if (bytes > 0 && !read_face(index, bytes_get32(entry + 8), target.bitmap, bytes)) {
-        return GLYPH_MISSING;
-    }
-    *target.glyph = (Glyph){.codepoint = (uint16_t)codepoint,
-                            .bitmap_offset = 0,
-                            .width = entry[2],
-                            .height = entry[3],
-                            .left = (int8_t)entry[4],
-                            .top = (int8_t)entry[5],
-                            .advance = entry[6]};
-    return GLYPH_LOADED;
-}
-
-static uint32_t set_of(uint32_t key)
-{
-    return (key * 2654435761u >> 16) % (slot_count / FONT_PACK_WAYS);
-}
-
-static const Glyph *load_large(uint32_t face, uint32_t codepoint, uint32_t key, uint8_t levels)
-{
-    LargeSlot *large = &state->large;
-    large->key = 0;
-    large->present = load_glyph(face, codepoint,
-                                (GlyphTarget){&large->glyph, large->bitmap,
-                                              FONT_PACK_MAX_LARGE_BITMAP, levels}) == GLYPH_LOADED;
-    large->key = key;
-    return large->present ? &large->glyph : NULL;
+    held = held && load_bitmap(index, entry, bytes, slot);
+    *slot = (Slot){.tag = (uint16_t)(tag | (held ? 0 : TAG_NOT_IN_FACE)), .used = frame};
+    slot->glyph = glyph;
+    link_slot(number, slot);
+    pages[number / SLOTS_PER_PAGE].used = frame;
+    return held ? &slot->glyph : NULL;
 }
 
 const Glyph *font_pack_find_levels(uint32_t face, uint32_t codepoint, uint8_t levels)
 {
-    if (state == NULL || face >= FONT_PACK_FACES || codepoint > MAX_CODEPOINT) {
+    if (pack_reader.read == NULL || face >= FONT_PACK_FACES || codepoint > MAX_CODEPOINT) {
         return NULL;
     }
-    uint32_t key = (uint32_t)levels << 24 | (face + 1) << 16 | codepoint;
-    PackSlot *set = slots + set_of(key) * FONT_PACK_WAYS;
-    for (uint32_t way = 0; way < FONT_PACK_WAYS; way++) {
-        if (set[way].key == key) {
-            return set[way].present ? &set[way].glyph : NULL;
+    uint16_t tag = (uint16_t)((uint32_t)levels << TAG_LEVELS_SHIFT | (face + 1));
+    uint16_t number = *bucket_of(codepoint, tag);
+    while (number != NO_SLOT) {
+        Slot *slot = slot_of(number);
+        if (slot->glyph.codepoint == codepoint && (slot->tag & ~TAG_NOT_IN_FACE) == tag) {
+            slot->used = frame;
+            pages[number / SLOTS_PER_PAGE].used = frame;
+            return (slot->tag & TAG_NOT_IN_FACE) == 0 ? &slot->glyph : NULL;
         }
+        number = slot->next;
     }
-    if (state->large.key == key) {
-        return state->large.present ? &state->large.glyph : NULL;
-    }
-    PackSlot *slot = &set[victim++ % FONT_PACK_WAYS];
-    slot->key = 0;
-    GlyphLoad load = load_glyph(
-        face, codepoint, (GlyphTarget){&slot->glyph, slot->bitmap, FONT_PACK_MAX_BITMAP, levels});
-    if (load == GLYPH_TOO_BIG) {
-        return load_large(face, codepoint, key, levels);
-    }
-    slot->present = load == GLYPH_LOADED;
-    slot->key = key;
-    return slot->present ? &slot->glyph : NULL;
+    return load_glyph(face, codepoint, levels, tag);
 }
 
 const Glyph *font_pack_find(uint32_t face, uint32_t codepoint)
@@ -264,13 +436,10 @@ const Glyph *font_pack_find(uint32_t face, uint32_t codepoint)
 
 const uint8_t *font_pack_bitmap(const Glyph *glyph)
 {
-    if (state != NULL && glyph == &state->large.glyph) {
-        return state->large.bitmap;
-    }
     const uint8_t *address = (const uint8_t *)glyph;
-    const uint8_t *start = (const uint8_t *)slots;
-    if (slots == NULL || address < start || address >= start + slot_count * sizeof(PackSlot)) {
+    if (pages_base == NULL || address < pages_base + first_page * FONT_PACK_PAGE_BYTES ||
+        address >= pages_base + end_page * FONT_PACK_PAGE_BYTES) {
         return NULL;
     }
-    return slots[(size_t)(address - start) / sizeof(PackSlot)].bitmap;
+    return (const uint8_t *)(glyph + 1);
 }

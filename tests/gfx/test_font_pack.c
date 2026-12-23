@@ -16,7 +16,9 @@ enum {
     GLYPH_HEIGHT = 2,
     GLYPH_BYTES = (GLYPH_WIDTH * GLYPH_HEIGHT + 1) / 2,
     PACK_BYTES = DATA_OFFSET + GLYPHS * GLYPH_BYTES,
-    MEMORY_BYTES = 16384
+    SMALL_GLYPHS_A_PAGE = 10,
+    TEST_PAGES = 16,
+    MEMORY_BYTES = TEST_PAGES * FONT_PACK_PAGE_BYTES
 };
 
 typedef struct FakePack {
@@ -105,7 +107,8 @@ static void make_two_bit(void)
 static void attach(void)
 {
     build_pack();
-    font_pack_attach(READER, memory, sizeof memory);
+    font_pack_attach(READER);
+    font_pack_use_pages(memory, 0, TEST_PAGES);
     PACKED_FONT = TINY_FONT;
     PACKED_FONT.pack_faces[1] = 1;
 }
@@ -211,22 +214,73 @@ static void a_failed_read_finds_nothing(void)
     CHECK(font_pack_find(0, codepoint_of(0)) == NULL);
 }
 
-static void too_little_memory_keeps_packs_off(void)
+static void without_pages_nothing_is_found(void)
 {
-    build_pack();
-    CHECK_EQUAL(0, font_pack_attach(READER, memory, 64));
+    attach();
+    font_pack_use_pages(memory, 0, 0);
     CHECK(font_pack_find(0, codepoint_of(0)) == NULL);
+    font_pack_use_pages(memory, 0, TEST_PAGES);
+    CHECK(font_pack_find(0, codepoint_of(0)) != NULL);
 }
 
-static void the_memory_holds_whole_sets_of_slots(void)
+static bool loads(uint32_t glyph)
 {
-    build_pack();
-    uint32_t slots = font_pack_attach(READER, memory, sizeof memory);
-    CHECK(slots >= FONT_PACK_WAYS);
-    CHECK_EQUAL(0, slots % FONT_PACK_WAYS);
-    uint32_t smaller = font_pack_attach(READER, memory, sizeof memory - 1024);
-    CHECK(smaller < slots);
-    CHECK(smaller + 3 * FONT_PACK_WAYS >= slots);
+    uint32_t reads = pack.reads;
+    CHECK(font_pack_find(0, codepoint_of(glyph)) != NULL);
+    return pack.reads > reads;
+}
+
+static void the_glyph_unused_for_longest_goes_first(void)
+{
+    attach();
+    font_pack_use_pages(memory, 0, 1);
+    for (uint32_t glyph = 0; glyph < SMALL_GLYPHS_A_PAGE; glyph++) {
+        font_pack_next_frame();
+        loads(glyph);
+    }
+    CHECK(!font_pack_was_full());
+    font_pack_next_frame();
+    CHECK(!loads(0));
+    CHECK(loads(SMALL_GLYPHS_A_PAGE));
+    CHECK(font_pack_was_full());
+    CHECK(!font_pack_was_full());
+    CHECK(!loads(0));
+    CHECK(loads(1));
+}
+
+static void shrinking_keeps_the_glyphs_used_last(void)
+{
+    attach();
+    font_pack_use_pages(memory, 0, 3);
+    for (uint32_t glyph = 0; glyph < 3 * SMALL_GLYPHS_A_PAGE; glyph++) {
+        font_pack_next_frame();
+        loads(glyph);
+    }
+    for (uint32_t end = 3; end > 0; end--) {
+        uint32_t first = end == 3 ? 1 : 2;
+        font_pack_use_pages(memory, first, 3);
+        for (uint32_t glyph = first * SMALL_GLYPHS_A_PAGE; glyph < 3 * SMALL_GLYPHS_A_PAGE;
+             glyph++) {
+            CHECK(!loads(glyph));
+        }
+    }
+    font_pack_use_pages(memory, 0, 1);
+    for (uint32_t glyph = 2 * SMALL_GLYPHS_A_PAGE; glyph < 3 * SMALL_GLYPHS_A_PAGE; glyph++) {
+        CHECK(!loads(glyph));
+    }
+}
+
+static void growing_keeps_every_glyph(void)
+{
+    attach();
+    font_pack_use_pages(memory, 2, 3);
+    for (uint32_t glyph = 0; glyph < SMALL_GLYPHS_A_PAGE; glyph++) {
+        loads(glyph);
+    }
+    font_pack_use_pages(memory, 0, TEST_PAGES);
+    for (uint32_t glyph = 0; glyph < SMALL_GLYPHS_A_PAGE; glyph++) {
+        CHECK(!loads(glyph));
+    }
 }
 
 static void a_font_falls_back_to_its_pack(void)
@@ -374,8 +428,10 @@ int main(void)
         TEST_CASE(a_pack_without_its_magic_is_ignored),
         TEST_CASE(a_pack_of_another_version_is_ignored),
         TEST_CASE(a_failed_read_finds_nothing),
-        TEST_CASE(too_little_memory_keeps_packs_off),
-        TEST_CASE(the_memory_holds_whole_sets_of_slots),
+        TEST_CASE(without_pages_nothing_is_found),
+        TEST_CASE(the_glyph_unused_for_longest_goes_first),
+        TEST_CASE(shrinking_keeps_the_glyphs_used_last),
+        TEST_CASE(growing_keeps_every_glyph),
         TEST_CASE(a_font_falls_back_to_its_pack),
         TEST_CASE(a_character_in_neither_falls_back_to_the_question_mark),
         TEST_CASE(without_packs_a_font_uses_the_question_mark),

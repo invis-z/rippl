@@ -233,6 +233,7 @@ static bool home_scene_update(void *context, uint32_t now_ms)
     if (!theme_store_has_scene(THEME_SCENE_HOME)) {
         return false;
     }
+    theme_store_get_scenes();
     now_playing_follow(&screens->now_playing, now_ms);
     home_art_update(&screens->home_art, now_ms);
     return true;

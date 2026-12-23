@@ -16,6 +16,7 @@
 #include "device/mp3_probe.h"
 #include "device/wav_format.h"
 #include "dmac.h"
+#include "gfx/pool.h"
 #include "hal/audio.h"
 #include "hal/clock.h"
 #include "hal/storage.h"
@@ -70,7 +71,6 @@ typedef struct TrackProbe {
     uint8_t bits;
 } TrackProbe;
 
-static FlacDecoder header_decoder __attribute__((section(".overlay_ram")));
 static uint32_t music_ring[RING_WORDS] __attribute__((section(".buffer_ram")));
 static SourceKind source_kind;
 static bool unknown_format;
@@ -352,7 +352,15 @@ static bool open_chosen(void *context, const char *path, uint32_t start_ms, Audi
         return false;
     }
     AudioSource source = chosen_source();
-    return source.open(source.context, path, start_ms, track);
+    if (source_kind != SOURCE_FLAC) {
+        return source.open(source.context, path, start_ms, track);
+    }
+    core1_source.flac.decoder = pool_borrow(sizeof(FlacDecoder));
+    bool opened =
+        core1_source.flac.decoder != NULL && source.open(source.context, path, start_ms, track);
+    core1_source.flac.decoder = NULL;
+    pool_give_back();
+    return opened;
 }
 
 static AudioFrameResult next_chosen(void *context, AudioFrame *frame)
@@ -393,7 +401,7 @@ static void ensure_engine(void)
         return;
     }
     FlacFileOpener files = {.open = open_file, .close = close_file, .context = NULL};
-    core1_source_init(&core1_source, core1_region(), files, &header_decoder, FILL_BUDGET_BYTES);
+    core1_source_init(&core1_source, core1_region(), files, NULL, FILL_BUDGET_BYTES);
     core1_source_set_wake(&core1_source, signal_core1);
     core1_source_set_word_output(&core1_source, !core0_output);
     core1_source_set_async(&core1_source, (Core1AsyncRead){start_card_read, poll_card_read, &file});

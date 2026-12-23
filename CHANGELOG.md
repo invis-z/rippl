@@ -43,7 +43,7 @@ The first Rippl release.
 - **Settings:** Start screen moves to System, Lyrics to Display. Balance and Brightness are sliders you hear and see while moving: ▶ saves, ↩ cancels, and ≡ centres the balance.
 - **Buttons:** in portrait, the rocker's top end is louder either way up, while holds skip and seek as in landscape. Portrait and Portrait, flipped have changed places, so Portrait suits the right hand. Swap volume buttons reverses only the volume.
 - **Languages:** extra languages load as packs from the internal drive; the remaining English strings are translated; GBK and JIS X 0213 names draw.
-- **Memory:** Core 0's RAM is split along its two hardware banks: code on one side, and state, buffers, constants and the language pack in one pool on the other. The start-up and UI overlays are gone.
+- **Memory:** Core 0's RAM is split along its two hardware banks: code on one side, and state, buffers, constants and the language pack in one pool on the other. The start-up and UI overlays are gone. Covers, theme scenes, glyphs and overlays share one pool after the code, so each takes only what it needs.
 - **Firmware image:** a rippl-boot RBFW image, `RIPPL.UF2` for rippl-boot's recovery, in place of FiiO's `RKnanoFW` format. Each loaded part has a slot with room to grow and all glyph data is in one region. Rippl reads its parts from the slot rippl-boot started, so a fallback to Slot B still works.
 - **Start-up:** Rippl checks rippl-boot's handoff and restarts into rippl-boot's recovery if it wasn't started by rippl-boot or its image doesn't match its slot.
 - Rippl writes only inside the user volume, never to the firmware slots or boot areas.

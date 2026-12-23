@@ -3,8 +3,6 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define OVERLAY_WINDOW_BASE 0x03081000u
-#define OVERLAY_WINDOW_BYTES 0x14000u
 #define OVERLAY_HEADER_BYTES 16u
 #define RESCAN_OVERLAY_IMAGE_OFFSET 0x041000u
 #define RESCAN_OVERLAY_MAGIC 0x4C564F52u
@@ -26,4 +24,3 @@ typedef struct BoardOverlay {
 bool board_overlay_load(const BoardOverlay *overlay);
 uint32_t board_code_crc(void);
 const void *board_usb_overlay_load(void);
-void board_scratch_forget(void);

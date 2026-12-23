@@ -73,7 +73,9 @@ bool music_check_unchanged(const SegmentStore *segments, const FolderRoles *role
     if (stored.first == 0 && stored.second == 0 && stored.entries == 0) {
         return false;
     }
-    return music_fingerprints_match(stored, music_check_fingerprint(roles));
+    MusicFingerprint found = music_check_fingerprint(roles);
+    hal_system_drop_code();
+    return music_fingerprints_match(stored, found);
 }
 
 uint32_t music_check_firmware_id(void)

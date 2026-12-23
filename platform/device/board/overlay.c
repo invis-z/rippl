@@ -7,6 +7,7 @@
 #include "core/bytes.h"
 #include "device/image_crc.h"
 #include "emmc.h"
+#include "gfx/pool.h"
 #include "hal/system.h"
 #include "ui/rippl_logo.h"
 
@@ -20,8 +21,6 @@ enum {
 extern const uint8_t device_code_end[];
 extern const uint8_t device_constants_start[];
 extern const uint8_t device_constants_end[];
-
-static uint32_t scratch_wipes;
 
 uint32_t board_code_crc(void)
 {
@@ -125,48 +124,62 @@ bool board_overlay_load(const BoardOverlay *overlay)
     return true;
 }
 
-void board_scratch_forget(void)
-{
-    scratch_wipes++;
-}
-
-uint32_t hal_system_scratch_wipes(void)
-{
-    return scratch_wipes;
-}
-
-uint32_t hal_system_scene_wipes(void)
-{
-    return scratch_wipes;
-}
-
 uint32_t hal_system_theme_asset_wipes(void)
 {
     return 0;
 }
 
-static const void *load_window(uint32_t image_offset, uint32_t magic)
+static uint32_t size_in(uint32_t slot, uint32_t image_offset, uint32_t magic)
 {
-    uint8_t *base = (uint8_t *)(uintptr_t)OVERLAY_WINDOW_BASE;
-    BoardOverlay overlay = {image_offset, magic, base, OVERLAY_WINDOW_BYTES};
-    board_scratch_forget();
-    board_audio_shut_down();
-    return board_overlay_load(&overlay) ? base + OVERLAY_HEADER_BYTES : NULL;
+    uint32_t sector[SECTOR_BYTES / 4];
+    if (!emmc_read(NULL, slot + image_offset / SECTOR_BYTES, 1, sector)) {
+        return 0;
+    }
+    BoardOverlay overlay = {image_offset, magic, (uint8_t *)sector, UINT32_MAX};
+    return header_size(&overlay);
+}
+
+static const void *load_code(uint32_t image_offset, uint32_t magic)
+{
+    EmmcInfo info;
+    if (!emmc_start(&info)) {
+        return NULL;
+    }
+    uint32_t size = size_in(info.layout.booted_slot, image_offset, magic);
+    size = size != 0 ? size : size_in(info.layout.other_slot, image_offset, magic);
+    uint8_t *base = size != 0 ? pool_take_end(size) : NULL;
+    if (base == NULL) {
+        return NULL;
+    }
+    uint32_t room = (size + SECTOR_BYTES - 1) / SECTOR_BYTES * SECTOR_BYTES;
+    BoardOverlay overlay = {image_offset, magic, base, room};
+    if (!board_overlay_load(&overlay)) {
+        pool_give_end_back();
+        return NULL;
+    }
+    return base + OVERLAY_HEADER_BYTES;
+}
+
+void hal_system_drop_code(void)
+{
+    pool_give_end_back();
 }
 
 const void *hal_system_load_rescan_code(void)
 {
-    return load_window(RESCAN_OVERLAY_IMAGE_OFFSET, RESCAN_OVERLAY_MAGIC);
+    board_audio_shut_down();
+    return load_code(RESCAN_OVERLAY_IMAGE_OFFSET, RESCAN_OVERLAY_MAGIC);
 }
 
 const void *hal_system_load_fit_code(void)
 {
-    return load_window(FIT_OVERLAY_IMAGE_OFFSET, FIT_OVERLAY_MAGIC);
+    board_audio_shut_down();
+    return load_code(FIT_OVERLAY_IMAGE_OFFSET, FIT_OVERLAY_MAGIC);
 }
 
 const void *board_usb_overlay_load(void)
 {
-    return load_window(USB_OVERLAY_IMAGE_OFFSET, USB_OVERLAY_MAGIC);
+    return load_code(USB_OVERLAY_IMAGE_OFFSET, USB_OVERLAY_MAGIC);
 }
 
 const uint8_t *hal_system_asset(HalAsset asset)

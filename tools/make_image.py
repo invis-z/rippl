@@ -38,8 +38,7 @@ UF2_END_OFFSET = 508
 CODE_BASE = 0x03050000
 CODE_OFFSET = HEADER_SIZE
 OVERLAY_OFFSET = 0x041000
-OVERLAY_BASE = 0x03081000
-OVERLAY_CAPACITY = 0x14000
+OVERLAY_CAPACITY = 0x18000
 OVERLAY_HEADER_SIZE = 16
 OVERLAY_MAGIC = b"ROVL"
 USB_OVERLAY_OFFSET = 0x059000
@@ -78,7 +77,11 @@ def glyph_regions(limit=IMAGE_LIMIT):
 
 
 GLYPH_REGIONS = glyph_regions()
-CODE_LIMIT = OVERLAY_BASE
+CODE_LIMIT = 0x03098000
+RAM_END = 0x030A0000
+POOL_BLOCK = 512
+POOL_LEAST_GLYPHS = 48
+POOL_FRAME = 5 * 13 + 2 * 49 + 15 + 9
 DATA_BASE = 0x03004000
 ENTRY_SP = DATA_BASE
 VECTOR_SIZE = 8
@@ -452,23 +455,33 @@ def firmware_from_elf(elf):
                     constants_address=constants.address if constants is not None else 0)
 
 
-def overlay_from_elf(elf, zeroed=False):
+def blocks(size):
+    return round_up(size, POOL_BLOCK) // POOL_BLOCK
+
+
+def overlay_from_elf(elf):
     sections = elf_sections(elf)
     overlay = sections.get(".overlay")
-    if overlay is None or overlay.address != OVERLAY_BASE:
-        raise ImageError(f"the overlay ELF needs an .overlay section at {OVERLAY_BASE:#010x}")
-    allowed = {".overlay", ".bss"} if zeroed else {".overlay"}
+    if (overlay is None or overlay.address % POOL_BLOCK
+            or overlay.address + round_up(overlay.size, POOL_BLOCK) != RAM_END):
+        raise ImageError(f"the overlay ELF needs an .overlay section that ends at {RAM_END:#010x}")
     stray = [name for name, section in sections.items()
-             if section.flags & SHF_ALLOC and section.size and name not in allowed]
+             if section.flags & SHF_ALLOC and section.size and name != ".overlay"]
     if stray:
-        raise ImageError("the overlay may only hold code and constants: " + ", ".join(sorted(stray)))
-    bss = sections.get(".bss")
-    if zeroed and bss is not None and bss.size:
-        if bss.kind != SHT_NOBITS or bss.address < OVERLAY_BASE + overlay.size:
-            raise ImageError("the overlay's .bss must be zeroed memory after its code")
-        if bss.address + bss.size > OVERLAY_BASE + OVERLAY_CAPACITY:
-            raise ImageError(f"the overlay and its .bss must fit {OVERLAY_CAPACITY:#x} bytes")
+        raise ImageError("the overlay may only hold one section: " + ", ".join(sorted(stray)))
     return overlay.content
+
+
+def check_pool(code, overlays):
+    """Room in the pool after the code, in blocks: for the tightest frame and beside each overlay."""
+    pool = (RAM_END - round_up(CODE_BASE + len(code), POOL_BLOCK)) // POOL_BLOCK
+    needs = {"the tightest frame": POOL_FRAME}
+    needs.update({name: blocks(len(overlay)) for name, overlay in overlays.items()})
+    for name, need in needs.items():
+        if need + POOL_LEAST_GLYPHS > pool:
+            raise ImageError(f"{name} needs {need} blocks and the glyphs {POOL_LEAST_GLYPHS}, "
+                             f"but the code leaves {pool}")
+    return pool
 
 
 def elf_symbols(elf):
@@ -550,9 +563,9 @@ def parse_arguments(argv):
                         help="device ELF with .code at 0x03050000 and .data at 0x03004000")
     parser.add_argument("--build-tag", help="defaults to the short git commit, + when dirty")
     parser.add_argument("--date", type=parse_date, help="YYYY-MM-DD; defaults to today")
-    parser.add_argument("--overlay", type=Path, help="rescan overlay ELF linked at 0x03081000")
+    parser.add_argument("--overlay", type=Path, help="rescan overlay ELF")
     parser.add_argument("--usb-overlay", type=Path,
-                        help="USB and update overlay ELF linked at 0x03081000")
+                        help="USB overlay ELF")
     parser.add_argument("--assets", type=Path, help="built-in UI assets binary for the RAST slot")
     parser.add_argument("--core1-mp3", type=Path, help="core 1 MP3 program, a raw binary")
     parser.add_argument("--core1-flac", type=Path, help="core 1 FLAC program, a raw binary")
@@ -587,11 +600,14 @@ def main(argv=None):
         if arguments.usb_overlay:
             usb_overlay_elf = arguments.usb_overlay.read_bytes()
             check_overlay_copies(main_elf, usb_overlay_elf, "USB overlay")
-            usb_overlay = overlay_from_elf(usb_overlay_elf, zeroed=True)
+            usb_overlay = overlay_from_elf(usb_overlay_elf)
         if arguments.fit_overlay:
             fit_overlay_elf = arguments.fit_overlay.read_bytes()
             check_overlay_copies(main_elf, fit_overlay_elf, "equaliser fit overlay")
             fit_overlay = overlay_from_elf(fit_overlay_elf)
+        pool = check_pool(firmware.code, {"the rescan overlay": overlay,
+                                          "the USB overlay": usb_overlay,
+                                          "the equaliser fit overlay": fit_overlay})
         assets = arguments.assets.read_bytes() if arguments.assets else b""
         core1_mp3 = arguments.core1_mp3.read_bytes() if arguments.core1_mp3 else b""
         core1_flac = arguments.core1_flac.read_bytes() if arguments.core1_flac else b""
@@ -611,7 +627,7 @@ def main(argv=None):
         write_file(arguments.uf2, pack_uf2(image))
     print(f"wrote {arguments.output} ({build_tag}): "
           f"code {len(firmware.code):,} bytes, constants {len(firmware.constants):,} bytes, "
-          f"overlay {len(overlay):,} bytes, "
+          f"pool {pool} blocks, overlay {len(overlay):,} bytes, "
           f"assets {len(assets):,} bytes, "
           f"USB overlay {len(usb_overlay):,} bytes, "
           f"core 1 MP3 {len(core1_mp3):,} bytes, "

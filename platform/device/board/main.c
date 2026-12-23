@@ -111,6 +111,7 @@ static void run_usb_session(void)
     UsbStorageOutcome outcome = {.cable_back = false, .card_changed = false};
     if (usb != NULL) {
         outcome = usb->storage(usb_session_shared());
+        hal_system_drop_code();
     }
     if (outcome.card_changed) {
         storage_reset();
@@ -132,6 +133,7 @@ static void run_dac_session(void)
     const UsbOverlayEntry *usb = load_usb_code();
     if (usb != NULL) {
         usb->dac(usb_session_shared());
+        hal_system_drop_code();
     }
     app_wake();
     board_stall_pause(false);

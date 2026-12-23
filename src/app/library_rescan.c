@@ -200,6 +200,7 @@ RescanOutcome library_rescan_run(LibraryStore *store, const FolderRoles *roles,
     }
     const LibraryScanEntry *entry = hal_system_load_rescan_code();
     if (entry == NULL || entry->magic != LIBRARY_SCAN_MAGIC) {
+        hal_system_drop_code();
         outcome.result = SCAN_NO_CODE;
         return outcome;
     }
@@ -233,6 +234,7 @@ RescanOutcome library_rescan_run(LibraryStore *store, const FolderRoles *roles,
     };
     run_passes(entry, &job, &outcome);
     hal_system_return_scratch();
+    hal_system_drop_code();
     hal_input_drop_presses();
     return outcome;
 }

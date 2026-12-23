@@ -1,5 +1,6 @@
 #include "fake_hal.h"
 
+#include "gfx/pool.h"
 #include "hal/system.h"
 
 #include "hal/audio.h"
@@ -14,7 +15,6 @@
 #include "library/covers.h"
 #include "library/library_scan.h"
 #include "themes/builtin_themes.h"
-#include "ui/cover_flow.h"
 #include "ui/rippl_logo.h"
 #include <stdlib.h>
 #include <string.h>
@@ -22,6 +22,7 @@
 enum {
     TRANSITION_CAPACITY = 16,
     FAKE_THEME_MEMORY_WORDS = HAL_THEME_MEMORY_BYTES / sizeof(uint32_t),
+    FAKE_POOL_BYTES = 265 * POOL_BLOCK_BYTES,
     FILE_CAPACITY = 64,
     DIR_CAPACITY = 128,
     WRITTEN_CAPACITY = 4096,
@@ -156,7 +157,6 @@ typedef struct FakeHal {
     int opens[FILE_CAPACITY];
     int open_file_limit;
     bool builtin_themes_missing;
-    bool scene_memory_missing;
 } FakeHal;
 
 static FakeHal fake;
@@ -164,7 +164,6 @@ static uint32_t theme_memory[FAKE_THEME_MEMORY_WORDS];
 static uint32_t theme_file[HAL_THEME_FILE_BYTES / sizeof(uint32_t)];
 static uint32_t asset_memory[HAL_THEME_ASSET_BYTES / sizeof(uint32_t)];
 static uint32_t asset_wipes;
-static uint32_t scene_wipes;
 
 static uint32_t file_reads;
 
@@ -182,6 +181,7 @@ void fake_hal_reset(void)
     }
     fake = (FakeHal){0};
     memset(theme_memory, 0, sizeof theme_memory);
+    fake_hal_set_pool(true);
     fake.audio.jack = HAL_AUDIO_JACK_SINGLE_ENDED;
     fake.audio.status.idle = true;
     hal_system_set_power_savings(HAL_SAVINGS_DEFAULT);
@@ -1294,31 +1294,6 @@ uint32_t hal_system_theme_asset_wipes(void)
     return asset_wipes;
 }
 
-void *hal_system_scene_memory(uint32_t *size)
-{
-    static uint32_t memory[HAL_SCENE_MEMORY_BYTES / sizeof(uint32_t)];
-    *size = fake.scene_memory_missing ? 0 : sizeof memory;
-    return fake.scene_memory_missing ? NULL : memory;
-}
-
-uint32_t hal_system_scene_wipes(void)
-{
-    return scene_wipes;
-}
-
-void fake_hal_wipe_scene_memory(void)
-{
-    uint32_t size = 0;
-    uint8_t *memory = hal_system_scene_memory(&size);
-    memset(memory, 0, size);
-    scene_wipes++;
-}
-
-void fake_hal_set_scene_memory(bool present)
-{
-    fake.scene_memory_missing = !present;
-}
-
 void fake_hal_wipe_theme_assets(void)
 {
     memset(asset_memory, 0, sizeof asset_memory);
@@ -1453,6 +1428,10 @@ bool hal_file_write_at(const char *path, uint32_t offset, const void *bytes, uin
     }
     fake.now_ms += fake.milliseconds_per_write;
     return true;
+}
+
+void hal_system_drop_code(void)
+{
 }
 
 void fake_hal_set_reserve_result(HalReserveResult result)
@@ -1611,12 +1590,7 @@ HalFitState hal_system_fit_poll(EqualizerFit *candidate, bool *found)
     return HAL_FIT_FAILED;
 }
 
-enum {
-    FAKE_COVER_CACHE_BYTES = (COVER_FLOW_MAX_VISIBLE * COVER_HALF_PIXELS + COVER_FULL_PIXELS) * 2
-};
-
 static uint32_t cover_scratch[HAL_COVER_SCRATCH_BYTES / 4];
-static uint32_t cover_cache[(FAKE_COVER_CACHE_BYTES + 3) / 4];
 
 void *hal_system_cover_scratch(uint32_t *size)
 {
@@ -1624,15 +1598,23 @@ void *hal_system_cover_scratch(uint32_t *size)
     return cover_scratch;
 }
 
-void *hal_system_cover_cache(uint32_t *size)
+static uint64_t pool[FAKE_POOL_BYTES / sizeof(uint64_t)];
+
+void *hal_system_pool(uint32_t *size)
 {
-    *size = (uint32_t)sizeof cover_cache;
-    return cover_cache;
+    *size = sizeof pool;
+    return pool;
 }
 
-uint32_t hal_system_scratch_wipes(void)
+void fake_hal_set_pool(bool present)
 {
-    return 0;
+    pool_start(pool, present ? sizeof pool : 0);
+}
+
+void fake_hal_wipe_pool(void)
+{
+    memset(pool, 0xA5, sizeof pool);
+    pool_start(pool, sizeof pool);
 }
 
 const uint8_t *hal_system_asset(HalAsset asset)

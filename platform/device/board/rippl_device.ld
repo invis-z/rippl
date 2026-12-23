@@ -3,9 +3,7 @@ ENTRY(device_reset)
 MEMORY
 {
     DATA_RAM (rw) : ORIGIN = 0x03004000, LENGTH = 0x4C000
-    CODE_RAM (rx) : ORIGIN = 0x03050000, LENGTH = 0x31000
-    OVERLAY_RAM (rw) : ORIGIN = 0x03081000, LENGTH = 0x14000
-    GLYPH_RAM (rw) : ORIGIN = 0x03095000, LENGTH = 0xB000
+    UPPER_RAM (rwx) : ORIGIN = 0x03050000, LENGTH = 0x50000
 }
 
 SECTIONS
@@ -16,7 +14,10 @@ SECTIONS
         *(.text .text.*)
         . = ALIGN(4);
         device_code_end = .;
-    } > CODE_RAM
+    } > UPPER_RAM
+
+    device_pool_start = ALIGN(device_code_end, 512);
+    device_pool_end = ORIGIN(UPPER_RAM) + LENGTH(UPPER_RAM);
 
     .data :
     {
@@ -58,18 +59,6 @@ SECTIONS
         device_constants_end = .;
     } > DATA_RAM
 
-    .overlay_ram (NOLOAD) :
-    {
-        *(.overlay_ram .overlay_ram.*)
-        . = ALIGN(4);
-    } > OVERLAY_RAM
-
-    .glyph_ram (NOLOAD) :
-    {
-        *(.glyph_ram .glyph_ram.*)
-        . = ALIGN(4);
-    } > GLYPH_RAM
-
     .comment 0 : { *(.comment) }
     .ARM.attributes 0 : { *(.ARM.attributes) }
 
@@ -83,3 +72,4 @@ SECTIONS
 ASSERT(ADDR(.code) == 0x03050000, "the code vector table must be at 0x03050000")
 ASSERT(ADDR(.data) == 0x03004000, ".data must start at 0x03004000")
 ASSERT(SIZEOF(.data) == 0, "nothing may be in .data: make initialised globals const")
+ASSERT(device_code_end <= 0x03098000, "rippl-boot runs from 0x03098000 while it loads the code")

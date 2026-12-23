@@ -5,6 +5,7 @@ add_library(rippl_gfx STATIC
     font_pack.c
     frame_diff.c
     image.c
+    pool.c
     rect.c
     strip_cache.c
     strip_renderer.c
@@ -12,7 +13,7 @@ add_library(rippl_gfx STATIC
 )
 target_include_directories(rippl_gfx PUBLIC include)
 if(CMAKE_CROSSCOMPILING)
-    set_source_files_properties(font_pack.c strip_cache.c PROPERTIES COMPILE_OPTIONS -Os)
+    set_source_files_properties(font_pack.c pool.c strip_cache.c PROPERTIES COMPILE_OPTIONS -Os)
 endif()
 target_link_libraries(rippl_gfx
     PUBLIC rippl_core

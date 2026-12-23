@@ -33,8 +33,8 @@ static void without_covers_every_cover_is_missing(void)
     cover_cache_open(&cache, fixture_library_open(&fixture), &store);
     CHECK(!cache.available);
     Image image;
-    cover_cache_load_half(&cache, 0, RED_ALBUM);
-    CHECK_EQUAL(COVER_MISSING, cover_cache_half(&cache, 0, RED_ALBUM, &image));
+    cover_cache_load_half(&cache, RED_ALBUM);
+    CHECK_EQUAL(COVER_MISSING, cover_cache_half(&cache, RED_ALBUM, &image));
 }
 
 static void without_covers_loading_reads_nothing_from_the_library(void)
@@ -44,7 +44,7 @@ static void without_covers_loading_reads_nothing_from_the_library(void)
     cover_cache_open(&cache, fixture_library_open(&fixture), &store);
     fixture.memory.reads = 0;
     cover_cache_load_full(&cache, RED_ALBUM);
-    cover_cache_load_half(&cache, 0, RED_ALBUM);
+    cover_cache_load_half(&cache, RED_ALBUM);
     CHECK(!cover_cache_has_cover(&cache, RED_ALBUM));
     CHECK_EQUAL(0, fixture.memory.reads);
 }
@@ -64,7 +64,7 @@ static void an_unloaded_cover_is_empty(void)
     CoverCache *covers = cache_with_covers();
     Image image;
     CHECK(covers->available);
-    CHECK_EQUAL(COVER_EMPTY, cover_cache_half(covers, 0, RED_ALBUM, &image));
+    CHECK_EQUAL(COVER_EMPTY, cover_cache_half(covers, RED_ALBUM, &image));
     CHECK_EQUAL(COVER_EMPTY, cover_cache_full(covers, RED_ALBUM, &image));
 }
 
@@ -72,11 +72,11 @@ static void a_loaded_half_cover_has_its_pixels(void)
 {
     CoverCache *covers = cache_with_covers();
     Image image;
-    CHECK(cover_cache_load_half(covers, 3, BLUE_ALBUM));
-    CHECK_EQUAL(COVER_LOADED, cover_cache_half(covers, 3, BLUE_ALBUM, &image));
+    CHECK(cover_cache_load_half(covers, BLUE_ALBUM));
+    CHECK_EQUAL(COVER_LOADED, cover_cache_half(covers, BLUE_ALBUM, &image));
     CHECK_EQUAL(COVER_HALF_SIZE, image.width);
     CHECK_EQUAL(BLUE, image.pixels[0]);
-    CHECK(!cover_cache_load_half(covers, 3, BLUE_ALBUM));
+    CHECK(!cover_cache_load_half(covers, BLUE_ALBUM));
 }
 
 static void a_loaded_full_cover_has_its_pixels(void)
@@ -94,18 +94,17 @@ static void an_album_without_art_is_missing(void)
 {
     CoverCache *covers = cache_with_covers();
     Image image;
-    CHECK(cover_cache_load_half(covers, 1, BARE_ALBUM));
-    CHECK_EQUAL(COVER_MISSING, cover_cache_half(covers, 1, BARE_ALBUM, &image));
+    CHECK(cover_cache_load_half(covers, BARE_ALBUM));
+    CHECK_EQUAL(COVER_MISSING, cover_cache_half(covers, BARE_ALBUM, &image));
 }
 
-static void a_position_reuses_the_slot_of_one_a_window_away(void)
+static void opening_a_library_forgets_the_covers_of_the_last(void)
 {
     CoverCache *covers = cache_with_covers();
     Image image;
-    cover_cache_load_half(covers, 0, RED_ALBUM);
-    cover_cache_load_half(covers, COVER_CACHE_SLOTS, BLUE_ALBUM);
-    CHECK_EQUAL(COVER_EMPTY, cover_cache_half(covers, 0, RED_ALBUM, &image));
-    CHECK_EQUAL(COVER_LOADED, cover_cache_half(covers, COVER_CACHE_SLOTS, BLUE_ALBUM, &image));
+    cover_cache_load_half(covers, RED_ALBUM);
+    cover_cache_open(covers, fixture_library_open(&fixture), &store);
+    CHECK_EQUAL(COVER_EMPTY, cover_cache_half(covers, RED_ALBUM, &image));
 }
 
 int main(void)
@@ -118,7 +117,7 @@ int main(void)
         TEST_CASE(a_loaded_half_cover_has_its_pixels),
         TEST_CASE(a_loaded_full_cover_has_its_pixels),
         TEST_CASE(an_album_without_art_is_missing),
-        TEST_CASE(a_position_reuses_the_slot_of_one_a_window_away),
+        TEST_CASE(opening_a_library_forgets_the_covers_of_the_last),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

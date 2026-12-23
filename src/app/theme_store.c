@@ -7,6 +7,7 @@
 #include "core/text.h"
 #include "core/volume_path.h"
 #include "default_theme.h"
+#include "gfx/pool.h"
 #include "hal/storage.h"
 #include "hal/system.h"
 #include "np_faces/scene.h"
@@ -16,20 +17,8 @@ enum {
     SUFFIX_BYTES = 11,
     CASE_BIT = 0x20,
     NO_BUILTIN = -1,
-    SCENE_MAGIC = 0x4E435352,
+    SCENES_MOST_BYTES = 6144,
     WORD_BYTES = 4
-};
-
-typedef struct SceneStamp {
-    uint32_t magic;
-    uint32_t wipes;
-    uint32_t revision;
-    ThemePackageScene scenes[THEME_SCENE_COUNT];
-} SceneStamp;
-
-enum {
-    SCENE_HEADER_BYTES = (sizeof(SceneStamp) + WORD_BYTES - 1) / WORD_BYTES * WORD_BYTES,
-    SCENE_SPARE_BYTES = SCENE_HEADER_BYTES + SCENE_WORK_BYTES
 };
 
 const char THEME_STORE_FOLDER[] = "/" VOLUME_INTERNAL_NAME "/Themes";
@@ -305,26 +294,45 @@ static bool read_scene(ThemeSource *source, ThemePackageScene scene, uint8_t *ro
                           crc32_ieee(room, bytes) == scene.checksum);
 }
 
-static bool load_scenes(ThemeMemory *block, uint8_t *memory, uint32_t size)
+static uint32_t scenes_id(const ThemePackage *package)
 {
-    SceneStamp *stamp = (SceneStamp *)(void *)memory;
-    uint8_t *room = memory + SCENE_HEADER_BYTES;
-    ThemePackageScene first = block->package.scene;
-    ThemePackageScene second = block->package.home_scene;
+    uint32_t checksums[2] = {package->scene.checksum, package->home_scene.checksum};
+    return crc32_ieee(checksums, sizeof checksums);
+}
+
+static uint32_t scenes_bytes(const ThemePackage *package)
+{
+    return section_bytes(package->scene) + section_bytes(package->home_scene);
+}
+
+static bool load_scenes(ThemeMemory *block, uint8_t *item)
+{
+    uint8_t *room = item + SCENE_WORK_BYTES;
     ThemeSource source;
-    stamp->magic = 0;
-    if (section_bytes(first) + section_bytes(second) > size - SCENE_SPARE_BYTES ||
-        !open_worn(block, &source)) {
+    if (!open_worn(block, &source)) {
         return false;
     }
-    bool loaded = read_scene(&source, first, room) &&
-                  read_scene(&source, second, room + section_bytes(first));
+    bool loaded =
+        read_scene(&source, block->package.scene, room) &&
+        read_scene(&source, block->package.home_scene, room + section_bytes(block->package.scene));
     close_source(&source);
-    if (loaded) {
-        *stamp =
-            (SceneStamp){SCENE_MAGIC, hal_system_scene_wipes(), block->revision, {first, second}};
-    }
     return loaded;
+}
+
+void theme_store_get_scenes(void)
+{
+    ThemeMemory *block = memory();
+    if (block == NULL || !block->active || scenes_bytes(&block->package) == 0 ||
+        scenes_bytes(&block->package) > SCENES_MOST_BYTES) {
+        return;
+    }
+    uint32_t id = scenes_id(&block->package);
+    bool there = false;
+    uint8_t *room =
+        pool_get(POOL_SCENES, id, scenes_bytes(&block->package) + SCENE_WORK_BYTES, &there);
+    if (!there && room != NULL && !load_scenes(block, room)) {
+        pool_release(POOL_SCENES, id);
+    }
 }
 
 bool theme_store_scene_whole_screen(int which)
@@ -352,26 +360,17 @@ bool theme_store_scene_landscape(int which)
 bool theme_store_scene(int which, SceneCode *code, const ThemeColors **chrome)
 {
     ThemeMemory *block = memory();
-    uint32_t size = 0;
-    uint8_t *place = theme_store_has_scene(which) ? hal_system_scene_memory(&size) : NULL;
-    if (place == NULL || size <= SCENE_SPARE_BYTES) {
+    uint8_t *item =
+        theme_store_has_scene(which) ? pool_find(POOL_SCENES, scenes_id(&block->package)) : NULL;
+    if (item == NULL) {
         return false;
     }
-    const SceneStamp *stamp = (const SceneStamp *)(const void *)place;
-    bool current = stamp->magic == SCENE_MAGIC && stamp->wipes == hal_system_scene_wipes() &&
-                   stamp->revision == block->revision &&
-                   stamp->scenes[0].checksum == block->package.scene.checksum &&
-                   stamp->scenes[1].checksum == block->package.home_scene.checksum;
-    if (!current && !load_scenes(block, place, size)) {
-        return false;
-    }
-    ThemePackageScene scene = stamp->scenes[which == THEME_SCENE_HOME];
-    const uint8_t *section = place + SCENE_HEADER_BYTES +
-                             (which == THEME_SCENE_HOME ? section_bytes(stamp->scenes[0]) : 0);
+    ThemePackageScene scene = scene_slot(&block->package, which);
+    const uint8_t *section = item + SCENE_WORK_BYTES +
+                             (which == THEME_SCENE_HOME ? section_bytes(block->package.scene) : 0);
     bool tinted = (scene.flags & THEME_SCENE_CHROME) != 0;
     *chrome = tinted ? (const ThemeColors *)(const void *)section : NULL;
     section += tinted ? THEME_SCENE_CHROME_BYTES : 0;
-    uint32_t work_at = (size - SCENE_WORK_BYTES) / WORD_BYTES * WORD_BYTES;
     void *cache = NULL;
     uint32_t cache_size = 0;
     uint32_t cache_stamp = 0;
@@ -384,7 +383,7 @@ bool theme_store_scene(int which, SceneCode *code, const ThemeColors **chrome)
                         scene.code_bytes,
                         (const char *)section + scene.code_bytes,
                         scene.string_bytes,
-                        place + work_at,
+                        item,
                         SCENE_WORK_BYTES,
                         cache,
                         cache_size,

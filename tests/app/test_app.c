@@ -3691,12 +3691,12 @@ static void cassette_player_writes_landscape_in_steady_portrait_and_restores_on_
                 CHECK_EQUAL(landscape[y][x], fake_hal_pixel(px, py));
             }
         }
-        fake_hal_set_scene_memory(false);
+        fake_hal_set_pool(false);
         fake_hal_audio_set_position(SHOT_POSITION_MS + NP_FACE_SMOOTH_TICK_MS);
         wait_ms(NP_FACE_SMOOTH_TICK_MS);
         step();
         CHECK_EQUAL(ROTATIONS[i], fake_hal_display_write_rotation());
-        fake_hal_set_scene_memory(true);
+        fake_hal_set_pool(true);
         fake_hal_audio_set_position(SHOT_POSITION_MS + 1000);
         wait_ms(1000);
         step();
@@ -4276,10 +4276,10 @@ static void a_theme_with_a_scene_draws_now_playing_with_it(void)
     start_wearing_a_scene();
     CHECK(title_is("Now Playing"));
     CHECK(area_shows((Rect){33, 8, 253, 20}, COLOR_RGB(40, 32, 32)));
-    fake_hal_wipe_scene_memory();
+    fake_hal_wipe_pool();
     wait_ms(KEY_HOLD_MS);
     CHECK(area_shows((Rect){33, 8, 253, 20}, COLOR_RGB(40, 32, 32)));
-    fake_hal_set_scene_memory(false);
+    fake_hal_set_pool(false);
     wait_ms(1500);
     CHECK(!area_shows((Rect){33, 8, 253, 20}, COLOR_RGB(40, 32, 32)));
     CHECK_EQUAL(worn_colors()->header_top, fake_hal_pixel(2, 0));

@@ -14,11 +14,9 @@ from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 
-CODE_WINDOW = 0x31000
+UPPER_RAM = 0x50000
+POOL_BLOCK = 512
 DATA_WINDOW = 0x4C000
-OVERLAY_CAPACITY = 0x14000
-GLYPH_CAPACITY = 0xB000
-USB_OVERLAY_IMAGE_CAPACITY = 0x10000
 CODE_SECTIONS = (".code",)
 CONSTANT_SECTIONS = (".constants",)
 RAM_SECTIONS = (".data", ".bss", ".noinit")
@@ -184,21 +182,14 @@ def summary(device_map, overlay_map=None, usb_overlay_map=None):
     code = sizes.get(".code", 0)
     data = {label: sum(sizes.get(name, 0) for name in names) for label, names in DATA_PARTS}
     parts = ", ".join(f"{label} {size:,}" for label, size in data.items() if size)
-    lines = [limit_line("CODE_RAM", code, CODE_WINDOW),
+    pool = (UPPER_RAM - code) // POOL_BLOCK
+    lines = [f"code: {code:,} bytes, leaving a pool of {pool} blocks ({pool * POOL_BLOCK:,} bytes)",
              limit_line("DATA_RAM", sum(data.values()), DATA_WINDOW), f"  {parts}"]
-    if ".overlay_ram" in sizes:
-        lines.append(limit_line("OVERLAY_RAM (.overlay_ram)", sizes[".overlay_ram"], OVERLAY_CAPACITY))
-    if ".glyph_ram" in sizes:
-        lines.append(limit_line("GLYPH_RAM", sizes[".glyph_ram"], GLYPH_CAPACITY))
-    if overlay_map is not None:
-        overlay = output_sizes(overlay_map).get(".overlay", 0)
-        lines.append(limit_line("rescan overlay", overlay, OVERLAY_CAPACITY))
-    if usb_overlay_map is not None:
-        usb = output_sizes(usb_overlay_map)
-        code = usb.get(".overlay", 0)
-        lines.append(limit_line("USB overlay code", code, USB_OVERLAY_IMAGE_CAPACITY))
-        lines.append(limit_line("USB overlay code + .bss", code + usb.get(".bss", 0),
-                                OVERLAY_CAPACITY))
+    for label, overlay_text in (("rescan", overlay_map), ("USB", usb_overlay_map)):
+        if overlay_text is not None:
+            size = output_sizes(overlay_text).get(".overlay", 0)
+            blocks = (size + POOL_BLOCK - 1) // POOL_BLOCK
+            lines.append(f"{label} overlay: {size:,} bytes, {blocks} blocks")
     return lines
 
 

@@ -21,9 +21,7 @@ A map of the Echo Mini hardware Rippl drives, for reading `platform/device`. Mos
 |---|---|---|
 | `0x03000000`–`0x03004000` | 16 KB | Core 0 stack |
 | `0x03004000`–`0x03050000` | 304 KB | `DATA_RAM`: state (`.bss` and `.noinit`), DMA and UI buffers (audio ring, display strips, cover scratch, theme assets), the active language pack (16 KB) and every constant (`.rodata`: tables, strings, small fonts). One pool: each part takes what it needs and the rest is free |
-| `0x03050000`–`0x03081000` | 196 KB | `CODE_RAM`: all permanent Core 0 code, and nothing else |
-| `0x03081000`–`0x03095000` | 80 KB | `OVERLAY_RAM`: reloadable caches (`CoverCache` pixels, FLAC header decoder, theme scene) during playback; modal overlays (`RESCAN`, `USB`, `FIT`) execute here while playback is stopped |
-| `0x03095000`–`0x030A0000` | 44 KB | `GLYPH_RAM`: dynamic glyph cache (43 KB evictable cache, then a 1 KB table and sector buffer). rippl-boot's Stage 2 runs in `0x03098000`–`0x030A0000` while it loads the image, so no load segment may reach it; the glyph cache is only filled after start |
+| `0x03050000`–`0x030A0000` | 320 KB | All permanent Core 0 code, then the shared pool in what is left (261 blocks of 512 bytes) |
 | `0x01000000`–`0x0105FFFF` | 384 KB | Core 1 RAM; rescan scratch while playback is stopped |
 
 ### Two banks of Core 0 RAM
@@ -34,7 +32,32 @@ Core 0's RAM is two blocks of 320 KB, below and above `0x03050000`, each with on
 - **The DMA controller reaches both blocks** at about 305 MB/s (2.6 cycles a word).
 - **Core 0 always goes first.** A tight loop running from the block that DMA is reading or writing can stop it completely. With the code in the other block, DMA runs at full speed and costs the loop at most 2.6%.
 
-So `0x03050000` is a wall: code stays above it, and the stack, state, constants and every DMA buffer below. The linker script gives each side its own region, so the build fails if either outgrows its block. The one exception is the USB overlay, whose code and buffers share the upper block: playback is stopped then, and its card transfers are far slower than what is left for DMA.
+So `0x03050000` is a wall: code stays above it, and the stack, state, constants and every DMA buffer below. The linker script gives each side its own region, so the build fails if either outgrows its block. rippl-boot's Stage 2 runs in `0x03098000`–`0x030A0000` while it loads the image, so the code must end before that; the pool is only used after start. The one exception to the wall is the USB overlay, whose code and buffers share the upper block: playback is stopped then, and its card transfers are far slower than what is left for DMA.
+
+### The shared pool
+
+Everything that can be read again from storage shares the RAM between the end of the code and the end of the upper block (`src/gfx/pool.c`), in 512-byte blocks:
+
+| Item | Blocks |
+|---|---|
+| Small cover (56 × 56) | 13 |
+| Large cover (112 × 112) | 49 |
+| Both scenes of the theme, and their working memory | 15 |
+| FLAC header buffer, while a song opens | 9 |
+| Rescan, USB or EQ fit overlay | 158, 80 or 28 |
+| A page of glyphs | 2 |
+
+```
+[code][covers, scenes][  glyphs, FLAC buffer, free  ][overlay]
+```
+
+- **Items are shared.** A screen asks for a cover by its album; if it is there, everyone gets the same one. An item is held as long as it was asked for or drawn in the last step of the main loop. After that its blocks are free, but its content stays until they are needed.
+- **Glyphs take every free block,** in 1 KB pages of ten 12 px or six 16 px characters. When they are full, the character or page that wasn't drawn for the longest time goes first. When the pages shrink, the ones used last are kept.
+- **Nothing moves during a frame.** Screens get their covers and scenes while they update. Gaps close by moving items down before the next one is added, and drawing looks the address up each time.
+- **The FLAC header buffer only takes glyph pages,** because the next song can open between two strips of a frame.
+- **Overlays end where the RAM does,** at an address the linker works out from their size.
+
+The build fails if the pool can't hold the tightest frame, the slide between Cover Flow and Now Playing with two different albums, or an overlay, each next to at least 48 blocks of glyphs.
 
 ## Display
 

@@ -3,16 +3,14 @@
 
 #include "core/wall_clock.h"
 #include "hal/system.h"
-#include "library/covers.h"
 #include "library/library_scan.h"
 #include "themes/builtin_themes.h"
-#include "ui/cover_flow.h"
 #include "ui/rippl_logo.h"
 
 enum {
     BOOT_CLOCK_MHZ = 24,
     SIM_THEME_MEMORY_WORDS = HAL_THEME_MEMORY_BYTES / sizeof(uint32_t),
-    SIM_SCENE_MEMORY_WORDS = HAL_SCENE_MEMORY_BYTES / sizeof(uint32_t),
+    SIM_POOL_BYTES = 265 * 512,
     BUILD_YEAR_DIVISOR = 10000,
     BUILD_MONTH_DIVISOR = 100
 };
@@ -115,6 +113,10 @@ HalFitState hal_system_fit_poll(EqualizerFit *candidate, bool *found)
     return HAL_FIT_FAILED;
 }
 
+void hal_system_drop_code(void)
+{
+}
+
 void *hal_system_borrow_scratch(uint32_t *size)
 {
     static uint8_t scratch[384 * 1024];
@@ -163,18 +165,6 @@ uint32_t hal_system_theme_asset_wipes(void)
     return 0;
 }
 
-void *hal_system_scene_memory(uint32_t *size)
-{
-    static uint32_t memory[SIM_SCENE_MEMORY_WORDS];
-    *size = sizeof memory;
-    return memory;
-}
-
-uint32_t hal_system_scene_wipes(void)
-{
-    return 0;
-}
-
 void *hal_system_borrow_listing(uint32_t *size)
 {
     static uint8_t listing[96 * 1024];
@@ -205,12 +195,7 @@ HalStackUsage hal_system_stack_usage(void)
     return (HalStackUsage){.used = 0, .capacity = 0};
 }
 
-enum {
-    SIM_COVER_CACHE_BYTES = (COVER_FLOW_MAX_VISIBLE * COVER_HALF_PIXELS + COVER_FULL_PIXELS) * 2
-};
-
 static uint32_t cover_scratch[HAL_COVER_SCRATCH_BYTES / 4];
-static uint32_t cover_cache[(SIM_COVER_CACHE_BYTES + 3) / 4];
 
 void *hal_system_cover_scratch(uint32_t *size)
 {
@@ -218,15 +203,11 @@ void *hal_system_cover_scratch(uint32_t *size)
     return cover_scratch;
 }
 
-void *hal_system_cover_cache(uint32_t *size)
+void *hal_system_pool(uint32_t *size)
 {
-    *size = (uint32_t)sizeof cover_cache;
-    return cover_cache;
-}
-
-uint32_t hal_system_scratch_wipes(void)
-{
-    return 0;
+    static uint64_t pool[SIM_POOL_BYTES / sizeof(uint64_t)];
+    *size = sizeof pool;
+    return pool;
 }
 
 const uint8_t *hal_system_asset(HalAsset asset)

@@ -43,6 +43,7 @@ rippl_add_unit_test(NAME test_frame_diff SOURCES gfx/test_frame_diff.c LIBRARIES
 rippl_add_unit_test(NAME test_font SOURCES gfx/test_font.c gfx/tiny_font.c LIBRARIES rippl_gfx)
 rippl_add_unit_test(NAME test_text SOURCES gfx/test_text.c gfx/tiny_font.c LIBRARIES rippl_gfx)
 rippl_add_unit_test(NAME test_font_pack SOURCES gfx/test_font_pack.c gfx/tiny_font.c LIBRARIES rippl_gfx)
+rippl_add_unit_test(NAME test_pool SOURCES gfx/test_pool.c LIBRARIES rippl_gfx)
 rippl_add_unit_test(NAME test_fonts SOURCES fonts/test_fonts.c LIBRARIES rippl_fonts)
 
 add_library(rippl_library_fixtures STATIC

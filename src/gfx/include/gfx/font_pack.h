@@ -12,10 +12,10 @@ enum {
     FONT_PACK_ENTRY_BYTES = 12,
     FONT_PACK_ENTRIES_PER_SECTOR = 42,
     FONT_PACK_SECTOR_BYTES = 512,
-    FONT_PACK_MAX_DIRECTORY = 320,
-    FONT_PACK_MAX_BITMAP = 144,
-    FONT_PACK_MAX_LARGE_BITMAP = 768,
-    FONT_PACK_WAYS = 4,
+    FONT_PACK_DIRECTORY_SECTORS = 1280,
+    FONT_PACK_PAGE_BYTES = 1024,
+    FONT_PACK_MAX_PAGES = 136,
+    FONT_PACK_MAX_BITMAP = 768,
     FONT_PACK_VERSION = 1
 };
 
@@ -24,8 +24,11 @@ typedef struct FontPackReader {
     void *context;
 } FontPackReader;
 
-uint32_t font_pack_attach(FontPackReader reader, void *memory, size_t bytes);
+void font_pack_attach(FontPackReader reader);
 void font_pack_detach(void);
+void font_pack_use_pages(void *base, uint32_t first, uint32_t end);
+void font_pack_next_frame(void);
+bool font_pack_was_full(void);
 void font_pack_forget(void);
 const Glyph *font_pack_find(uint32_t face, uint32_t codepoint);
 const Glyph *font_pack_find_levels(uint32_t face, uint32_t codepoint, uint8_t levels);

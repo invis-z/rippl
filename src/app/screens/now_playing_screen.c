@@ -1002,6 +1002,7 @@ void now_playing_sync_face(NowPlayingScreen *now_playing)
 {
     SceneCode scene;
     const ThemeColors *chrome = NULL;
+    theme_store_get_scenes();
     now_playing->screen.full_screen = theme_store_scene_whole_screen(THEME_SCENE_NOW_PLAYING) &&
                                       scene_of(now_playing, &scene, &chrome) != NULL;
 }

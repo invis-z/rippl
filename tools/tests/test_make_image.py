@@ -464,17 +464,40 @@ class OverlayTest(unittest.TestCase):
         with self.assertRaises(make_image.ImageError):
             build(overlay=self.overlay(bytes(make_image.OVERLAY_CAPACITY)))
 
+    def overlay_elf(self, content, address=None, extra=()):
+        end = 0x030A0000
+        place = end - make_image.round_up(len(content), 512) if address is None else address
+        return elf_file([(".overlay", SHT_PROGBITS, SHF_ALLOC, place, content, len(content)),
+                         *extra])
+
     def test_the_overlay_comes_from_its_elf_section(self):
         content = self.overlay(b"\x01\x02\x03\x04")
-        elf = elf_file([(".overlay", SHT_PROGBITS, SHF_ALLOC, 0x03081000, content, len(content))])
-        self.assertEqual(content, make_image.overlay_from_elf(elf))
+        self.assertEqual(content, make_image.overlay_from_elf(self.overlay_elf(content)))
 
-    def test_an_overlay_elf_with_writable_data_is_refused(self):
+    def test_an_overlay_that_does_not_end_where_the_ram_does_is_refused(self):
         content = self.overlay()
-        elf = elf_file([(".overlay", SHT_PROGBITS, SHF_ALLOC, 0x03081000, content, len(content)),
-                        (".data", SHT_PROGBITS, SHF_ALLOC | 1, 0x0307B000, b"\x01", 1)])
+        for address in (0x030A0000 - 1024, 0x030A0000 - 508, 0x03081000):
+            with self.assertRaises(make_image.ImageError):
+                make_image.overlay_from_elf(self.overlay_elf(content, address))
+
+    def test_an_overlay_elf_with_a_second_section_is_refused(self):
+        content = self.overlay()
+        for extra in ((".data", SHT_PROGBITS, SHF_ALLOC | 1, 0x0307B000, b"\x01", 1),
+                      (".bss", SHT_NOBITS, SHF_ALLOC | 1, 0x0307B000, b"", 64)):
+            with self.assertRaises(make_image.ImageError):
+                make_image.overlay_from_elf(self.overlay_elf(content, extra=[extra]))
+
+    def test_the_pool_after_the_code_must_hold_the_tightest_frame(self):
+        most = 0x030A0000 - 0x03050000 - (make_image.POOL_FRAME + 48) * 512
+        self.assertEqual(make_image.POOL_FRAME + 48, make_image.check_pool(bytes(most), {}))
         with self.assertRaises(make_image.ImageError):
-            make_image.overlay_from_elf(elf)
+            make_image.check_pool(bytes(most + 4), {})
+
+    def test_the_pool_must_hold_each_overlay_beside_the_glyphs(self):
+        code = bytes(0x030A0000 - 0x03050000 - 300 * 512)
+        make_image.check_pool(code, {"the overlay": bytes(252 * 512)})
+        with self.assertRaises(make_image.ImageError):
+            make_image.check_pool(code, {"the overlay": bytes(252 * 512 + 1)})
 
     def test_the_usb_overlay_lands_at_its_own_offset_with_its_own_magic(self):
         parts = firmware(code_tail=b"Uf" * 32)
@@ -498,31 +521,6 @@ class OverlayTest(unittest.TestCase):
     def test_a_usb_overlay_bigger_than_its_space_is_refused(self):
         with self.assertRaises(make_image.ImageError):
             build(usb_overlay=self.overlay(bytes(make_image.USB_OVERLAY_CAPACITY)))
-
-    def test_a_usb_overlay_elf_may_have_zeroed_memory_after_its_code(self):
-        content = self.overlay(b"")
-        bss = (".bss", SHT_NOBITS, SHF_ALLOC | 1, 0x03081000 + len(content), b"", 0x8000)
-        elf = elf_file([(".overlay", SHT_PROGBITS, SHF_ALLOC, 0x03081000, content, len(content)),
-                        bss])
-        self.assertEqual(content, make_image.overlay_from_elf(elf, zeroed=True))
-        with self.assertRaises(make_image.ImageError):
-            make_image.overlay_from_elf(elf)
-
-    def test_zeroed_memory_past_the_window_is_refused(self):
-        content = self.overlay()
-        size = make_image.OVERLAY_CAPACITY - len(content) + 4
-        elf = elf_file([(".overlay", SHT_PROGBITS, SHF_ALLOC, 0x03081000, content, len(content)),
-                        (".bss", SHT_NOBITS, SHF_ALLOC | 1, 0x03081000 + len(content), b"",
-                         size)])
-        with self.assertRaises(make_image.ImageError):
-            make_image.overlay_from_elf(elf, zeroed=True)
-
-    def test_zeroed_memory_over_the_code_is_refused(self):
-        content = self.overlay()
-        elf = elf_file([(".overlay", SHT_PROGBITS, SHF_ALLOC, 0x03081000, content, len(content)),
-                        (".bss", SHT_NOBITS, SHF_ALLOC | 1, 0x03081000, b"", 64)])
-        with self.assertRaises(make_image.ImageError):
-            make_image.overlay_from_elf(elf, zeroed=True)
 
 
 def symbol_elf(symbols):
