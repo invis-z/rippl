@@ -7,13 +7,6 @@ static uint32_t min_of(uint32_t first, uint32_t second)
     return first < second ? first : second;
 }
 
-static void copy_bytes(uint8_t *target, const uint8_t *source, uint32_t length)
-{
-    for (uint32_t index = 0; index < length; index++) {
-        target[index] = source[index];
-    }
-}
-
 static CachedBlock *find_block(BlockCache *cache, uint32_t number)
 {
     for (int index = 0; index < BLOCK_CACHE_BLOCK_COUNT; index++) {
@@ -81,7 +74,7 @@ bool block_cache_read(BlockCache *cache, uint32_t offset, void *buffer, uint32_t
         if (block == NULL) {
             return false;
         }
-        copy_bytes(output, block->bytes + within, chunk);
+        __builtin_memcpy(output, block->bytes + within, chunk);
         output += chunk;
         offset += chunk;
         length -= chunk;
