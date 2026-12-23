@@ -21,7 +21,7 @@ A map of the Echo Mini hardware Rippl drives, for reading `platform/device`. Mos
 |---|---|---|
 | `0x03000000`–`0x03004000` | 16 KB | Core 0 stack |
 | `0x03004000`–`0x03050000` | 304 KB | `DATA_RAM`: state (`.bss` and `.noinit`), DMA and UI buffers (audio ring, display strips, cover scratch, theme assets), the active language pack (16 KB) and every constant (`.rodata`: tables, strings, small fonts). One pool: each part takes what it needs and the rest is free |
-| `0x03050000`–`0x030A0000` | 320 KB | All permanent Core 0 code, then the shared pool in what is left (262 blocks of 512 bytes) |
+| `0x03050000`–`0x030A0000` | 320 KB | All permanent Core 0 code, then the shared pool in what is left (261 blocks of 512 bytes) |
 | `0x01000000`–`0x0105FFFF` | 384 KB | Core 1 RAM; rescan scratch while playback is stopped |
 
 ### Two banks of Core 0 RAM
@@ -44,7 +44,7 @@ Everything that can be read again from storage shares the RAM between the end of
 | Large cover (112 × 112) | 49 |
 | Both scenes of the theme, and their working memory | 15 |
 | FLAC header buffer, while a song opens | 9 |
-| Rescan, USB or EQ fit overlay | 158, 83 or 28 |
+| Rescan, USB or EQ fit overlay | 158, 82 or 28 |
 | Channel overlay, while a computer is connected | 26 |
 | A page of glyphs | 2 |
 
@@ -89,8 +89,8 @@ Timings faster than 2/3/2 cycles (setup/pulse/hold) at 200 MHz corrupt pixels wh
 
 ## Storage
 
-- Under rippl-boot the eMMC user area holds, from the start: the ID block area (rippl-boot's Stage 1 and Stage 2), firmware Slot A, firmware Slot B, then the user volume, which holds the installed themes and languages as [one tar file](file-formats.md#internal-storage). The `boot0` partition holds rippl-boot's recovery module and `boot1` its info records and session log.
-- Rippl takes the layout from rippl-boot's two info records in `boot1`, at sectors `0x0000` and `0x0400`: each starts with `RBIN` and is checked with a CRC-32. Rippl uses the valid one with the higher sequence number. On the 8 GB model they hold:
+- Under rippl-boot the eMMC user area holds, from the start: the ID block area (rippl-boot's Stage 1 and Stage 2), firmware Slot A, firmware Slot B, then the user volume, which holds the installed themes and languages as [one tar file](file-formats.md#internal-storage). The `boot0` partition holds rippl-boot's recovery module, info records and session log, and `boot1` belongs to Rippl, which keeps only the [default settings](file-formats.md#default-settings-boot1-rpdf) there.
+- Rippl takes the layout from rippl-boot's two info records in `boot0`, at sectors `0x0800` and `0x0C00`: each starts with `RBIN` and is checked with a CRC-32. Rippl uses the valid one with the higher sequence number. On the 8 GB model they hold:
 
 | Region | First sector | Sectors |
 |---|---|---|
@@ -100,7 +100,7 @@ Timings faster than 2/3/2 cycles (setup/pulse/hold) at 200 MHz corrupt pixels wh
 | User volume | `0x20000`, or where the volume already was | to the end |
 
 - Rippl reads its loaded parts (overlays, core 1 programs, glyphs, language packs and the rest) from the slot it was started from, which is Slot B after a fallback, and uses the other slot as a backup for overlays.
-- Rippl writes only inside the user volume, and only when Tide asks it to. It never writes the firmware slots, the ID block area, `boot0` or `boot1`.
+- Rippl writes the user volume only when Tide asks it to, and two sectors of `boot1` only for **Set as default**. The function that does takes no address, just which copy. It never writes the firmware slots, the ID block area or `boot0`.
 - The microSD slot has card detect. Rippl reads and writes FAT16, FAT32 and exFAT.
 
 ## Audio

@@ -276,6 +276,11 @@ rippl_add_unit_test(NAME test_equalizer_files
     LIBRARIES rippl_app rippl_library_fixtures
     PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app
 )
+rippl_add_unit_test(NAME test_default_settings
+    SOURCES app/test_default_settings.c app/fake_hal.c
+    LIBRARIES rippl_app rippl_library_fixtures
+    PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app
+)
 rippl_add_unit_test(NAME test_internal_files
     SOURCES app/test_internal_files.c app/fake_hal.c
     LIBRARIES rippl_app rippl_library_fixtures

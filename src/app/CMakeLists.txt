@@ -14,6 +14,7 @@ add_library(rippl_app STATIC
     bluetooth_link.c
     browse_screen.c
     cover_cache.c
+    default_settings.c
     default_theme.c
     diagnostics_values.c
     diagnostics_rows.c

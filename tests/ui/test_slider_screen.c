@@ -54,7 +54,7 @@ static Screen *open_slider(int value, bool resets)
         .most = MOST,
         .origin = ORIGIN,
         .resets = resets,
-        .reset_label = STR_SETTINGS_BALANCE_CENTER,
+        .menu_label = STR_SETTINGS_BALANCE_CENTER,
         .least_mark = "L",
         .most_mark = "R",
         .describe = describe,

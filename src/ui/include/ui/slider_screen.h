@@ -18,7 +18,8 @@ typedef struct SliderConfig {
     int most;
     int origin;
     bool resets;
-    StringId reset_label;
+    StringId menu_label;
+    void (*menu)(void *context, int value);
     const char *least_mark;
     const char *most_mark;
     void (*describe)(int value, char *text, size_t capacity);

@@ -2,6 +2,7 @@
 
 #include "app/rippl_log.h"
 #include "core/crc32.h"
+#include "default_settings.h"
 #include "hal/audio.h"
 #include "hal/display.h"
 #include "hal/storage.h"
@@ -91,6 +92,8 @@ void settings_store_load(SettingsStore *store)
         return;
     }
     store->settings = settings_defaults();
+    DefaultLook look = default_settings_load();
+    default_settings_wear(&look, &store->settings);
     seed_fresh_folder_roles(&store->settings.folder_roles);
 }
 

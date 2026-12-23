@@ -46,6 +46,20 @@ The eMMC's user volume holds one plain ustar tar file from its first block, with
 - The files carry their own CRC-32, so the tar adds none.
 - To change anything, Tide reads the files, clears the first 2 KB, writes everything after them, and writes the first 2 KB last. A cut-off change leaves no files, never half of one. Then the player reloads its theme, and Tide trims what the old files leave behind.
 
+## Default settings (`boot1`, `RPDF`)
+
+**Set as default** writes one 512-byte sector twice, to sectors `0x0000` and `0x0400` of the eMMC's `boot1` partition, one after the other. The player takes the first copy whose checksum is right, and only when `settings.bin` is missing or damaged.
+
+| Offset | Type | Field |
+|---|---|---|
+| 0 | header | `RPDF`, `version = 1`, `flags = 0`, `extra = 0` |
+| 8 | `u8` | Language |
+| 9 | `u8` | Orientation |
+| 10 | `u8` | Brightness, 1–10 |
+| 11 | `u8` | Built-in theme |
+| 12 | `char[24]` | Name of the player's own theme file, or empty |
+| 36 | `u32` | IEEE CRC-32 over bytes `0 .. 35` |
+
 ## Segment store (`manifest.bin`, `RPMN`)
 
 Data lives in **streams**: chains of fixed-size segment files, 1 MiB in `library/` (Pool 0, `L0000.BIN`–`L0511.BIN`) and 4 MiB in `covers/` (Pool 1, `C0000.BIN`–`C0255.BIN`), reserved when first needed and reused after that.

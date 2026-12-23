@@ -4,6 +4,7 @@
 
 #include "core/i18n.h"
 #include "core/power_policy.h"
+#include "default_settings.h"
 #include "player.h"
 #include "screens/bluetooth_screen.h"
 #include "screens/date_time_screen.h"
@@ -87,6 +88,8 @@ struct SettingsScreens {
     StringId language_options[LANGUAGE_COUNT];
     uint8_t language_map[LANGUAGE_COUNT];
     uint8_t language_shown;
+    DefaultLook look;
+    uint8_t kept;
 };
 
 Screen *settings_screens_init(SettingsScreens *screens, SettingsContext context,

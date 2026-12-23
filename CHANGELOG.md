@@ -25,6 +25,7 @@ The first Rippl release.
 - Cassette Player, a Now Playing face that turns the screen into the player's window onto a cassette.
 - **Themes**, ported from EchoPod 0.13.0: `.rippltheme` files you install with Tide change colours, boxes, spacing, icons and the picture behind the lists, and a theme can draw Now Playing and Home from a short scene script. See [themes](docs/user/themes.md).
 - **[Tide](docs/user/tide.md)**, a tool for Windows, macOS and Linux in place of echo-sync: builds the library and covers, sets folder roles, lists bookmarks, fits EQ presets, and installs languages and themes, from its own screens or as commands. Not yet tested on a real card.
+- **Set as default** in Theme, Language, Orientation and Brightness keeps that choice in the player, for when the card has no settings.
 - Lyrics fade in once the slide to Now Playing has ended, and when the next song starts.
 - The selection slides from row to row; held keys still jump.
 - Daylight saving for the clock: Europe, US & Canada, Australia and New Zealand.
@@ -51,7 +52,7 @@ The first Rippl release.
 - **Firmware image:** a rippl-boot RBFW image, `RIPPL.UF2` for rippl-boot's recovery, in place of FiiO's `RKnanoFW` format. Each loaded part has a slot with room to grow and all glyph data is in one region. Rippl reads its parts from the slot rippl-boot started, so a fallback to Slot B still works.
 - **Start-up:** Rippl checks rippl-boot's handoff and restarts into rippl-boot's recovery if it wasn't started by rippl-boot or its image doesn't match its slot.
 - **Internal storage:** one plain tar file in place of a FAT32 drive. A change that is cut off leaves no half-written file.
-- Rippl writes only inside the user volume, never to the firmware slots or boot areas.
+- Rippl writes only inside the user volume and, for **Set as default**, two sectors of `boot1`; never the firmware slots, the ID block area or `boot0`, where rippl-boot now keeps its info records.
 - **Folders:** Music → Folders is read live from the card, folders first, sorted by name.
 
 ### Removed

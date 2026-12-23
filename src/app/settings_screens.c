@@ -1,5 +1,7 @@
 #include "settings_screens.h"
 
+#include <string.h>
+
 #include "core/i18n.h"
 #include "default_theme.h"
 #include "hal/audio.h"
@@ -86,6 +88,12 @@ static const StringId USB_MODE_OPTIONS[USB_MODE_COUNT] = {STR_SETTINGS_STORAGE, 
 static const StringId USB_MODE_MESSAGES[USB_MODE_COUNT] = {STR_SETTINGS_USB_STORAGE,
                                                            STR_SETTINGS_USB_AUDIO};
 
+typedef enum KeptSetting {
+    KEPT_THEME,
+    KEPT_LANGUAGE,
+    KEPT_ORIENTATION
+} KeptSetting;
+
 static const Settings *settings_of(const void *context)
 {
     const SettingsContext *settings = context;
@@ -106,6 +114,15 @@ static void save(SettingsContext *context)
             hal_storage_card_ready() ? STR_SETTINGS_SAVE_FAILED : STR_SETTINGS_SAVE_NEEDS_CARD;
         toast_show(context->toast, i18n_text(text), hal_clock_milliseconds());
     }
+}
+
+static bool save_look(SettingsContext *context, const DefaultLook *look)
+{
+    bool saved = default_settings_save(look);
+    toast_show(context->toast,
+               i18n_text(saved ? STR_SETTINGS_DEFAULT_SAVED : STR_SETTINGS_SAVE_FAILED),
+               hal_clock_milliseconds());
+    return saved;
 }
 
 static void apply_and_save(SettingsContext *context)
@@ -235,6 +252,13 @@ static void preview_brightness(void *context, int index)
 {
     (void)context;
     hal_display_set_brightness((uint8_t)(index + SETTINGS_BRIGHTNESS_MIN));
+}
+
+static void keep_brightness(void *context, int index)
+{
+    DefaultLook look = default_settings_load();
+    look.brightness = (uint8_t)(index + SETTINGS_BRIGHTNESS_MIN);
+    (void)save_look(context, &look);
 }
 
 static void describe_brightness(int index, char *text, size_t capacity)
@@ -370,6 +394,53 @@ static void choose_language(void *context, int index)
     toast_show(settings->toast, i18n_text(STR_LANGUAGE_RESTART), hal_clock_milliseconds());
 }
 
+static const char *kept_value(const void *context)
+{
+    const SettingsScreens *screens = context;
+    const DefaultLook *look = &screens->look;
+    switch (screens->kept) {
+    case KEPT_LANGUAGE:
+        return i18n_text(LANGUAGE_OPTIONS[look->language]);
+    case KEPT_ORIENTATION:
+        return i18n_text(ORIENTATION_OPTIONS[look->orientation]);
+    default:
+        return look->theme_name[0] != '\0' ? look->theme_name
+                                           : i18n_text(THEME_OPTIONS[look->theme]);
+    }
+}
+
+static void keep(void *context)
+{
+    SettingsScreens *screens = context;
+    const Settings *settings = settings_of(&screens->context);
+    DefaultLook look = screens->look;
+    switch (screens->kept) {
+    case KEPT_LANGUAGE:
+        look.language = (uint8_t)settings->language;
+        break;
+    case KEPT_ORIENTATION:
+        look.orientation = (uint8_t)settings->orientation;
+        break;
+    default:
+        look.theme = settings->options[OPTION_THEME];
+        memcpy(look.theme_name, settings->theme_name, sizeof look.theme_name);
+        break;
+    }
+    if (save_look(&screens->context, &look)) {
+        screens->look = look;
+    }
+}
+
+static void offer_default(SettingsScreens *screens, ChoiceConfig *config, KeptSetting kept)
+{
+    screens->look = default_settings_load();
+    screens->kept = (uint8_t)kept;
+    config->action_label = i18n_text(STR_SETTINGS_SET_DEFAULT);
+    config->action_value = kept_value;
+    config->action = keep;
+    config->action_context = screens;
+}
+
 static int current_shown_language(const void *context)
 {
     const SettingsScreens *screens = context;
@@ -410,6 +481,7 @@ static ScreenAction open_languages(SettingsScreens *screens, const SettingChoice
         .context = screens,
         .theme = screens->theme,
     };
+    offer_default(screens, &config, KEPT_LANGUAGE);
     return screen_action_push(choice_screen_init(&screens->choice, config));
 }
 
@@ -571,6 +643,7 @@ static ScreenAction open_theme_choice(SettingsEntry *entry)
         .context = entry,
         .theme = screens->theme,
     };
+    offer_default(screens, &config, KEPT_THEME);
     return screen_action_push(choice_screen_init(&screens->choice, config));
 }
 
@@ -583,7 +656,8 @@ static ScreenAction open_slider(SettingsScreens *screens, const SettingChoice *c
         .most = choice->option_count - 1,
         .origin = balance ? SETTINGS_BALANCE_CENTER : 0,
         .resets = balance,
-        .reset_label = STR_SETTINGS_BALANCE_CENTER,
+        .menu_label = balance ? STR_SETTINGS_BALANCE_CENTER : STR_SETTINGS_SET_DEFAULT,
+        .menu = balance ? NULL : keep_brightness,
         .least_mark = balance ? "L" : NULL,
         .most_mark = balance ? "R" : NULL,
         .describe = balance ? describe_balance : describe_brightness,
@@ -624,6 +698,9 @@ static ScreenAction open_choice(void *context)
         .context = slot ? (void *)entry : &screens->context,
         .theme = screens->theme,
     };
+    if (choice->choose == choose_orientation) {
+        offer_default(screens, &config, KEPT_ORIENTATION);
+    }
     return screen_action_push(choice_screen_init(&screens->choice, config));
 }
 

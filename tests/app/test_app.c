@@ -11,6 +11,7 @@
 #include "core/crc32.h"
 #include "core/hash.h"
 #include "core/i18n.h"
+#include "default_settings.h"
 #include "default_theme.h"
 #include "fake_hal.h"
 #include "fixture_library.h"
@@ -404,6 +405,39 @@ static void the_setting_shows_diagnostics(void)
     move_down(DIAGNOSTICS_SYSTEM_GROUP);
     tap(KEY_PLAY);
     CHECK(title_is("System"));
+}
+
+static bool toast_is(const char *expected);
+
+static void open_setting(SettingsGroup group, int row);
+
+static void each_setting_saves_its_own_default(void)
+{
+    start_app();
+    open_setting(SETTINGS_DISPLAY, DISPLAY_ORIENTATION_ROW);
+    move_down(1);
+    tap(KEY_PLAY);
+    CHECK_EQUAL(ORIENTATION_LANDSCAPE, default_settings_load().orientation);
+    tap(KEY_PLAY);
+    move_down(ORIENTATION_COUNT - 1);
+    tap(KEY_PLAY);
+    CHECK(title_is("Orientation"));
+    CHECK(toast_is("Saved as default"));
+    DefaultLook look = default_settings_load();
+    CHECK_EQUAL(ORIENTATION_PORTRAIT, look.orientation);
+    CHECK_EQUAL(settings_defaults().brightness, look.brightness);
+    CHECK_EQUAL(LANGUAGE_ENGLISH, look.language);
+}
+
+static void the_brightness_slider_saves_the_shown_level_as_the_default(void)
+{
+    start_app();
+    open_setting(SETTINGS_DISPLAY, DISPLAY_BRIGHTNESS_ROW);
+    move_down(1);
+    tap(KEY_MENU);
+    CHECK(title_is("Brightness"));
+    CHECK(toast_is("Saved as default"));
+    CHECK_EQUAL(settings_defaults().brightness + 1, default_settings_load().brightness);
 }
 
 static HalAudioStats sample_audio(void)
@@ -1310,6 +1344,7 @@ static void only_english_and_chinese_are_listed_without_packs(void)
     start_app_with_library();
     open_setting(SETTINGS_SYSTEM, SYSTEM_LANGUAGE_ROW);
     move_down(5);
+    tap(KEY_VOLUME_DOWN);
     tap(KEY_PLAY);
     CHECK_EQUAL(LANGUAGE_CHINESE, saved_language());
 }
@@ -4416,6 +4451,8 @@ int main(void)
         TEST_CASE(the_frame_overlay_is_off_until_enabled_in_diagnostics),
         TEST_CASE(diagnostics_are_hidden_until_turned_on),
         TEST_CASE(the_setting_shows_diagnostics),
+        TEST_CASE(each_setting_saves_its_own_default),
+        TEST_CASE(the_brightness_slider_saves_the_shown_level_as_the_default),
         TEST_CASE(the_performance_overlay_takes_three_lines_in_landscape),
         TEST_CASE(the_performance_overlay_takes_five_lines_in_portrait),
         TEST_CASE(the_performance_overlay_fits_the_screen),

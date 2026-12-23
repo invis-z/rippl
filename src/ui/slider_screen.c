@@ -82,8 +82,10 @@ static ScreenAction handle_key(void *context, KeyEvent event, uint32_t now_ms)
     SliderScreen *slider = context;
     const SliderConfig *config = &slider->config;
     if (event.key == KEY_MENU) {
-        if (config->resets && event.gesture == KEY_GESTURE_PRESS) {
+        if (event.gesture == KEY_GESTURE_PRESS && config->resets) {
             move_to(slider, config->origin);
+        } else if (event.gesture == KEY_GESTURE_PRESS && config->menu != NULL) {
+            config->menu(config->context, slider->value);
         }
         return screen_action_none();
     }
@@ -172,9 +174,8 @@ static void draw_slider(const SliderScreen *slider, Canvas *canvas, Rect area)
 static int list_hints(const SliderConfig *config, const Font *font, Hint *hints)
 {
     int count = 0;
-    if (config->resets) {
-        hints[count++] =
-            (Hint){.draw_icon = icon_draw_menu, .text = i18n_text(config->reset_label)};
+    if (config->resets || config->menu != NULL) {
+        hints[count++] = (Hint){.draw_icon = icon_draw_menu, .text = i18n_text(config->menu_label)};
     }
     hints[count++] = (Hint){.draw_icon = icon_draw_play, .text = i18n_text(STR_SLIDER_SAVE)};
     hints[count++] = (Hint){.draw_icon = icon_draw_back, .text = i18n_text(STR_SLIDER_CANCEL)};

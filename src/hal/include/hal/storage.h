@@ -64,6 +64,12 @@ typedef struct HalDirEntry {
 } HalDirEntry;
 
 bool hal_internal_read(uint32_t offset, void *buffer, uint32_t length);
+enum {
+    HAL_DEFAULTS_BYTES = 512
+};
+
+bool hal_defaults_read(int copy, void *record);
+bool hal_defaults_write(int copy, const void *record);
 bool hal_storage_card_ready(void);
 bool hal_dir_open(HalDir *dir, const char *path);
 bool hal_dir_next(HalDir *dir, HalDirEntry *entry);

@@ -44,6 +44,8 @@ A USB session puts the old value back too.
 | Shuffle and repeat icons | Show them in the status bar |
 | Clock | Show the time in the status bar |
 
+**Set as default** keeps a choice in the player itself, one setting at a time: Theme, Language and Orientation have it as their last row, with the default of now beside it, and Brightness has it on ≡. The player uses its defaults when there's no card, or the card's settings are missing or damaged.
+
 Cover Flow keeps its black stage on every theme, with the theme's text colours, or the dark look's on light themes such as Light, Paper, Olive and Cassette Player. The cover panel on Home takes the theme's background.
 
 ## Library

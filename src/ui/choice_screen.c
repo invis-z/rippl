@@ -10,12 +10,15 @@ static const char CHECK_MARK[] = "\xE2\x9C\x93";
 static int option_count(const void *context)
 {
     const ChoiceScreen *choice = context;
-    return choice->config.option_count;
+    return choice->config.option_count + (choice->config.action != NULL ? 1 : 0);
 }
 
 static const char *option_label(const void *context, int index)
 {
     const ChoiceScreen *choice = context;
+    if (index == choice->config.option_count) {
+        return choice->config.action_label;
+    }
     if (choice->config.option_ids != NULL) {
         return i18n_text(choice->config.option_ids[index]);
     }
@@ -25,12 +28,19 @@ static const char *option_label(const void *context, int index)
 static const char *option_mark(const void *context, int index)
 {
     const ChoiceScreen *choice = context;
+    if (index == choice->config.option_count) {
+        return choice->config.action_value(choice->config.action_context);
+    }
     return choice->config.current(choice->config.context) == index ? CHECK_MARK : NULL;
 }
 
 static ScreenAction choose_option(void *context, int index)
 {
     ChoiceScreen *choice = context;
+    if (index == choice->config.option_count) {
+        choice->config.action(choice->config.action_context);
+        return screen_action_none();
+    }
     choice->config.choose(choice->config.context, index);
     return screen_action_pop();
 }

@@ -107,6 +107,8 @@ typedef struct FakeHal {
     FakeFile files[FILE_CAPACITY];
     FakeFile internal[INTERNAL_CAPACITY];
     int internal_count;
+    uint8_t defaults[2][HAL_DEFAULTS_BYTES];
+    bool defaults_fail;
     int file_count;
     FakeAudio audio;
     WrittenFile written[FILE_CAPACITY];
@@ -304,6 +306,31 @@ void fake_hal_add_internal_file(const char *name, const uint8_t *bytes, uint32_t
     copy_path(file->path, name);
     file->bytes = bytes;
     file->size = size;
+}
+
+bool hal_defaults_read(int copy, void *record)
+{
+    memcpy(record, fake.defaults[copy], HAL_DEFAULTS_BYTES);
+    return true;
+}
+
+bool hal_defaults_write(int copy, const void *record)
+{
+    if (fake.defaults_fail) {
+        return false;
+    }
+    memcpy(fake.defaults[copy], record, HAL_DEFAULTS_BYTES);
+    return true;
+}
+
+uint8_t *fake_hal_defaults(int copy)
+{
+    return fake.defaults[copy];
+}
+
+void fake_hal_fail_defaults(void)
+{
+    fake.defaults_fail = true;
 }
 
 void fake_hal_drop_internal_files(void)

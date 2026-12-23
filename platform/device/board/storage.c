@@ -257,6 +257,16 @@ bool hal_internal_read(uint32_t offset, void *buffer, uint32_t length)
     return true;
 }
 
+bool hal_defaults_read(int copy, void *record)
+{
+    return emmc_read_defaults(copy != 0, record);
+}
+
+bool hal_defaults_write(int copy, const void *record)
+{
+    return emmc_write_defaults(copy != 0, record);
+}
+
 bool hal_storage_card_ready(void)
 {
     return mounted() != NULL;

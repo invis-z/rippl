@@ -55,6 +55,20 @@ bool hal_internal_read(uint32_t offset, void *buffer, uint32_t length)
     return read;
 }
 
+bool hal_defaults_read(int copy, void *record)
+{
+    (void)copy;
+    (void)record;
+    return false;
+}
+
+bool hal_defaults_write(int copy, const void *record)
+{
+    (void)copy;
+    (void)record;
+    return false;
+}
+
 bool hal_storage_card_ready(void)
 {
     return storage.card_directory != NULL;

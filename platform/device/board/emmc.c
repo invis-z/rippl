@@ -55,9 +55,12 @@ enum {
     EXT_CSD_PARTITION_CONFIG = 179,
     PARTITION_ACCESS_MASK = 0x07,
     PARTITION_USER = 0,
+    PARTITION_BOOT0 = 1,
     PARTITION_BOOT1 = 2,
-    BOOT1_INFO_A = 0x0000,
-    BOOT1_INFO_B = 0x0400,
+    BOOT0_INFO_A = 0x0800,
+    BOOT0_INFO_B = 0x0C00,
+    BOOT1_DEFAULTS_A = 0x0000,
+    BOOT1_DEFAULTS_B = 0x0400,
     MUX_SETTLE_US = 10,
     IDLE_SETTLE_US = 100,
     BLOCK_LENGTH = 512
@@ -264,11 +267,11 @@ static bool read_layout(void)
     uint32_t copy_a[BLOCK_LENGTH / 4];
     uint32_t copy_b[BLOCK_LENGTH / 4];
     BootHandoff handoff = board_boot_handoff();
-    if (!handoff.from_boot_loader || !select_partition(PARTITION_BOOT1)) {
+    if (!handoff.from_boot_loader || !select_partition(PARTITION_BOOT0)) {
         return false;
     }
-    bool have_a = read_raw(BOOT1_INFO_A, copy_a);
-    bool have_b = read_raw(BOOT1_INFO_B, copy_b);
+    bool have_a = read_raw(BOOT0_INFO_A, copy_a);
+    bool have_b = read_raw(BOOT0_INFO_B, copy_b);
     if (!select_partition(PARTITION_USER)) {
         return false;
     }
@@ -276,6 +279,22 @@ static bool read_layout(void)
                                     have_b ? (const uint8_t *)copy_b : NULL, emmc.sector_count,
                                     handoff.slot_b) &&
            running_image_matches(handoff);
+}
+
+bool emmc_read_defaults(bool second, uint32_t *words)
+{
+    bool read = started && select_partition(PARTITION_BOOT1) &&
+                read_raw(second ? BOOT1_DEFAULTS_B : BOOT1_DEFAULTS_A, words);
+    started = started && select_partition(PARTITION_USER);
+    return read && started;
+}
+
+bool emmc_write_defaults(bool second, const uint32_t *words)
+{
+    bool written = started && select_partition(PARTITION_BOOT1) &&
+                   card_write(&WRITER, second ? BOOT1_DEFAULTS_B : BOOT1_DEFAULTS_A, 1, words);
+    started = started && select_partition(PARTITION_USER);
+    return written && started;
 }
 
 bool emmc_start(EmmcInfo *info)

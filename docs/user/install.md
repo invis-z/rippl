@@ -185,7 +185,7 @@ Copying `RIPPL.IMG`, `HIFIECnn.IMG` or `ECHOMINI.IMG` to Rippl's own drive no lo
    `wl` writes 32 MiB and prints about 2,000 progress lines up to 100 %. Don't unplug or let the computer sleep until it finishes.
 4. The player starts FiiO's firmware. If it stays black, unplug, press RST, then press Power.
 
-rippl-boot's recovery copies stay in boot0 and its records in boot1; FiiO's firmware doesn't use either.
+rippl-boot's recovery copies and records stay in boot0 and Rippl's default settings in boot1; FiiO's firmware doesn't use either.
 
 ## Using rkdeveloptool safely
 

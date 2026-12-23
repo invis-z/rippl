@@ -17,8 +17,8 @@ From maskrom, rippl-boot's `tools/maskrom_repair.py --uf2 build/device/RIPPL.UF2
 
 | Check | How | Result |
 |---|---|---|
-| Layout from boot1 records, handoff decode, image header, write guard | Host unit tests (`ctest --preset host`) | Pass |
-| Slot A start: rippl-boot's real Stage 2 loads the real image, Rippl reads boot1 and the Slot A header, and runs up to display start | rippl-boot's Unicorn model, with a scratch harness that isn't in this repository | Pass |
+| Layout from boot0 records, handoff decode, image header, write guard | Host unit tests (`ctest --preset host`) | Pass |
+| Slot A start: rippl-boot's real Stage 2 loads the real image, Rippl reads boot0 and the Slot A header, and runs up to display start | rippl-boot's Unicorn model, with a scratch harness that isn't in this repository | Pass |
 | Slot A corrupted: Stage 2 falls back to Slot B, and Rippl reads its parts from Slot B | Same | Pass |
 | Wrong `r1`, or no handoff: Rippl requests recovery and restarts | Same | Pass |
 | Install from FiiO's firmware: FiiO's recovery mode, `MASKROM.IMG`, dry run, install | One player, following [install](../user/install.md#install-rippl-boot) | Pass |
@@ -47,7 +47,7 @@ Turn it on in Settings → System → Diagnostics. Its rows are grouped:
 | Storage | SD clock, SD transfers |
 | USB | Last USB, USB errors |
 | Power | Battery, Last battery, Power, Power taps, Savings (turn single power savings off, such as the 96 MHz screen-off clock) |
-| System | Firmware, CPU clock (24, 96 and 200 MHz), LPC accel self-test, Clock, Key test, Performance (the overlay below) |
+| System | Firmware, CPU clock (24, 96 and 200 MHz), LPC accel self-test, Clock, Key test, Performance (the overlay below), Debug log |
 | Boot | Boot hold, Last start, Last step, Last stack, Stack |
 
 ### Performance overlay
