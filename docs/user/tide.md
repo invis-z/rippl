@@ -1,6 +1,6 @@
 # Tide
 
-Tide prepares a memory card and a player on a computer. It builds the library and covers, so the player doesn't have to scan the card, and looks after folders, bookmarks, EQ presets, languages and themes. It runs on Windows, macOS and Linux, and hasn't been tested on a real card or player yet, nor its USB connection on Windows.
+Tide prepares a memory card and a player on a computer. It builds the library and covers, so the player doesn't have to scan the card, and looks after folders, bookmarks, EQ presets, languages and themes. It also sets the player's clock, switches its USB mode and updates its firmware. It runs on Windows, macOS and Linux, and hasn't been tested on a real card or player yet, nor its USB connection on Windows.
 
 ## Get Tide
 
@@ -25,7 +25,7 @@ Download it from the release's assets. It's a single file with nothing to instal
 
 Run `tide` on its own to open its screens. Everything works with the keyboard or the mouse.
 
-1. Pick your music card from the list of drives. Tide never picks one itself; press **d** to change it. Languages and Themes are kept in the player itself: connect it, turn it on, and choose it there.
+1. Pick your music card from the list of drives. Tide never picks one itself; press **d** to change it. Languages, Themes, Player and Update work on the player itself: connect it, turn it on, and choose it there.
 2. Choose what to do on the left, set the options, then press the button or Ctrl+R.
 3. When it's done, eject the card.
 
@@ -39,6 +39,8 @@ The line at the bottom shows the command that does the same, to copy into a scri
 | EQ presets | `tide eq E:` |
 | Languages | `tide languages install de fr` or `remove de` |
 | Themes | `tide themes install turntable.rippltheme` or `remove turntable` |
+| Player | `tide player --clock --rescan --mode storage` |
+| Update | `tide update RIPPL.UF2` |
 
 On a Mac or Linux the drive is a folder, such as `/Volumes/CARD`. With nothing else to do, `folders`, `languages` and `themes` only list what's there. `--json` prints any result as JSON, and `tide sync --help` lists a command's options.
 
@@ -88,3 +90,15 @@ Lists where you are in each book and episode. `--finished` prints the paths of t
 ## EQ presets
 
 Fits each preset in the card's `EQ` folder to every sample rate, more closely than the player does, and removes the fits of presets that are gone. A preset takes a few seconds. Presets the player can't use are listed with the reason. Sync does this too.
+
+## Player
+
+Shows the connected player's version, serial number and mode, and can:
+
+- set its clock and time zone to the computer's (`--clock`);
+- let it rescan the card (`--rescan`);
+- switch it to `connected`, `storage` or `dac` (`--mode`). Leave Storage by ejecting the card, not here.
+
+## Update
+
+Checks `RIPPL.UF2`, restarts the player into rippl-boot's recovery, waits for the drive `RIPPLBOOT` and copies the file to it. If the drive is already there, it only copies. On a Linux system that doesn't open drives by itself, open `RIPPLBOOT` first, or copy the file by hand ([install](install.md#install-or-update-rippl)).

@@ -9,6 +9,7 @@ from tide.drives import drive_root, drives, size_text, volume_of
 
 NO, YES = 0, 1
 YES_NO = ("no", "yes")
+AS_IT_IS = "as it is"
 
 
 class Problem(Exception):
@@ -207,6 +208,46 @@ class Tick(Field):
 
     def from_form(self, form):
         return bool(form.rows[0].chosen)
+
+
+@dataclass(frozen=True)
+class Pick(Field):
+    label: str
+    names: tuple
+
+    def add_argument(self, parser, name, default):
+        parser.add_argument(f"--{name}", choices=self.names, help=self.label.lower())
+
+    def from_words(self, words):
+        return words
+
+    def words(self, name, value, default):
+        return [] if value is None else [f"--{name}", value]
+
+    def form(self, drive, value):
+        return Form([Row("", self.label)], (AS_IT_IS, *self.names))
+
+    def from_form(self, form):
+        return None if form.rows[0].chosen == 0 else self.names[form.rows[0].chosen - 1]
+
+
+class FirmwareFile(Field):
+    def add_argument(self, parser, name, default):
+        parser.add_argument(name, nargs="?", help="RIPPL.UF2")
+
+    def from_words(self, words):
+        return drive_root(words) if words else None
+
+    def words(self, name, value, default):
+        return [str(value)] if value else []
+
+    def form(self, drive, value):
+        return Form([], add_title="Choose the file", add_row=lambda path: Row(
+            str(drive_root(path)), drive_root(path).name, chosen=YES))
+
+    def from_form(self, form):
+        chosen = [row.key for row in form.rows if row.chosen == YES]
+        return self.from_words(chosen[-1] if chosen else None)
 
 
 @dataclass(frozen=True)

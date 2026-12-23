@@ -11,6 +11,7 @@ from tide.actions import Cancelled, Job
 from tide.card import AUDIOBOOKS, Volume
 from tide.catalogue import ACTIONS
 from tide.form_rows import FormRows
+from tide.player import Mode
 from tide.pickers import DrivePicker, PathPicker
 from tide.screens import Tide
 
@@ -116,6 +117,21 @@ class ScreensTest(CardTest, unittest.IsolatedAsyncioTestCase):
             await self.settle(app, pilot)
             self.assertEqual("日本語", app.query_one(FormRows).form.rows[0].label)
             self.assertEqual(1, app.query_one(FormRows).form.rows[0].before)
+
+    async def test_the_player_page_switches_the_mode(self):
+        app = Tide()
+        async with app.run_test(size=(100, 40)) as pilot:
+            await self.settle(app, pilot)
+            await pilot.press("escape")
+            await self.open_page(app, pilot, "player")
+            await pilot.press("d")
+            await self.choose_drive(app, pilot)
+            await pilot.press("enter", "space", "tab", "tab", "right", "right", "right")
+            self.assertIn("--clock --mode dac", str(app.query_one("#command").render()))
+            await pilot.press("ctrl+r")
+            await self.settle(app, pilot)
+            self.assertIn("switches to DAC", self.text(app))
+            self.assertEqual(Mode.DAC, self.device.asked)
 
     async def test_a_theme_file_is_added_by_its_path(self):
         head = bytes(32)

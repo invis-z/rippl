@@ -24,7 +24,7 @@ The first Rippl release.
 - The **DAC** USB mode is a USB Audio Class 2.0 sound card at 44.1–384 kHz and 16, 24 or 32 bits on a high-speed port, with clock feedback to the computer, and Audio Class 1.0 (16-bit at 44.1–96 kHz, 24-bit at 44.1 or 48 kHz) on a full-speed port or with **Always UAC1**. It runs on TinyUSB.
 - Cassette Player, a Now Playing face that turns the screen into the player's window onto a cassette.
 - **Themes**, ported from EchoPod 0.13.0: `.rippltheme` files you install with Tide change colours, boxes, spacing, icons and the picture behind the lists, and a theme can draw Now Playing and Home from a short scene script. See [themes](docs/user/themes.md).
-- **[Tide](docs/user/tide.md)**, a tool for Windows, macOS and Linux in place of echo-sync: builds the library and covers, sets folder roles, lists bookmarks, fits EQ presets, and installs languages and themes, from its own screens or as commands. Not yet tested on a real card.
+- **[Tide](docs/user/tide.md)**, a tool for Windows, macOS and Linux in place of echo-sync: builds the library and covers, sets folder roles, lists bookmarks, fits EQ presets, installs languages and themes, sets the player's clock, switches its USB mode and updates its firmware, from its own screens or as commands. Not yet tested on a real card.
 - **Set as default** in Theme, Language, Orientation and Brightness keeps that choice in the player, for when the card has no settings.
 - Lyrics fade in once the slide to Now Playing has ended, and when the next song starts.
 - The selection slides from row to row; held keys still jump.

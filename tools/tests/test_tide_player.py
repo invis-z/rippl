@@ -1,5 +1,6 @@
 import io
 import tarfile
+import time
 import unittest
 
 from fake_player import BLOCKS, FakeDevice, connect, stored
@@ -91,6 +92,26 @@ class PlayerTest(CardTest):
         code, _, said = self.tide("languages")
         self.assertEqual(2, code)
         self.assertIn("Eject it first", said)
+        self.assertIn("Eject it first", self.tide("player", "--mode", "dac")[2])
+
+    def test_the_clock_mode_and_rescan_are_sent(self):
+        device = FakeDevice()
+        connect(self, device)
+        self.assertEqual(2, self.tide("player", "--rescan", "--mode", "dac")[0])
+        self.assertEqual(0, self.tide("player", "--rescan")[0])
+        code, shown, _ = self.tide("player", "--clock", "--mode", "dac")
+        self.assertEqual(0, code)
+        self.assertIn("1A2B3C4D", shown)
+        self.assertLess(abs(device.clock[0] - time.time()), 5)
+        self.assertEqual(time.localtime().tm_gmtoff // 60 & 0xFFFFFFFF, device.clock[1])
+        self.assertEqual(player.Mode.DAC, device.asked)
+        self.assertIn(player.Command.RESCAN, device.commands)
+
+    def test_nothing_asked_only_tells_about_the_player(self):
+        device = FakeDevice()
+        connect(self, device)
+        self.assertIn("1.0.0", self.tide("player")[1])
+        self.assertEqual({player.Command.HELLO}, set(device.commands))
 
     def test_a_lost_connection_is_a_problem(self):
         device = FakeDevice()

@@ -1,4 +1,5 @@
 import struct
+import time
 from dataclasses import dataclass
 from enum import IntEnum
 
@@ -26,6 +27,10 @@ NO_PLAYER = "No player found. Connect it, turn it on, and close other programs t
 
 class Command(IntEnum):
     HELLO = 1
+    CLOCK = 2
+    RESCAN = 3
+    MODE = 4
+    UPDATE = 6
     READ = 7
     WRITE = 8
     TRIM = 9
@@ -47,7 +52,7 @@ class Mode(IntEnum):
 
 
 SAYS = {Status.UNKNOWN: "The player's Rippl is too old for this. Update it first.",
-        Status.REFUSED: "The player refused.",
+        Status.REFUSED: "The player refused. Storage needs a card in it.",
         Status.FAILED: "The player couldn't read or write its internal storage."}
 BUSY = {Mode.STORAGE: "The card is open on this computer. Eject it first.",
         Mode.DAC: "The player is a sound card now. Hold Back on it for a second first."}
@@ -157,6 +162,20 @@ class Player:
 
     def reload(self):
         self.tell(Command.RELOAD)
+
+    def set_clock(self):
+        now = time.time()
+        offset = time.localtime(now).tm_gmtoff // 60
+        self.tell(Command.CLOCK, round(now), offset)
+
+    def rescan(self):
+        self.tell(Command.RESCAN)
+
+    def switch(self, mode):
+        self.tell(Command.MODE, mode)
+
+    def restart_to_update(self):
+        self.tell(Command.UPDATE)
 
 
 @dataclass(frozen=True)

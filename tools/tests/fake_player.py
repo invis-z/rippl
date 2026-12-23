@@ -58,6 +58,13 @@ class FakeDevice:
             self.at = a * player.BLOCK
             if command == player.Command.TRIM:
                 self.trims.append((a, b))
+        if command == player.Command.CLOCK:
+            self.clock = a, b
+        if command == player.Command.MODE:
+            self.asked = player.Mode(a)
+        if command in (player.Command.MODE, player.Command.UPDATE, player.Command.RESCAN):
+            if self.mode == player.Mode.STORAGE:
+                return player.Status.BUSY, 0, 0, ""
         return player.Status.OK, 0, 0, ""
 
     def ctrl_transfer(self, kind, request, value, index, data, timeout):
