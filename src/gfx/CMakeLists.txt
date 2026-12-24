@@ -12,7 +12,7 @@ add_library(rippl_gfx STATIC
     text.c
 )
 target_include_directories(rippl_gfx PUBLIC include)
-if(CMAKE_CROSSCOMPILING)
+if(RIPPL_TARGET_DEVICE)
     set_source_files_properties(font_pack.c pool.c strip_cache.c PROPERTIES COMPILE_OPTIONS -Os)
 endif()
 target_link_libraries(rippl_gfx

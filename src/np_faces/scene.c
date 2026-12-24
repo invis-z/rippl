@@ -11,6 +11,14 @@
 #include "ui/label.h"
 #include "ui/rippl_logo.h"
 
+#ifdef RIPPL_SCENE_TRACE
+#include "np_faces/scene_trace.h"
+#else
+#define scene_trace_begin() ((void)0)
+#define scene_trace_draw(at, op, turn, values, count) ((void)0)
+#define scene_trace_end(registers) ((void)0)
+#endif
+
 #define LABEL_RED COLOR_RGB(176, 36, 32)
 #define LABEL_CREAM COLOR_RGB(248, 236, 208)
 
@@ -1134,6 +1142,7 @@ void scene_draw(const NowPlayingFrame *frame, Canvas *canvas)
     __builtin_memset(machine->registers, 0, sizeof machine->registers);
     machine->text = list_action == STRIP_LIST_RECORD ? payload : &machine->inline_text;
     load_inputs(machine);
+    scene_trace_begin();
     uint16_t draws = 0;
     uint32_t at = 0;
     for (uint32_t step = 0; step < SCENE_MOST_STEPS && at < scene->code_size; step++) {
@@ -1165,6 +1174,7 @@ void scene_draw(const NowPlayingFrame *frame, Canvas *canvas)
             at = taken ? jump_target(machine, op) : at;
         } else if (op_kind(op) == SCENE_KIND_DRAW) {
             bool state_op = op_class(op) == OP_CLASS_STATE;
+            scene_trace_draw(prev_at, (uint32_t)op, machine->turn, machine->values, count);
             if (machine->cache_mode == STRIP_CACHE_REPLAY && !state_op &&
                 draws < machine->static_draws) {
                 draws++;
@@ -1193,6 +1203,7 @@ void scene_draw(const NowPlayingFrame *frame, Canvas *canvas)
             store(machine, compute(machine, op));
         }
     }
+    scene_trace_end(machine->registers);
     if (machine->cache_mode == STRIP_CACHE_START) {
         capture_static(machine, draws);
     } else if (machine->cache_mode == STRIP_CACHE_CONTINUE) {

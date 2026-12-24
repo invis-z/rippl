@@ -20,7 +20,7 @@ target_compile_options(rippl_options INTERFACE
 )
 
 add_library(rippl_compact INTERFACE)
-if(CMAKE_CROSSCOMPILING)
+if(RIPPL_TARGET_DEVICE)
     target_compile_options(rippl_compact INTERFACE -Os)
 endif()
 
@@ -39,6 +39,6 @@ if(RIPPL_ADDRESS_SANITIZER)
 endif()
 
 add_library(rippl_lto INTERFACE)
-if(CMAKE_CROSSCOMPILING)
+if(RIPPL_TARGET_DEVICE)
     target_compile_options(rippl_lto INTERFACE -flto -ffat-lto-objects -g)
 endif()

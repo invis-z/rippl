@@ -12,6 +12,7 @@
 | [Library](user/library.md) | Where music goes, scanning, music folders, browsing |
 | [Playback](user/playback.md) | Formats, Now Playing and faces, the queue, lyrics, the equaliser |
 | [Themes](user/themes.md) | Using, making and sharing themes |
+| [Tide for the web](user/tide-web.md) | Making a theme, and setting up the player and its card, in the browser |
 | [Settings](user/settings.md) | Every setting, languages and the clock |
 | [USB](user/usb.md) | Copying music and DAC |
 | [Bluetooth](user/bluetooth.md) | Pairing and using headphones |

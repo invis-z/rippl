@@ -1,0 +1,3 @@
+https://registry.npmjs.org/@decimalturn/toml-patch/-/toml-patch-3.3.6.tgz
+@decimalturn/toml-patch 3.3.6 (parse and patch only), as one script:
+echo 'export { parse, patch } from "@decimalturn/toml-patch";' | npx esbuild --bundle --minify --legal-comments=inline --format=iife --global-name=RipplToml '--footer:js=if(typeof module!=="undefined")module.exports=RipplToml;' --outfile=toml-patch.js

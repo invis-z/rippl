@@ -22,6 +22,18 @@
         "RIPPL_BUILD_TESTS": "OFF",
         "RIPPL_BUILD_DEVICE": "ON"
       }
+    },
+    {
+      "name": "web",
+      "displayName": "Tide for the web (WebAssembly, Release)",
+      "binaryDir": "${sourceDir}/build/web",
+      "toolchainFile": "$env{EMSDK}/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "RIPPL_BUILD_SIM": "OFF",
+        "RIPPL_BUILD_TESTS": "OFF",
+        "RIPPL_BUILD_WEB": "ON"
+      }
     }
   ],
   "buildPresets": [
@@ -32,12 +44,23 @@
     {
       "name": "device",
       "configurePreset": "device"
+    },
+    {
+      "name": "web",
+      "configurePreset": "web"
     }
   ],
   "testPresets": [
     {
       "name": "host",
       "configurePreset": "host",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "web",
+      "configurePreset": "web",
       "output": {
         "outputOnFailure": true
       }

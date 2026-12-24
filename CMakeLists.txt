@@ -15,13 +15,22 @@ option(RIPPL_SANITIZE "Build host code with UndefinedBehaviorSanitizer" OFF)
 option(RIPPL_ADDRESS_SANITIZER "Build host code with AddressSanitizer" OFF)
 option(RIPPL_BUILD_SIM "Build the SDL2 simulator" ON)
 option(RIPPL_BUILD_TESTS "Build the host tests" ON)
+option(RIPPL_BUILD_WEB "Build Tide for the web with Emscripten" OFF)
 option(RIPPL_BUILD_DEVICE "Build the device firmware with cmake/arm-none-eabi.cmake" OFF)
 set(RIPPL_APP_RAM_BUDGET_BYTES 136192 CACHE STRING "Static RAM budget for src/ on the device")
+
+if(CMAKE_CROSSCOMPILING AND NOT EMSCRIPTEN)
+    set(RIPPL_TARGET_DEVICE ON)
+else()
+    set(RIPPL_TARGET_DEVICE OFF)
+endif()
 
 include(cmake/project_options.cmake)
 
 add_subdirectory(src)
-add_subdirectory(platform/device/logic)
+if(RIPPL_BUILD_SIM OR RIPPL_BUILD_TESTS OR RIPPL_BUILD_DEVICE)
+    add_subdirectory(platform/device/logic)
+endif()
 
 if(RIPPL_BUILD_SIM)
     add_subdirectory(platform/sim)
@@ -29,6 +38,11 @@ endif()
 
 if(RIPPL_BUILD_DEVICE)
     add_subdirectory(platform/device)
+endif()
+
+if(RIPPL_BUILD_WEB)
+    enable_testing()
+    add_subdirectory(platform/web)
 endif()
 
 if(RIPPL_BUILD_TESTS)

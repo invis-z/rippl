@@ -121,10 +121,10 @@ def tokens(source):
         kind = match.lastgroup
         text = match.group(kind)
         if kind != "space":
-            found.append((kind, text, line))
+            found.append((kind, text, line, at, match.end()))
         line += text.count("\n")
         at = match.end()
-    found.append(("end", "", line))
+    found.append(("end", "", line, at, at))
     return found
 
 
@@ -132,12 +132,22 @@ class Parser:
     def __init__(self, source):
         self.tokens = tokens(source)
         self.at = 0
+        self.calls = []
+        self.names = []
 
     def peek(self, offset=0):
         return self.tokens[min(self.at + offset, len(self.tokens) - 1)]
 
     def line(self):
         return self.peek()[2]
+
+    def span_from(self, first):
+        return [self.tokens[first][3], self.tokens[self.at - 1][4]]
+
+    def spanned(self, parse):
+        first = self.at
+        node = parse()
+        return node, self.span_from(first)
 
     def take(self, text=None, kind=None):
         token = self.peek()
@@ -172,12 +182,14 @@ class Parser:
         line = self.line()
         while self.accept(";"):
             line = self.line()
-        kind, text, _ = self.peek()
+        kind, text = self.peek()[:2]
         if kind == "name" and text in ("let", "const"):
             self.at += 1
             name = self.take(kind="name")[1]
             self.take("=")
-            return (text, name, self.expression(), line)
+            value, span = self.spanned(self.expression)
+            self.names.append({"kind": text, "name": name, "value": span})
+            return (text, name, value, line)
         if kind == "name" and text == "if":
             self.at += 1
             condition = self.expression()
@@ -198,19 +210,27 @@ class Parser:
             self.at += 2
             return ("assign", text, self.expression(), line)
         if kind == "name" and self.peek(1)[1] == "(":
-            return ("call", self.call(), line)
+            first = self.at
+            call = self.call(record=True)
+            self.calls[call[3]]["span"] = self.span_from(first)
+            return ("call", call, line)
         raise SceneError(f"line {line}: {text or 'the end'!r} doesn't start a statement")
 
-    def call(self):
+    def call(self, record=False):
+        line = self.line()
         name = self.take(kind="name")[1]
         self.take("(")
-        arguments = []
-        if not self.accept(")"):
-            arguments.append(self.expression())
-            while self.accept(","):
-                arguments.append(self.expression())
-            self.take(")")
-        return ("call", name, arguments)
+        arguments, spans = [], []
+        while not self.accept(")"):
+            if arguments:
+                self.take(",")
+            value, span = self.spanned(self.expression)
+            arguments.append(value)
+            spans.append(span)
+        if not record:
+            return ("call", name, arguments)
+        self.calls.append({"name": name, "line": line, "arguments": spans})
+        return ("call", name, arguments, len(self.calls) - 1)
 
     def expression(self):
         condition = self.binary(0)
@@ -238,7 +258,7 @@ class Parser:
         return self.primary()
 
     def primary(self):
-        kind, text, line = self.peek()
+        kind, text, line = self.peek()[:3]
         if kind == "number":
             self.at += 1
             return ("number", signed(int(text, 16) if text.startswith("0x") else int(text)))
@@ -274,6 +294,7 @@ class Compiler:
         self.next_register = len(names["inputs"])
         self.temporary = self.next_register
         self.strings = []
+        self.drawn = []
         self.first_variable = len(names["inputs"])
 
     def emit(self, op, operands):
@@ -513,13 +534,28 @@ class Compiler:
             raise SceneError(f"line {line}: {name}() isn't something a scene can draw")
         if len(arguments) != entry["count"]:
             raise SceneError(f"line {line}: {name}() takes {entry['count']} values")
-        self.emit(name, [self.value(argument) for argument in arguments])
+        operands = [self.value(argument) for argument in arguments]
+        self.drawn.append((len(self.code), node[3]))
+        self.emit(name, operands)
+
+
+def compiled(source, names):
+    parser = Parser(source)
+    compiler = Compiler(names)
+    compiler.statements(parser.program())
+    compiler.emit("end", [])
+    return parser, compiler
+
+
+def outline(source, names):
+    parser, compiler = compiled(source, names)
+    top = [{**entry, "register": compiler.registers.get(entry["name"]),
+            "constant": compiler.constants.get(entry["name"])} for entry in parser.names]
+    return {"calls": parser.calls, "names": top,
+            "drawn": [{"at": at, "call": call} for at, call in compiler.drawn]}
 
 
 def compile_scene(source, names):
-    compiler = Compiler(names)
-    compiler.first_variable = len(names["inputs"])
-    compiler.statements(Parser(source).program())
-    compiler.emit("end", [])
+    _, compiler = compiled(source, names)
     strings = b"".join(text.encode("utf-8") + b"\0" for text in compiler.strings)
     return bytes(compiler.code), strings

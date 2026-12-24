@@ -2,7 +2,7 @@ set(RIPPL_DSP_SOURCES equalizer.c equalizer_band.c equalizer_design.c equalizer_
 add_library(rippl_dsp STATIC ${RIPPL_DSP_SOURCES})
 target_include_directories(rippl_dsp PUBLIC include)
 target_link_libraries(rippl_dsp PRIVATE rippl_options)
-if(CMAKE_CROSSCOMPILING)
+if(RIPPL_TARGET_DEVICE)
     set_source_files_properties(equalizer_band.c equalizer_design.c PROPERTIES COMPILE_OPTIONS -Os)
     set_source_files_properties(equalizer.c PROPERTIES COMPILE_OPTIONS -fno-move-loop-invariants)
     add_library(rippl_dsp_plain STATIC ${RIPPL_DSP_SOURCES})

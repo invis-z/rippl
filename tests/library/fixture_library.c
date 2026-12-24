@@ -59,7 +59,7 @@ static void put_u32(uint8_t *bytes, uint32_t value)
     bytes[3] = (uint8_t)(value >> 24);
 }
 
-static bool append_cover(SegmentStore *store, uint32_t slot, uint16_t color)
+static bool append_cover(SegmentStore *store, uint32_t slot, const uint8_t *pixels)
 {
     static uint8_t header[COVER_HEADER_BYTES];
     static uint8_t record[COVER_RECORD_BYTES];
@@ -77,11 +77,7 @@ static bool append_cover(SegmentStore *store, uint32_t slot, uint16_t color)
         }
     }
     memset(record, 0, sizeof record);
-    uint32_t pixel_bytes = COVER_FULL_BYTES + COVER_HALF_BYTES;
-    for (uint32_t index = 0; index < pixel_bytes; index += 2) {
-        record[index] = (uint8_t)color;
-        record[index + 1] = (uint8_t)(color >> 8);
-    }
+    memcpy(record, pixels, FIXTURE_COVER_BYTES);
     return segment_store_append(store, LIBRARY_STREAM_COVERS_A, record, sizeof record) ==
            SEGMENT_OK;
 }
@@ -131,8 +127,10 @@ bool fixture_covers_none(SegmentStore *store, uint32_t albums)
     return ok && segment_store_commit(store) == SEGMENT_OK;
 }
 
-bool fixture_covers_write(SegmentStore *store, const Library *library)
+bool fixture_covers_install(SegmentStore *store, const Library *library, FixtureCoverSource source,
+                            void *context)
 {
+    static uint8_t pixels[FIXTURE_COVER_BYTES];
     uint32_t albums = library_count(library, LIBRARY_ALBUMS);
     uint32_t *rows = malloc((albums > 0 ? albums : 1) * sizeof(uint32_t));
     if (rows == NULL) {
@@ -149,11 +147,10 @@ bool fixture_covers_write(SegmentStore *store, const Library *library)
         while (album < albums && (!library_album_rank(library, album, &found) || found != rank)) {
             album++;
         }
-        uint16_t color = fixture_color(album);
-        if (color == 0) {
+        if (!source(context, album, pixels)) {
             rows[rank] = COVER_NONE;
         } else {
-            ok = append_cover(store, slots, color);
+            ok = append_cover(store, slots, pixels);
             rows[rank] = slots++;
         }
     }
@@ -162,4 +159,20 @@ bool fixture_covers_write(SegmentStore *store, const Library *library)
     segment_store_set_value(store, LIBRARY_VALUE_COVERS, LIBRARY_STREAM_COVERS_A);
     segment_store_set_value(store, LIBRARY_VALUE_COVER_SLOTS, slots);
     return ok && segment_store_commit(store) == SEGMENT_OK;
+}
+
+static bool fixture_cover(void *context, uint32_t album, uint8_t *pixels)
+{
+    (void)context;
+    uint16_t color = fixture_color(album);
+    for (uint32_t index = 0; color != 0 && index < FIXTURE_COVER_BYTES; index += 2) {
+        pixels[index] = (uint8_t)color;
+        pixels[index + 1] = (uint8_t)(color >> 8);
+    }
+    return color != 0;
+}
+
+bool fixture_covers_write(SegmentStore *store, const Library *library)
+{
+    return fixture_covers_install(store, library, fixture_cover, NULL);
 }

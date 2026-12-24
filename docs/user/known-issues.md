@@ -36,7 +36,7 @@ Rippl is early firmware made by one person and tested on one player. Read this b
 - Going back to an older Rippl after choosing a new theme resets all settings; choose Dark or Light first.
 - The Now Playing face setting is gone: a face now comes with its theme, so after updating choose the Mixtape, Turntable or Cassette Player theme to get one back.
 - Scenes and theme drawing haven't been timed on the player, and their battery cost hasn't been measured.
-- The player has room for about 3,300 bytes of scene; themes made elsewhere with bigger scenes show the standard Now Playing.
+- The player has room for 6,100 bytes of scene; themes made elsewhere with bigger scenes show the standard Now Playing.
 - Settings → Theme lists at most eight theme files.
 
 ## Languages

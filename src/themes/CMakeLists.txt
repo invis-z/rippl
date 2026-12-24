@@ -1,6 +1,6 @@
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
-set(RIPPL_BUILTIN_THEMES dark light high_contrast)
+set(RIPPL_BUILTIN_THEMES dark light high_contrast CACHE INTERNAL "themes in the firmware")
 set(RIPPL_THEME_PACK_DIR ${CMAKE_BINARY_DIR}/themes/packs)
 set(RIPPL_BUILTIN_THEME_FILES "")
 set(RIPPL_THEME_PACK_SOURCES

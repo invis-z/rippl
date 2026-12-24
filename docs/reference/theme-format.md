@@ -44,14 +44,11 @@ This packs every `.toml` in `my-themes` into `my-themes/packed/<file>.rippltheme
 |---|---|
 | Theme head: colours, boxes, accents, icons | 3,072 bytes |
 | Wallpaper | 28,224 bytes of player memory |
-| One scene, packed | 6,144 bytes |
-| Scenes on the player, Home and Now Playing together | About 3,300 bytes |
+| Scenes, packed, Home and Now Playing together | 6,100 bytes |
 | Scene steps per drawing | 20,000 |
 | Theme files listed on the player | 8 |
 
 Typical sizes: 205 bytes with no icons; about 2,000 with every status and list icon; about 1,800 more for six 24 × 24 Home tile icons; about 27,000 for a full-screen wallpaper.
-
-A scene too big for the player doesn't load, and Now Playing or Home shows the standard screen. The packer warns about it.
 
 ## Top level
 
@@ -340,8 +337,11 @@ The packer warns when a pair's contrast (1 to 21) is under its floor. For a grad
 | `text_secondary` on `background` | 3.0 |
 | `text_tertiary` on `background` | 2.5 |
 | `chevron` on `background` | 2.0 |
-| `danger`, `success` on `background` | 3.0 |
+| `danger`, `success` on the header's fill | 2.5 |
+| `success` on `background` (the charging screen) | 3.0 |
 | Selected row ink on its fill | 3.0 |
 | Header, toast and fast-scroll ink on their fills | 4.5 |
 | Progress fill on its track | 2.0 |
 | `text` on the wallpaper, without its worst tenth | 3.0 |
+| `text` on Cover Flow's black, unless `cover_flow = "dark"` | 4.5 |
+| `text_secondary` on Cover Flow's black, unless `cover_flow = "dark"` | 3.0 |

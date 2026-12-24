@@ -16,6 +16,7 @@ The first Rippl release.
 
 ### Added
 
+- **[Tide for the web](docs/user/tide-web.md)**, a page for Chrome and Edge: puts themes and languages on a connected player, sets its clock, and makes covers and fits EQ presets on its card. Its theme editor, for any browser, changes a theme's colours, accents, boxes, spacing, layout, wallpaper and icons, and draws your own Home and Now Playing, with a preview drawn by the player's own code.
 - A **Started from backup** notice when rippl-boot had to start the second firmware copy, with the reason the first one failed.
 - **Update firmware** in the USB prompt restarts the player into rippl-boot's recovery drive.
 - A key press restarts the USB prompt's 5-second countdown.

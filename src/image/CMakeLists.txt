@@ -17,7 +17,7 @@ target_compile_definitions(rippl_miniz PUBLIC
     NDEBUG
 )
 target_compile_options(rippl_miniz PRIVATE -w)
-if(CMAKE_CROSSCOMPILING)
+if(RIPPL_TARGET_DEVICE)
     target_compile_options(rippl_miniz PRIVATE -Os -ffunction-sections -fdata-sections)
     target_include_directories(rippl_miniz SYSTEM PRIVATE ${PROJECT_SOURCE_DIR}/third_party/libmad_libc)
 endif()
@@ -38,6 +38,6 @@ target_link_libraries(rippl_image
     PUBLIC rippl_core
     PRIVATE rippl_options rippl_miniz
 )
-if(CMAKE_CROSSCOMPILING)
+if(RIPPL_TARGET_DEVICE)
     target_compile_options(rippl_image PRIVATE -Os)
 endif()

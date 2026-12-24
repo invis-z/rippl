@@ -93,7 +93,7 @@ Selecting **Ask when connected** or **Always UAC1** switches it on or off.
 
 ### Languages
 
-Japanese, Korean, German, French, Spanish, Italian, Portuguese, Dutch, Swedish, Danish, Norwegian, Finnish, Russian, Ukrainian, Polish and Indonesian are packs you install with [Tide](tide.md). Settings → Language lists the ones on the player. A change applies after a restart. Song, artist and album names are never translated.
+Japanese, Korean, German, French, Spanish, Italian, Portuguese, Dutch, Swedish, Danish, Norwegian, Finnish, Russian, Ukrainian, Polish and Indonesian are packs you install with [Tide](tide.md) or from [Tide for the web](tide-web.md#player). Settings → Language lists the ones on the player. A change applies after a restart. Song, artist and album names are never translated.
 
 ### Clock
 

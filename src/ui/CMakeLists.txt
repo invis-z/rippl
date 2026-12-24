@@ -24,7 +24,7 @@ add_library(rippl_ui STATIC
     theme_package.c
     toast.c
 )
-if(NOT CMAKE_CROSSCOMPILING)
+if(NOT RIPPL_TARGET_DEVICE)
     target_sources(rippl_ui PRIVATE rippl_logo_data.c)
 else()
     target_compile_definitions(rippl_ui PUBLIC RIPPL_EXTERNAL_ASSETS)

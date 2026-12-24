@@ -4,7 +4,7 @@ A theme sets Rippl's colours, the shape of its rows and bars, its spacing, and o
 
 ## Using a theme file
 
-1. Connect the player and add the `.rippltheme` file with [Tide](tide.md).
+1. Connect the player and add the `.rippltheme` file with [Tide](tide.md) or from [Tide for the web](tide-web.md#player).
 2. On the player, pick it in Settings → Display → Theme. Theme files come after the built-in themes.
 
 - The list shows up to 8 theme files, each under the name its author gave it. Renaming the file changes nothing.
@@ -19,7 +19,7 @@ Mixtape, Turntable and Cassette Player are theme files that draw their own Now P
 
 ## Making a theme
 
-A theme is written as TOML and packed with `tools/theme_pack.py`. The format is in the [theme format reference](../reference/theme-format.md).
+[Tide for the web](tide-web.md) is the easiest way. A theme can also be written as TOML by hand and packed with `tools/theme_pack.py`; the format is in the [theme format reference](../reference/theme-format.md).
 
 ## Sharing a theme
 

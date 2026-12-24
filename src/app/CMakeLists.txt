@@ -48,11 +48,11 @@ add_library(rippl_app STATIC
     screens/up_next_screen.c
     screens/test_pattern_screen.c
 )
-if(NOT CMAKE_CROSSCOMPILING)
+if(NOT RIPPL_TARGET_DEVICE)
     target_sources(rippl_app PRIVATE dac_screen.c)
 endif()
 target_include_directories(rippl_app PUBLIC include PRIVATE .)
-if(CMAKE_CROSSCOMPILING)
+if(RIPPL_TARGET_DEVICE)
     target_compile_definitions(rippl_app PRIVATE RIPPL_DEVICE_SECTIONS)
 endif()
 target_link_libraries(rippl_app

@@ -53,7 +53,7 @@ HOME_SCENE_DESIGN_KIND = 7
 SCENES = (("now_playing_scene", SCENE_KIND, SCENE_SOURCE_KIND, SCENE_DESIGN_KIND),
           ("home_scene", HOME_SCENE_KIND, HOME_SCENE_SOURCE_KIND, HOME_SCENE_DESIGN_KIND))
 SCENE_KEYS = {"script", "file", "chrome", "design", "whole_screen", "smooth", "landscape"}
-SCENE_MOST_BYTES = 6144
+SCENE_MOST_BYTES = 6100
 SCENE_CHROME = 1
 SCENE_WHOLE_SCREEN = 2
 SCENE_SMOOTH = 4
@@ -586,8 +586,12 @@ CHECKS = (
     {"kind": "pair", "color": "text_tertiary", "on": "background", "floor": 2.5,
      "what": "Faint text"},
     {"kind": "pair", "color": "chevron", "on": "background", "floor": 2.0, "what": "Row arrows"},
-    {"kind": "pair", "color": "danger", "on": "background", "floor": 3.0, "what": "The low battery colour"},
-    {"kind": "pair", "color": "success", "on": "background", "floor": 3.0, "what": "The charging colour"},
+    {"kind": "on_box", "color": "danger", "box": "header", "floor": 2.5,
+     "what": "The low battery colour on the header"},
+    {"kind": "on_box", "color": "success", "box": "header", "floor": 2.5,
+     "what": "The charging colour on the header"},
+    {"kind": "pair", "color": "success", "on": "background", "floor": 3.0,
+     "what": "The charging colour"},
     {"kind": "ink", "box": "", "floor": 3.0, "what": "Text on the selected row"},
     {"kind": "ink", "box": "header", "floor": 4.5, "what": "The title on the header"},
     {"kind": "ink", "box": "toast", "floor": 4.5, "what": "Text on a toast"},
@@ -596,6 +600,8 @@ CHECKS = (
      "what": "The progress bar on its track"},
     {"kind": "wallpaper", "color": "text", "share": 10, "floor": 3.0,
      "what": "List text over the wallpaper"},
+    {"kind": "stage", "color": "text", "floor": 4.5, "what": "The album on Cover Flow"},
+    {"kind": "stage", "color": "text_secondary", "floor": 3.0, "what": "The artist on Cover Flow"},
 )
 
 
@@ -614,12 +620,30 @@ def contrast(first, second):
     return (lighter + 0.05) / (darker + 0.05)
 
 
-def package_wallpapers(package, table_at):
-    found = []
+def boxes_at(package):
     header = struct.unpack_from("<H", package, 6)[0]
-    for index in range(package[HEADER_SIZE] if header >= ASSET_HEADER_SIZE else 0):
-        kind, _, width, height, _, offset, _ = struct.unpack_from(
-            "<BBHHHII", package, table_at + ASSET_ENTRY_SIZE * index)
+    return header + 2 * struct.unpack_from("<H", package, CHECKED_FROM)[0]
+
+
+def package_assets(package):
+    if struct.unpack_from("<H", package, 6)[0] < ASSET_HEADER_SIZE:
+        return []
+    _, box_count, box_size, _, spaces = struct.unpack_from("<HHBBB", package, CHECKED_FROM)
+    count, sideways, upright, accents = package[HEADER_SIZE:HEADER_SIZE + 4]
+    table_at = (boxes_at(package) + box_count * box_size + spaces +
+                LAYOUT_BOX.size * (sideways + upright) + ACCENT.size * accents)
+    return [struct.unpack_from("<BBHHHII", package, table_at + ASSET_ENTRY_SIZE * index)
+            for index in range(count)]
+
+
+def package_flags(package):
+    long_header = struct.unpack_from("<H", package, 6)[0] >= ASSET_HEADER_SIZE
+    return package[HEADER_SIZE + 4] if long_header else 0
+
+
+def package_wallpapers(package):
+    found = []
+    for kind, _, width, height, _, offset, _ in package_assets(package):
         if kind >= len(WALLPAPERS):
             continue
         palette = struct.unpack_from(f"<{PALETTE_COLORS}H", package, offset)
@@ -634,18 +658,14 @@ def package_wallpapers(package, table_at):
 
 def package_tables(package, colors, boxes):
     header = struct.unpack_from("<H", package, 6)[0]
-    color_count, box_count, box_size, selection, spaces = struct.unpack_from(
-        "<HHBBB", package, CHECKED_FROM)
+    color_count, box_count, box_size, selection = struct.unpack_from(
+        "<HHBB", package, CHECKED_FROM)
     values = struct.unpack_from(f"<{color_count}H", package, header)
-    boxes_at = header + 2 * color_count
-    rows = [package[boxes_at + index * box_size:boxes_at + (index + 1) * box_size]
+    first = boxes_at(package)
+    rows = [package[first + index * box_size:first + (index + 1) * box_size]
             for index in range(box_count)]
-    placed = package[49] + package[50] if header >= ASSET_HEADER_SIZE else 0
-    accents = package[51] if header >= ASSET_HEADER_SIZE else 0
-    table_at = (boxes_at + box_count * box_size + spaces + LAYOUT_BOX.size * placed +
-                ACCENT.size * accents)
-    wallpapers = package_wallpapers(package, table_at)
-    return dict(zip(colors, values)), dict(zip(boxes, rows)), boxes[selection], values, wallpapers
+    return (dict(zip(colors, values)), dict(zip(boxes, rows)), boxes[selection], values,
+            package_wallpapers(package), package_flags(package) & FLAG_DARK_COVER_FLOW)
 
 
 def wallpaper_contrast(color, wallpapers, share):
@@ -663,12 +683,16 @@ def wallpaper_contrast(color, wallpapers, share):
 
 
 def lowest_contrast(check, tables):
-    by_name, rows, selection, values, wallpapers = tables
+    by_name, rows, selection, values, wallpapers, dark_stage = tables
     if check["kind"] == "wallpaper":
         return wallpaper_contrast(by_name[check["color"]], wallpapers, check["share"])
+    if check["kind"] == "stage":
+        return 21.0 if dark_stage else contrast(by_name[check["color"]], 0)
     if check["kind"] == "pair":
         return contrast(by_name[check["color"]], by_name[check["on"]])
     box = rows[check["box"] or selection]
+    if check["kind"] == "on_box":
+        return min(contrast(by_name[check["color"]], values[fill]) for fill in box[:2])
     if check["kind"] == "ink":
         return min(contrast(values[box[4]], values[box[0]]), contrast(values[box[4]], values[box[1]]))
     under = rows[check["on"]]
@@ -676,21 +700,29 @@ def lowest_contrast(check, tables):
 
 
 def applies(check, colors, boxes):
-    if check["kind"] == "wallpaper":
+    if check["kind"] in ("wallpaper", "stage"):
         return check["color"] in colors
     if check["kind"] == "pair":
         return check["color"] in colors and check["on"] in colors
     return all(name in boxes for name in (check["box"], check.get("on")) if name)
 
 
-def lint(package, colors, boxes):
+def findings(package, colors, boxes):
     tables = package_tables(package, colors, boxes)
-    warnings = []
+    found = []
     for check in CHECKS:
         ratio = lowest_contrast(check, tables) if applies(check, colors, boxes) else check["floor"]
         if ratio < check["floor"]:
-            warnings.append(f"{check['what']}: contrast {ratio:.1f}, below {check['floor']:.1f}")
-    return warnings
+            found.append((check, ratio))
+    return found
+
+
+def finding_text(check, ratio):
+    return f"{check['what']}: contrast {ratio:.1f}, below {check['floor']:.1f}"
+
+
+def lint(package, colors, boxes):
+    return [finding_text(check, ratio) for check, ratio in findings(package, colors, boxes)]
 
 
 def read_source(path):
@@ -700,23 +732,31 @@ def read_source(path):
         raise ThemeError(f"{path.name}: {error}") from None
 
 
-def build_all(sources, definitions, base_source=None):
-    colors = names_in(definitions / "theme_colors.def")
-    boxes = names_in(definitions / "theme_boxes.def")
-    spacing = spacing_in(definitions / "theme_spacing.def")
-    icons = icons_in(definitions / "theme_icons.def")
-    layout = layout_in(definitions / "theme_layout.def")
+def format_of(definitions):
     scene_folder = definitions.resolve().parents[2] / "np_faces" / "include" / "np_faces"
-    scene_names = scene_compile.definitions(scene_folder) if scene_folder.is_dir() else None
+    return {
+        "colors": names_in(definitions / "theme_colors.def"),
+        "boxes": names_in(definitions / "theme_boxes.def"),
+        "spacing": spacing_in(definitions / "theme_spacing.def"),
+        "icons": icons_in(definitions / "theme_icons.def"),
+        "layout": layout_in(definitions / "theme_layout.def"),
+        "scene_names": scene_compile.definitions(scene_folder) if scene_folder.is_dir() else None,
+    }
+
+
+def pack_beside(theme, base, folder, where, form):
+    resolved = with_scene(with_images(theme, base, folder, where), folder, where)
+    return pack(resolved, base, where=where, **form)
+
+
+def build_all(sources, definitions, base_source=None):
+    form = format_of(definitions)
     own_base = sources / (BASE_THEME + SOURCE_SUFFIX)
     base = read_source(base_source or own_base)
     packages = {}
     for path in sorted(sources.glob("*" + SOURCE_SUFFIX)):
         under = {} if path == own_base else base
-        theme = with_images(read_source(path), under, path.parent, path.name)
-        theme = with_scene(theme, path.parent, path.name)
-        packages[path.stem] = pack(theme, under, colors, boxes, path.name, spacing, icons,
-                                   layout, scene_names)
+        packages[path.stem] = pack_beside(read_source(path), under, path.parent, path.name, form)
     return packages
 
 
