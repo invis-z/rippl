@@ -423,6 +423,18 @@ static void the_setting_shows_diagnostics(void)
     CHECK(title_is("System"));
 }
 
+static void without_a_card_diagnostics_are_shown(void)
+{
+    fake_hal_reset();
+    fake_hal_set_card_missing(true);
+    now_ms = START_MS;
+    fake_hal_set_milliseconds(now_ms);
+    app_start();
+    move_down(HOME_DIAGNOSTICS_INDEX);
+    tap(KEY_PLAY);
+    CHECK(title_is("Diagnostics"));
+}
+
 static bool toast_is(const char *expected);
 
 static void open_setting(SettingsGroup group, int row);
@@ -4468,6 +4480,7 @@ int main(void)
         TEST_CASE(the_frame_overlay_is_off_until_enabled_in_diagnostics),
         TEST_CASE(diagnostics_are_hidden_until_turned_on),
         TEST_CASE(the_setting_shows_diagnostics),
+        TEST_CASE(without_a_card_diagnostics_are_shown),
         TEST_CASE(each_setting_saves_its_own_default),
         TEST_CASE(the_brightness_slider_saves_the_shown_level_as_the_default),
         TEST_CASE(the_performance_overlay_takes_three_lines_in_landscape),

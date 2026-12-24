@@ -79,7 +79,7 @@ Right after a volume tap, holding the rocker keeps changing the volume in every 
 | Start screen | Home, Now Playing, or a Music list |
 | Auto off | Off, 1, 5 or 10 minutes without a key press (never while music plays or on cable power) |
 | USB | Mode, Ask when connected and Always UAC1 ([below](#usb)) |
-| Diagnostics | Off or On: shows Diagnostics on Home ([below](#diagnostics)) |
+| Diagnostics | Off or On: shows Diagnostics on Home ([below](#diagnostics)). Without a card it's always there |
 
 ### USB
 
@@ -103,4 +103,4 @@ The player's clock chip keeps time while it's off. Set it in Settings → System
 
 ### Diagnostics
 
-Diagnostics is hidden until Settings → System → **Diagnostics** is On. Its rows are grouped: Audio, Display, Storage, USB, Power, System and Boot.
+Diagnostics is hidden until Settings → System → **Diagnostics** is On, or while there's no card the player can read. Its rows are grouped: Audio, Display, Storage, USB, Power, System and Boot.

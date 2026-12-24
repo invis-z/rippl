@@ -62,7 +62,7 @@ static bool player_has_track(const void *context)
 static bool diagnostics_shown(const void *context)
 {
     const Settings *settings = context;
-    return settings->options[OPTION_DIAGNOSTICS] != 0;
+    return settings->options[OPTION_DIAGNOSTICS] != 0 || !hal_storage_card_ready();
 }
 
 MenuItem app_screens_open_item(const char *label, Screen *target)
