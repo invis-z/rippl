@@ -42,7 +42,8 @@ Every path is on the microSD card.
 
 The eMMC's user volume holds one plain ustar tar file from its first block, with no file system around it, and the rest is trimmed. Tide writes it over the [USB channel](hardware.md#usb) and the player only reads it.
 
-- The player uses each header's name (up to 99 bytes, no prefix), size, checksum, type `0` and `ustar` magic, and ignores the rest. The first header that isn't valid ends the list.
+- The player uses each header's name (up to 99 bytes, no prefix), size, checksum, type `0` and `ustar` magic, and ignores the rest except the links below. The first header that isn't valid ends the list.
+- A theme's file name is its normal name. After all the files, hard links (type `1`) name themes in other languages: `themes/zh/唱片机.rippltheme` links to `themes/Turntable.rippltheme`. The player shows the link for its language, or the file name when there's none, and always remembers a theme by its file name. Tide writes links only for the languages on the player, new with every change, from `assets/lang/theme_names.json`.
 - The files carry their own CRC-32, so the tar adds none.
 - To change anything, Tide reads the files, clears the first 2 KB, writes everything after them, and writes the first 2 KB last. A cut-off change leaves no files, never half of one. Then the player reloads its theme, and Tide trims what the old files leave behind.
 

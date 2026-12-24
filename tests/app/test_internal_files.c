@@ -39,6 +39,23 @@ static void a_found_file_can_be_read(void)
     CHECK(!internal_files_find("themes/Night", &file));
 }
 
+static void links_are_no_files_and_name_their_file(void)
+{
+    install();
+    fake_hal_add_internal_link("themes/de/Nachteule.rippltheme", "themes/Night Owl.rippltheme");
+    fake_hal_add_internal_link("themes/fr/Hibou.rippltheme", "themes/Night Owl.rippltheme");
+    InternalFile file = {0};
+    char target[INTERNAL_FILE_NAME_CAPACITY];
+    CHECK(internal_files_next(&file) && internal_files_next(&file));
+    CHECK(internal_files_next_link(&file, target));
+    CHECK(strcmp("themes/de/Nachteule.rippltheme", file.name) == 0);
+    CHECK(strcmp("themes/Night Owl.rippltheme", target) == 0);
+    CHECK(internal_files_next_link(&file, target));
+    CHECK(strcmp("themes/fr/Hibou.rippltheme", file.name) == 0);
+    CHECK(!internal_files_next_link(&file, target));
+    CHECK(!internal_files_find("themes/fr/Hibou.rippltheme", &file));
+}
+
 static void an_empty_or_cut_store_lists_nothing(void)
 {
     InternalFile file = {0};
@@ -53,6 +70,7 @@ int main(void)
     static const TestCase cases[] = {
         TEST_CASE(files_are_listed_in_order),
         TEST_CASE(a_found_file_can_be_read),
+        TEST_CASE(links_are_no_files_and_name_their_file),
         TEST_CASE(an_empty_or_cut_store_lists_nothing),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));

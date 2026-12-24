@@ -15,4 +15,5 @@ typedef struct InternalFile {
 } InternalFile;
 
 bool internal_files_next(InternalFile *file);
+bool internal_files_next_link(InternalFile *link, char target[INTERNAL_FILE_NAME_CAPACITY]);
 bool internal_files_find(const char *name, InternalFile *file);

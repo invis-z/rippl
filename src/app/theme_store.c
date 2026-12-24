@@ -10,11 +10,13 @@
 #include "gfx/pool.h"
 #include "hal/system.h"
 #include "internal_files.h"
+#include "language_files.h"
 #include "np_faces/scene.h"
 
 enum {
     PATH_CAPACITY = 64,
     FOLDER_BYTES = 7,
+    CODE_BYTES = 2,
     SUFFIX_BYTES = 11,
     NO_BUILTIN = -1,
     SCENES_MOST_BYTES = 6144,
@@ -31,7 +33,10 @@ typedef struct ThemeMemory {
     int8_t builtin;
     uint8_t revision;
     uint8_t count;
+    bool listed;
+    uint8_t language;
     char names[THEME_STORE_FILES][THEME_PACKAGE_NAME_BYTES];
+    char titles[THEME_STORE_FILES][THEME_PACKAGE_NAME_BYTES];
     const char *options[THEME_STORE_OPTIONS];
     ThemeIcons icons;
     ThemeAssets assets;
@@ -68,19 +73,19 @@ static void copy_name(char *target, const char *source, size_t length)
     }
 }
 
-static size_t stem_length(const char *name)
+static size_t stem_length(const char *name, size_t folder)
 {
     size_t length = 0;
     while (name[length] != '\0') {
         length++;
     }
-    if (length <= FOLDER_BYTES + SUFFIX_BYTES ||
-        length - FOLDER_BYTES - SUFFIX_BYTES >= THEME_PACKAGE_NAME_BYTES ||
+    if (length <= folder + SUFFIX_BYTES ||
+        length - folder - SUFFIX_BYTES >= THEME_PACKAGE_NAME_BYTES ||
         memcmp(name, FOLDER, FOLDER_BYTES) != 0 ||
         memcmp(name + length - SUFFIX_BYTES, SUFFIX, SUFFIX_BYTES) != 0) {
         return 0;
     }
-    return length - FOLDER_BYTES - SUFFIX_BYTES;
+    return length - folder - SUFFIX_BYTES;
 }
 
 static bool decode(ThemeMemory *block, uint32_t size)
@@ -161,13 +166,15 @@ static void apply(ThemeMemory *block, const char *own)
     block->revision++;
 }
 
-void theme_store_start(int builtin, const char *name)
+void theme_store_start(int builtin, const char *name, Language language)
 {
     ThemeMemory *block = memory();
     if (block == NULL) {
         return;
     }
     block->count = 0;
+    block->listed = false;
+    block->language = (uint8_t)language;
     block->builtin = (int8_t)builtin;
     apply(block, name != NULL ? name : "");
 }
@@ -382,6 +389,27 @@ uint8_t theme_store_revision(void)
     return block != NULL ? block->revision : 0;
 }
 
+static void read_titles(ThemeMemory *block, uint32_t files_end)
+{
+    const char *code = language_files_code((Language)block->language);
+    InternalFile link = {.next = files_end};
+    char target[INTERNAL_FILE_NAME_CAPACITY];
+    while (code[0] != '\0' && internal_files_next_link(&link, target)) {
+        size_t length = stem_length(link.name, FOLDER_BYTES + CODE_BYTES + 1);
+        size_t named = stem_length(target, FOLDER_BYTES);
+        if (length == 0 || named == 0 || memcmp(link.name + FOLDER_BYTES, code, CODE_BYTES) != 0 ||
+            link.name[FOLDER_BYTES + CODE_BYTES] != '/') {
+            continue;
+        }
+        target[FOLDER_BYTES + named] = '\0';
+        for (int index = 0; index < block->count; index++) {
+            if (text_same(block->names[index], target + FOLDER_BYTES)) {
+                copy_name(block->titles[index], link.name + FOLDER_BYTES + CODE_BYTES + 1, length);
+            }
+        }
+    }
+}
+
 int theme_store_scan(void)
 {
     ThemeMemory *block = memory();
@@ -390,12 +418,17 @@ int theme_store_scan(void)
         return 0;
     }
     block->count = 0;
-    while (block->count < THEME_STORE_FILES && internal_files_next(&file)) {
-        size_t length = stem_length(file.name);
-        if (length > 0) {
-            copy_name(block->names[block->count++], file.name + FOLDER_BYTES, length);
+    uint32_t files_end = 0;
+    while (internal_files_next(&file)) {
+        size_t length = stem_length(file.name, FOLDER_BYTES);
+        if (length > 0 && block->count < THEME_STORE_FILES) {
+            copy_name(block->names[block->count], file.name + FOLDER_BYTES, length);
+            copy_name(block->titles[block->count++], file.name + FOLDER_BYTES, length);
         }
+        files_end = file.next;
     }
+    read_titles(block, files_end);
+    block->listed = true;
     return block->count;
 }
 
@@ -403,6 +436,20 @@ const char *theme_store_name(int index)
 {
     const ThemeMemory *block = memory();
     return block != NULL && index >= 0 && index < block->count ? block->names[index] : "";
+}
+
+const char *theme_store_title(const char *name)
+{
+    const ThemeMemory *block = memory();
+    if (block != NULL && !block->listed) {
+        (void)theme_store_scan();
+    }
+    for (int index = 0; block != NULL && index < block->count; index++) {
+        if (text_same(block->names[index], name)) {
+            return block->titles[index];
+        }
+    }
+    return name;
 }
 
 int theme_store_current(void)

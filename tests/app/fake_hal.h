@@ -18,6 +18,7 @@ void fake_hal_set_version(const char *version);
 void fake_hal_wipe_theme_assets(void);
 void fake_hal_set_build_day(uint32_t day);
 void fake_hal_add_internal_file(const char *name, const uint8_t *bytes, uint32_t size);
+void fake_hal_add_internal_link(const char *name, const char *target);
 void fake_hal_drop_internal_files(void);
 uint8_t *fake_hal_defaults(int copy);
 void fake_hal_fail_defaults(void);

@@ -13,9 +13,11 @@ enum {
     CHECKSUM_AT = 148,
     CHECKSUM_BYTES = 8,
     TYPE_AT = 156,
+    TARGET_AT = 157,
     MAGIC_AT = 257,
     MAGIC_BYTES = 5,
-    TYPE_FILE = '0'
+    TYPE_FILE = '0',
+    TYPE_HARD_LINK = '1'
 };
 
 static bool read_octal(const uint8_t *field, uint32_t length, uint32_t *value)
@@ -41,7 +43,7 @@ static uint32_t checksum_of(const uint8_t *header)
     return sum;
 }
 
-static bool read_header(uint32_t at, InternalFile *file, uint8_t *type)
+static bool read_header(uint32_t at, InternalFile *file, uint8_t *type, char *target)
 {
     uint8_t header[BLOCK_BYTES];
     uint32_t checksum = 0;
@@ -60,18 +62,33 @@ static bool read_header(uint32_t at, InternalFile *file, uint8_t *type)
     memcpy(file->name, header, NAME_BYTES);
     file->name[NAME_BYTES] = '\0';
     *type = header[TYPE_AT];
+    if (target != NULL) {
+        memcpy(target, header + TARGET_AT, NAME_BYTES);
+        target[NAME_BYTES] = '\0';
+    }
+    return true;
+}
+
+static bool next_of(uint8_t wanted, InternalFile *file, char *target)
+{
+    uint8_t type = 0;
+    while (type != wanted) {
+        if (file->next > UINT32_MAX - 2 * BLOCK_BYTES ||
+            !read_header(file->next, file, &type, target)) {
+            return false;
+        }
+    }
     return true;
 }
 
 bool internal_files_next(InternalFile *file)
 {
-    uint8_t type = 0;
-    while (type != TYPE_FILE) {
-        if (file->next > UINT32_MAX - 2 * BLOCK_BYTES || !read_header(file->next, file, &type)) {
-            return false;
-        }
-    }
-    return true;
+    return next_of(TYPE_FILE, file, NULL);
+}
+
+bool internal_files_next_link(InternalFile *link, char target[INTERNAL_FILE_NAME_CAPACITY])
+{
+    return next_of(TYPE_HARD_LINK, link, target);
 }
 
 bool internal_files_find(const char *name, InternalFile *file)

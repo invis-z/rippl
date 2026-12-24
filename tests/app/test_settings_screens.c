@@ -201,7 +201,7 @@ static void start_with_theme(SettingsStore *store, int theme)
     *store = (SettingsStore){.settings = settings_defaults()};
     store->settings.options[OPTION_THEME] = (uint8_t)theme;
     fake_hal_reset();
-    theme_store_start(theme, store->settings.theme_name);
+    theme_store_start(theme, store->settings.theme_name, LANGUAGE_CHINESE);
     static Player player;
     static Toast toast;
     SettingsContext context = {.store = store, .player = &player, .toast = &toast};
@@ -308,6 +308,31 @@ static void a_chosen_theme_file_is_worn_named_and_remembered(void)
     Settings decoded;
     CHECK(record != NULL && settings_decode(record, size, &decoded));
     CHECK_EQUAL(0, strcmp("Ember", decoded.theme_name));
+}
+
+static void theme_files_show_their_name_in_the_language(void)
+{
+    SettingsStore store;
+    uint32_t size = 0;
+    start_with_theme(&store, THEME_DARK);
+    theme_fixture_installed("ember.rippltheme", "Ember.rippltheme", &size);
+    theme_fixture_installed("dark.rippltheme", "Night Owl.rippltheme", &size);
+    fake_hal_add_internal_link("themes/de/Glut.rippltheme", "themes/Ember.rippltheme");
+    fake_hal_add_internal_link("themes/zh/Gone.rippltheme", "themes/Fjord.rippltheme");
+    fake_hal_add_internal_link("themes/zh/余烬.rippltheme", "themes/Ember.rippltheme");
+    fake_hal_add_internal_link("themes/zh/notes.txt", "themes/Night Owl.rippltheme");
+    open_theme_choice();
+    CHECK_EQUAL(THEME_COUNT + 2, screens.choice.config.option_count);
+    CHECK_EQUAL(0, strcmp("余烬", screens.choice.config.options[THEME_COUNT]));
+    CHECK_EQUAL(0, strcmp("Night Owl", screens.choice.config.options[THEME_COUNT + 1]));
+    choose_theme_option(THEME_COUNT);
+    CHECK_EQUAL(0, strcmp("Ember", store.settings.theme_name));
+    CHECK_EQUAL(THEME_COUNT, screens.choice.config.current(screens.choice.config.context));
+    CHECK_EQUAL(0, strcmp("余烬", screens.rows[0].value(screens.rows[0].context)));
+    theme_store_start(THEME_DARK, store.settings.theme_name, LANGUAGE_GERMAN);
+    CHECK_EQUAL(0, strcmp("Glut", screens.rows[0].value(screens.rows[0].context)));
+    theme_store_start(THEME_DARK, store.settings.theme_name, LANGUAGE_FRENCH);
+    CHECK_EQUAL(0, strcmp("Ember", screens.rows[0].value(screens.rows[0].context)));
 }
 
 static void a_theme_file_without_accents_hides_the_accent_row(void)
@@ -469,6 +494,7 @@ int main(void)
         TEST_CASE(the_theme_choice_lists_theme_files_after_the_built_in_themes),
         TEST_CASE(a_card_without_a_themes_folder_lists_only_the_built_in_themes),
         TEST_CASE(a_chosen_theme_file_is_worn_named_and_remembered),
+        TEST_CASE(theme_files_show_their_name_in_the_language),
         TEST_CASE(a_theme_file_without_accents_hides_the_accent_row),
         TEST_CASE(choosing_a_built_in_theme_takes_the_theme_file_off),
         TEST_CASE(a_damaged_theme_file_is_not_worn),

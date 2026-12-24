@@ -1,34 +1,34 @@
 import struct
-from pathlib import Path
 
 from tide import player_files
 from tide.actions import Result, action
 from tide.drives import drive_root
 from tide.hashes import crc32
 from tide.kinds import YES, Change, Installed, PlayerKind, Problem, Row
+from tide.theme_names import FOLDER, SUFFIX
 
-FOLDER = "themes/"
-SUFFIX = ".rippltheme"
 MAGIC = b"RPTH"
 VERSION = 1
 HEADER = struct.Struct("<4sBBHII")
+NAME = slice(24, 48)
 MOST_NAME_BYTES = 23
 MOST_SHOWN = 8
 
 
 def read_theme(path):
-    name = path.stem
     if path.suffix.lower() != SUFFIX:
         raise Problem(f"{path.name} isn't a theme file. They end in {SUFFIX}.")
-    if len(name.encode("utf-8")) > MOST_NAME_BYTES:
-        raise Problem(f"{name}: the player shows names of up to {MOST_NAME_BYTES} bytes. "
-                      "Rename the file.")
     data = path.read_bytes()
     if len(data) >= HEADER.size:
         magic, version, flags, _, checked, checksum = HEADER.unpack_from(data)
-        if ((magic, version, flags) == (MAGIC, VERSION, 0) and checked <= len(data)
+        if ((magic, version, flags) == (MAGIC, VERSION, 0) and HEADER.size <= checked <= len(data)
                 and crc32(data[HEADER.size:checked]) == checksum):
-            return data
+            name = data[NAME].split(b"\0")[0].decode("utf-8", "ignore") or path.stem
+            if len(name.encode("utf-8")) > MOST_NAME_BYTES:
+                raise Problem(f"{name}: the player shows names of up to {MOST_NAME_BYTES} bytes.")
+            if "/" in name:
+                raise Problem(f"{name}: a theme's name can't have a / in it.")
+            return name, data
     raise Problem(f"{path.name} is damaged, or made for another version of Rippl.")
 
 
@@ -40,8 +40,7 @@ def themes_on(target):
 
 def theme_row(path):
     path = drive_root(path)
-    read_theme(path)
-    row = Row(str(path), path.stem, "to be added")
+    row = Row(str(path), read_theme(path)[0], "to be added")
     row.chosen = YES
     return row
 
@@ -61,8 +60,8 @@ class ThemeFiles(Installed):
 @action("Themes", "Themes on the player",
         "Your own theme files. The player lists them after its own.", "Apply")
 def themes(job, player: PlayerKind(), change: ThemeFiles() = Change()):
-    new = {f"{FOLDER}{path.stem}{SUFFIX}": read_theme(path)
-           for path in map(drive_root, change.install)}
+    new = {f"{FOLDER}{name}{SUFFIX}": data
+           for name, data in map(read_theme, map(drive_root, change.install))}
     there = {name.lower(): name for name in themes_on(player)}
     gone = [name.removesuffix(SUFFIX) for name in change.remove]
     missing = [name for name in gone if name.lower() not in there]

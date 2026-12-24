@@ -1,24 +1,19 @@
 import json
 import re
 import struct
-import sys
 from functools import cache
-from pathlib import Path
 
 from tide import player_files
 from tide.actions import Result, action
 from tide.hashes import crc32
 from tide.kinds import Change, Installed, PlayerKind, Problem, Row
+from tide.theme_names import source_root
 
 MAGIC = b"RPLN"
 VERSION = 1
 HEADER = struct.Struct("<4sBBHI")
 CHECKSUM = struct.Struct("<I")
 MOST_BYTES = 0x4000
-
-
-def source_root():
-    return Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[2]))
 
 
 @cache

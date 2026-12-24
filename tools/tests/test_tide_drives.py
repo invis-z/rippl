@@ -141,6 +141,14 @@ class ThemesTest(CardTest):
         self.assertIn("No theme files", self.tide("themes", "remove", "midnight")[1])
         self.assertEqual(2, self.tide("themes", "remove", "Midnight")[0])
 
+    def test_a_theme_goes_under_the_name_inside_it(self):
+        head = bytes(8) + "Cassette Player".encode().ljust(24, b"\0")
+        data = themes.HEADER.pack(b"RPTH", 1, 0, 48, 48, themes.crc32(head)) + head
+        path = self.root / "cassette_player.rippltheme"
+        path.write_bytes(data)
+        self.assertIn("Cassette Player", self.tide("themes", "install", path)[1])
+        self.assertEqual({"themes/Cassette Player.rippltheme": data}, stored())
+
     def test_files_the_player_would_refuse_are_refused(self):
         bad = (self.root / "Bad.rippltheme", self.root / ("n" * 24 + ".rippltheme"),
                self.root / "theme.toml")

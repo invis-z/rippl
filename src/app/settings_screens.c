@@ -404,7 +404,7 @@ static const char *kept_value(const void *context)
     case KEPT_ORIENTATION:
         return i18n_text(ORIENTATION_OPTIONS[look->orientation]);
     default:
-        return look->theme_name[0] != '\0' ? look->theme_name
+        return look->theme_name[0] != '\0' ? theme_store_title(look->theme_name)
                                            : i18n_text(THEME_OPTIONS[look->theme]);
     }
 }
@@ -630,8 +630,9 @@ static ScreenAction open_theme_choice(SettingsEntry *entry)
     const char **options = theme_store_options();
     int files = options != NULL ? theme_store_scan() : 0;
     for (int theme = 0; options != NULL && theme < THEME_COUNT + files; theme++) {
-        options[theme] = theme < THEME_COUNT ? i18n_text(THEME_OPTIONS[theme])
-                                             : theme_store_name(theme - THEME_COUNT);
+        options[theme] = theme < THEME_COUNT
+                             ? i18n_text(THEME_OPTIONS[theme])
+                             : theme_store_title(theme_store_name(theme - THEME_COUNT));
     }
     ChoiceConfig config = {
         .title = i18n_text(entry->choice->title),
@@ -710,7 +711,7 @@ static const char *choice_value(const void *context)
     int current = entry->choice->slot != 0 ? current_slot(entry)
                                            : entry->choice->current(&entry->owner->context);
     if (entry->choice->slot - 1 == OPTION_THEME && theme_store_own()) {
-        return theme_store_package()->name;
+        return theme_store_title(theme_store_package()->name);
     }
     if (entry->choice->slot - 1 == OPTION_ACCENT) {
         return default_theme_takes_accent(theme_store_package())

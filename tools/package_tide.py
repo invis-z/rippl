@@ -20,6 +20,7 @@ def main():
         if not language.get("builtin"):
             (packs / f"{language['code']}.bin").write_bytes(built[language["code"]])
     files = {ROOT / LANGUAGES / "languages.json": LANGUAGES,
+             ROOT / LANGUAGES / "theme_names.json": LANGUAGES,
              ROOT / CATALOGUE / "strings_language.def": CATALOGUE, packs: Path("lang") / "packs"}
     PyInstaller.__main__.run([
         "--onefile", "--console", "--noconfirm", "--name", "tide", "--paths", str(ROOT / "tools"),

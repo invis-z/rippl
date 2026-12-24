@@ -1,6 +1,7 @@
 import io
 import tarfile
 
+from tide import theme_names
 from tide.kinds import Problem
 from tide.player import BLOCK, CHUNK, TRIM_BLOCKS
 
@@ -75,6 +76,10 @@ def packed(files):
             member = tarfile.TarInfo(name)
             member.size = len(files[name])
             tar.addfile(member, io.BytesIO(files[name]))
+        for name, target in theme_names.links(files):
+            link = tarfile.TarInfo(name)
+            link.type, link.linkname = tarfile.LNKTYPE, target
+            tar.addfile(link)
     return data.getvalue()
 
 

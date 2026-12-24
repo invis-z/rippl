@@ -454,8 +454,8 @@ void app_start(void)
     CardFilesReport files = card_files_prepare(app_show_card_setup);
     settings_store_load(&app.settings);
     rippl_log_set_debug(app.settings.settings.options[OPTION_DEBUG_LOG] != 0);
-    theme_store_start(app.settings.settings.options[OPTION_THEME],
-                      app.settings.settings.theme_name);
+    theme_store_start(app.settings.settings.options[OPTION_THEME], app.settings.settings.theme_name,
+                      app.settings.settings.language);
     hal_power_confirm_start(app.settings.settings.options[OPTION_POWER_ON] == POWER_ON_HOLD);
     clock_store_start(&app.clock, &app.settings.settings, now_ms);
     rippl_log_use_clock(&app.clock);

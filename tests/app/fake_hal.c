@@ -75,6 +75,7 @@ typedef struct FakeFile {
     const uint8_t *bytes;
     uint32_t size;
     uint32_t stored;
+    const char *target;
 } FakeFile;
 
 enum {
@@ -306,6 +307,13 @@ void fake_hal_add_internal_file(const char *name, const uint8_t *bytes, uint32_t
     copy_path(file->path, name);
     file->bytes = bytes;
     file->size = size;
+    file->target = NULL;
+}
+
+void fake_hal_add_internal_link(const char *name, const char *target)
+{
+    fake_hal_add_internal_file(name, NULL, 0);
+    fake.internal[fake.internal_count - 1].target = target;
 }
 
 bool hal_defaults_read(int copy, void *record)
@@ -343,7 +351,10 @@ static void make_tar_header(const FakeFile *file, char *header)
     memset(header, 0, TAR_BLOCK);
     strncpy(header, file->path, 99);
     snprintf(header + 124, 12, "%011o", file->size);
-    header[156] = '0';
+    header[156] = file->target != NULL ? '1' : '0';
+    if (file->target != NULL) {
+        strncpy(header + 157, file->target, 99);
+    }
     memcpy(header + 257, "ustar", 6);
     memset(header + 148, ' ', 8);
     unsigned sum = 0;

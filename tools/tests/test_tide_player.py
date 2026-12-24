@@ -2,11 +2,12 @@ import io
 import tarfile
 import time
 import unittest
+from unittest import mock
 
 from fake_player import BLOCKS, FakeDevice, connect, stored
 from tide_fixture import CardTest
 
-from tide import player, player_files
+from tide import player, player_files, theme_names
 from tide.actions import Job
 from tide.kinds import ConnectedPlayer, Problem
 
@@ -37,6 +38,26 @@ class PlayerFilesTest(unittest.TestCase):
         with tarfile.open(fileobj=io.BytesIO(self.device.volume)) as tar:
             self.assertEqual([THEME], tar.getnames())
             self.assertEqual(b"ustar\x00", self.device.volume[257:263])
+
+    def test_our_themes_are_linked_under_their_names_in_the_languages_there(self):
+        tape, own = "themes/Cassette Player.rippltheme", "themes/磁带.rippltheme"
+        links = {"zh": {"Cassette Player": "磁带随身听", "Dusk": "暮色"}, "de": {"Cassette Player": "Fenster"},
+                 "fr": {"Cassette Player": "Fenêtre"}}
+        with mock.patch.object(theme_names, "names", lambda: links):
+            self.change({tape: b"tape", own: b"own", "languages/de.bin": b"de"})
+            for _ in range(2):
+                with tarfile.open(fileobj=io.BytesIO(self.device.volume)) as tar:
+                    self.assertEqual(
+                        [("languages/de.bin", ""), (tape, ""), (own, ""),
+                         ("themes/de/Fenster.rippltheme", tape),
+                         ("themes/zh/磁带随身听.rippltheme", tape)],
+                        [(member.name, member.linkname) for member in tar])
+                    self.assertEqual(b"tape", tar.extractfile("themes/zh/磁带随身听.rippltheme").read())
+                self.assertEqual({tape, own, "languages/de.bin"}, set(stored()))
+                self.change({})
+            self.change({}, ["languages/de.bin", tape])
+        with tarfile.open(fileobj=io.BytesIO(self.device.volume)) as tar:
+            self.assertEqual([own], tar.getnames())
 
     def test_the_first_blocks_are_cleared_first_and_written_last(self):
         self.change({THEME: bytes(100000)})

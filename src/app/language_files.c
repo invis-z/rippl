@@ -16,6 +16,11 @@ static const char LANGUAGE_CODES[LANGUAGE_COUNT][3] = {"en", "zh", "ja", "ko", "
                                                        "es", "it", "pt", "nl", "sv", "da",
                                                        "no", "fi", "ru", "uk", "pl", "id"};
 
+const char *language_files_code(Language language)
+{
+    return (unsigned)language < LANGUAGE_COUNT ? LANGUAGE_CODES[language] : "";
+}
+
 static bool find_pack(Language language, InternalFile *file, uint32_t capacity)
 {
     char name[NAME_CAPACITY];

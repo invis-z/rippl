@@ -7,8 +7,9 @@ A theme sets Rippl's colours, the shape of its rows and bars, its spacing, and o
 1. Connect the player and add the `.rippltheme` file with [Tide](tide.md).
 2. On the player, pick it in Settings → Display → Theme. Theme files come after the built-in themes.
 
-- The list shows up to 8 theme files, each under its file name. Rename the file to rename the theme.
-- A name may be 1 to 23 bytes long. Longer names are skipped.
+- The list shows up to 8 theme files, each under the name its author gave it. Renaming the file changes nothing.
+- Rippl's own themes have Chinese names too, shown when the player is in Chinese. Themes without a name in your language keep their own.
+- A theme installed again under the same name takes the place of the old one.
 - Accent colour lists the theme's own accents, and is hidden when it has none.
 - If the file is removed or damaged, the player goes back to the built-in theme used last.
 

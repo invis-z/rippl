@@ -48,7 +48,6 @@ This packs every `.toml` in `my-themes` into `my-themes/packed/<file>.rippltheme
 | Scenes on the player, Home and Now Playing together | About 3,300 bytes |
 | Scene steps per drawing | 20,000 |
 | Theme files listed on the player | 8 |
-| File name, without `.rippltheme` | 1 to 23 bytes |
 
 Typical sizes: 205 bytes with no icons; about 2,000 with every status and list icon; about 1,800 more for six 24 × 24 Home tile icons; about 27,000 for a full-screen wallpaper.
 
@@ -58,7 +57,7 @@ A scene too big for the player doesn't load, and Now Playing or Home shows the s
 
 | Key | Meaning |
 |---|---|
-| `name` | 1 to 23 bytes. Required |
+| `name` | 1 to 23 bytes. Required. The player lists the theme under it. `assets/lang/theme_names.json` holds the names of Rippl's own themes in other languages |
 | `author` | Up to 40 characters |
 | `adapted_from` | Optional original author, up to 40 characters |
 | `description` | Up to 120 characters |
