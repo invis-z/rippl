@@ -25,7 +25,8 @@ enum {
     COEFFICIENT_BITS = 16,
     ORDER_MASK = 31,
     SHORTCUT_ORDER = 31,
-    UNROLLED_ORDERS = 8,
+    UNROLLED_TAPS = 4,
+    SIGN_SHIFT = 31,
     DEN_SHIFT_MASK = 15,
     PB_FACTOR_SHIFT = 5,
     MODE_SHIFT = 4,
@@ -265,104 +266,67 @@ static bool read_residuals(AlacReader *reader, const AlacConfig *config, uint32_
     return !reader_failed(reader);
 }
 
-static inline int32_t sign_of(int32_t value)
-{
-    return (value > 0) - (value < 0);
-}
-
 static inline int32_t extend(uint32_t value, uint32_t shift)
 {
     return (int32_t)(value << shift) >> shift;
 }
 
-static inline __attribute__((always_inline)) void restore_fixed(int32_t *samples, uint32_t count,
-                                                                int16_t *coefficients,
-                                                                const uint32_t order,
-                                                                uint32_t shift, uint32_t den_shift)
+static inline __attribute__((always_inline)) uint32_t predicted_sum(const int32_t *taps,
+                                                                    const int32_t *window,
+                                                                    int32_t top, uint32_t order)
 {
-    int32_t taps[UNROLLED_ORDERS];
-    int32_t gaps[UNROLLED_ORDERS];
-    uint32_t half = den_shift > 0 ? 1u << (den_shift - 1) : 0;
-    for (uint32_t tap = 0; tap < order; tap++) {
-        taps[tap] = coefficients[tap];
+    uint32_t sum = 0;
+    const int32_t *end = window + order;
+    for (; end - window >= UNROLLED_TAPS; window += UNROLLED_TAPS, taps += UNROLLED_TAPS) {
+        sum += (uint32_t)taps[0] * ((uint32_t)window[0] - (uint32_t)top);
+        sum += (uint32_t)taps[1] * ((uint32_t)window[1] - (uint32_t)top);
+        sum += (uint32_t)taps[2] * ((uint32_t)window[2] - (uint32_t)top);
+        sum += (uint32_t)taps[3] * ((uint32_t)window[3] - (uint32_t)top);
     }
+    while (window != end) {
+        sum += (uint32_t)*taps++ * ((uint32_t)*window++ - (uint32_t)top);
+    }
+    return sum;
+}
+
+static inline __attribute__((always_inline)) void adapt(int32_t *taps, const int32_t *window,
+                                                        int32_t top, uint32_t order,
+                                                        int32_t residual, uint32_t den_shift,
+                                                        int32_t sign)
+{
+    uint32_t weight = 0;
+    do {
+        int32_t gap = (int32_t)((uint32_t)top - (uint32_t)window[weight]);
+        int32_t mirrored = (int32_t)(0u - (uint32_t)gap);
+        int32_t direction = (gap >> SIGN_SHIFT) | (int32_t)((uint32_t)mirrored >> SIGN_SHIFT);
+        taps[weight] = (int16_t)(sign > 0 ? taps[weight] - direction : taps[weight] + direction);
+        int32_t size = sign > 0 ? (mirrored > 0 ? mirrored : gap) : (mirrored > 0 ? gap : mirrored);
+        weight++;
+        residual = (int32_t)((uint32_t)residual - weight * (uint32_t)(size >> den_shift));
+    } while ((sign > 0 ? residual > 0 : residual < 0) && weight != order);
+}
+
+static __attribute__((noinline)) void restore_adaptive(int32_t *samples, uint32_t count,
+                                                       int32_t *taps, uint32_t order,
+                                                       uint32_t shift, uint32_t den_shift)
+{
+    uint32_t half = den_shift > 0 ? 1u << (den_shift - 1) : 0;
     for (uint32_t index = order + 1; index < count; index++) {
-        const int32_t *previous = samples + index - 1;
-        int32_t top = samples[index - order - 1];
-        uint32_t sum = 0;
-        for (uint32_t tap = 0; tap < order; tap++) {
-            gaps[tap] = top - previous[-(int32_t)tap];
-            sum -= (uint32_t)taps[tap] * (uint32_t)gaps[tap];
-        }
+        const int32_t *window = samples + index - order;
+        int32_t top = window[-1];
         int32_t residual = samples[index];
+        uint32_t sum = predicted_sum(taps, window, top, order);
         int32_t predicted = (int32_t)(sum + half) >> den_shift;
         samples[index] = extend((uint32_t)residual + (uint32_t)top + (uint32_t)predicted, shift);
         if (residual > 0) {
-            for (int32_t tap = (int32_t)order - 1; tap >= 0; tap--) {
-                int32_t step = sign_of(gaps[tap]);
-                taps[tap] = (int16_t)(taps[tap] - step);
-                uint32_t change =
-                    (order - (uint32_t)tap) * (uint32_t)((step * gaps[tap]) >> den_shift);
-                residual = (int32_t)((uint32_t)residual - change);
-                if (residual <= 0) {
-                    break;
-                }
-            }
+            adapt(taps, window, top, order, residual, den_shift, 1);
         } else if (residual < 0) {
-            for (int32_t tap = (int32_t)order - 1; tap >= 0; tap--) {
-                int32_t step = -sign_of(gaps[tap]);
-                taps[tap] = (int16_t)(taps[tap] - step);
-                uint32_t change =
-                    (order - (uint32_t)tap) * (uint32_t)((step * gaps[tap]) >> den_shift);
-                residual = (int32_t)((uint32_t)residual - change);
-                if (residual >= 0) {
-                    break;
-                }
-            }
-        }
-    }
-    for (uint32_t tap = 0; tap < order; tap++) {
-        coefficients[tap] = (int16_t)taps[tap];
-    }
-}
-
-static void adapt(int16_t *coefficients, const int32_t *previous, int32_t top, uint32_t order,
-                  int32_t residual, uint32_t den_shift)
-{
-    int32_t sign = sign_of(residual);
-    int32_t remaining = residual;
-    for (int32_t tap = (int32_t)order - 1; tap >= 0 && sign != 0; tap--) {
-        int32_t difference = top - previous[-tap];
-        int32_t step = sign_of(difference) * sign;
-        coefficients[tap] = (int16_t)(coefficients[tap] - step);
-        uint32_t weight = order - (uint32_t)tap;
-        uint32_t change = weight * (uint32_t)((step * difference) >> den_shift);
-        remaining = (int32_t)((uint32_t)remaining - change);
-        if ((sign > 0 && remaining <= 0) || (sign < 0 && remaining >= 0)) {
-            return;
+            adapt(taps, window, top, order, residual, den_shift, -1);
         }
     }
 }
 
-static void restore_general(int32_t *samples, uint32_t count, int16_t *coefficients, uint32_t order,
-                            uint32_t shift, uint32_t den_shift)
-{
-    uint32_t half = den_shift > 0 ? 1u << (den_shift - 1) : 0;
-    for (uint32_t index = order + 1; index < count; index++) {
-        const int32_t *previous = samples + index - 1;
-        int32_t top = samples[index - order - 1];
-        uint32_t sum = 0;
-        for (uint32_t tap = 0; tap < order; tap++) {
-            sum += (uint32_t)(int32_t)coefficients[tap] * (uint32_t)(previous[-(int32_t)tap] - top);
-        }
-        int32_t residual = samples[index];
-        int32_t predicted = (int32_t)(sum + half) >> den_shift;
-        samples[index] = extend((uint32_t)residual + (uint32_t)top + (uint32_t)predicted, shift);
-        adapt(coefficients, previous, top, order, residual, den_shift);
-    }
-}
-
-static void restore(int32_t *samples, uint32_t count, int16_t *coefficients, uint32_t order,
+static void restore(int32_t *samples, uint32_t count, const int16_t *coefficients, uint32_t order,
                     uint32_t chan_bits, uint32_t den_shift)
 {
     uint32_t shift = WORD_BITS - chan_bits;
@@ -378,35 +342,11 @@ static void restore(int32_t *samples, uint32_t count, int16_t *coefficients, uin
     for (uint32_t index = 1; index <= order && index < count; index++) {
         samples[index] = extend((uint32_t)samples[index] + (uint32_t)samples[index - 1], shift);
     }
-    switch (order) {
-    case 1:
-        restore_fixed(samples, count, coefficients, 1, shift, den_shift);
-        break;
-    case 2:
-        restore_fixed(samples, count, coefficients, 2, shift, den_shift);
-        break;
-    case 3:
-        restore_fixed(samples, count, coefficients, 3, shift, den_shift);
-        break;
-    case 4:
-        restore_fixed(samples, count, coefficients, 4, shift, den_shift);
-        break;
-    case 5:
-        restore_fixed(samples, count, coefficients, 5, shift, den_shift);
-        break;
-    case 6:
-        restore_fixed(samples, count, coefficients, 6, shift, den_shift);
-        break;
-    case 7:
-        restore_fixed(samples, count, coefficients, 7, shift, den_shift);
-        break;
-    case 8:
-        restore_fixed(samples, count, coefficients, 8, shift, den_shift);
-        break;
-    default:
-        restore_general(samples, count, coefficients, order, shift, den_shift);
-        break;
+    int32_t taps[ALAC_MAX_COEFFICIENTS];
+    for (uint32_t tap = 0; tap < order; tap++) {
+        taps[order - 1 - tap] = coefficients[tap];
     }
+    restore_adaptive(samples, count, taps, order, shift, den_shift);
 }
 
 static void read_prediction(AlacReader *reader, Prediction *prediction)
