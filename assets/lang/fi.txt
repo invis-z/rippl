@@ -385,6 +385,7 @@ STR_DIAG_STACK_USED_STALL = {0}/{1} t, jumi {2}
 STR_DIAG_POWER = Virta
 STR_DIAG_SAVINGS = Säästö
 STR_SETTINGS_EQ_WIDE_HINT = EQ pois 32-bittisillä raidoilla
+STR_SETTINGS_EQ_WIDE = EQ 32-bittisillä raidoilla
 STR_SETTINGS_NEW_FOLDERS = Uudet kansiot
 STR_SETTINGS_IGNORED = Ohitettu
 STR_SETTINGS_DAYLIGHT = Kesäaika

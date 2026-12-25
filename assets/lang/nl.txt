@@ -386,6 +386,7 @@ STR_DIAG_STACK_USED_STALL = {0}/{1} B, vastloper {2}
 STR_DIAG_POWER = Voeding
 STR_DIAG_SAVINGS = Besparing
 STR_SETTINGS_EQ_WIDE_HINT = EQ is uit voor 32-bits nummers
+STR_SETTINGS_EQ_WIDE = EQ bij 32-bits nummers
 STR_SETTINGS_NEW_FOLDERS = Nieuwe mappen
 STR_SETTINGS_IGNORED = Genegeerd
 STR_SETTINGS_DAYLIGHT = Zomertijd

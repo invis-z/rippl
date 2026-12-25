@@ -5,6 +5,7 @@
 #include "default_theme.h"
 #include "fake_hal.h"
 #include "gfx/text.h"
+#include "hal/audio.h"
 #include "settings/settings.h"
 #include "settings_screens.h"
 #include "theme_fixture.h"
@@ -23,7 +24,8 @@ static const char *const TOP[SETTINGS_TOP_COUNT] = {
     "Shuffle", "Repeat",  "Bluetooth", "Equaliser", "Sleep timer",
     "Sound",   "Display", "Library",   "Buttons",   "System"};
 
-static const char *const SOUND[] = {"Gain", "Output", "Filter", "Balance", "DRE"};
+static const char *const SOUND[] = {"Gain",    "Output", "Filter",
+                                    "Balance", "DRE",    "EQ on 32-bit tracks"};
 static const char *const DISPLAY[] = {"Theme",
                                       "Accent colour",
                                       "Highlight",
@@ -105,14 +107,15 @@ static void each_group_lists_its_rows_in_order(void)
     }
 }
 
-static void every_row_but_rescan_and_diagnostics_opens_a_screen(void)
+static void every_row_but_the_toggles_and_rescan_opens_a_screen(void)
 {
     start();
     for (int group = 0; group < SETTINGS_USB; group++) {
         open_group((SettingsGroup)group);
         for (int row = 0; row < GROUPS[group].count; row++) {
             bool inline_row = strcmp("Rescan library", screens.rows[row].label) == 0 ||
-                              strcmp("Diagnostics", screens.rows[row].label) == 0;
+                              strcmp("Diagnostics", screens.rows[row].label) == 0 ||
+                              strcmp("EQ on 32-bit tracks", screens.rows[row].label) == 0;
             CHECK_EQUAL(!inline_row, screens.rows[row].opens);
         }
     }
@@ -139,6 +142,28 @@ static void system_opens_usb_with_mode_and_two_toggles(void)
         CHECK_EQUAL(row == 0, screens.usb_rows[row].opens);
     }
     CHECK_EQUAL(0, strcmp("System", screens.group.config.title));
+}
+
+static void eq_on_32_bit_tracks_flips_and_reaches_the_audio(void)
+{
+    static Player player;
+    static Toast toast;
+    default_store = (SettingsStore){.settings = settings_defaults()};
+    player = (Player){0};
+    toast = (Toast){0};
+    fake_hal_reset();
+    settings_screens_init(
+        &screens, (SettingsContext){.store = &default_store, .player = &player, .toast = &toast},
+        &DEFAULT_THEME);
+    open_group(SETTINGS_SOUND);
+    const MenuItem *row = &screens.rows[5];
+    CHECK_EQUAL(0, strcmp("Off", row->value(row->context)));
+    CHECK_EQUAL(SCREEN_ACTION_NONE, row->select(row->context).type);
+    CHECK_EQUAL(0, strcmp("On", row->value(row->context)));
+    CHECK_EQUAL(1, default_store.settings.options[OPTION_WIDE_EQUALIZER]);
+    CHECK(hal_audio_wide_equalizer());
+    row->select(row->context);
+    CHECK(!hal_audio_wide_equalizer());
 }
 
 static void usb_toggles_flip_and_save(void)
@@ -482,7 +507,8 @@ int main(void)
     const TestCase cases[] = {
         TEST_CASE(the_top_level_lists_the_quick_settings_then_the_groups),
         TEST_CASE(each_group_lists_its_rows_in_order),
-        TEST_CASE(every_row_but_rescan_and_diagnostics_opens_a_screen),
+        TEST_CASE(every_row_but_the_toggles_and_rescan_opens_a_screen),
+        TEST_CASE(eq_on_32_bit_tracks_flips_and_reaches_the_audio),
         TEST_CASE(diagnostics_toggles_inline_and_saves),
         TEST_CASE(system_opens_usb_with_mode_and_two_toggles),
         TEST_CASE(usb_toggles_flip_and_save),

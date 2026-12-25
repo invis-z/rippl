@@ -163,6 +163,7 @@ void settings_store_apply_hardware(const Settings *settings)
     hal_audio_set_balance(settings->balance);
     hal_audio_set_dre(HAL_DRES[settings->options[OPTION_DRE]]);
     hal_audio_set_output(HAL_OUTPUTS[settings->output]);
+    hal_audio_set_wide_equalizer(settings->options[OPTION_WIDE_EQUALIZER] != 0);
     hal_system_set_usb_mode(HAL_USB_MODES[settings->usb_mode]);
     hal_system_set_dac_volume(settings->dac_volume);
     hal_system_set_usb_prompt(settings->options[OPTION_USB_PROMPT] == USB_PROMPT_ON);

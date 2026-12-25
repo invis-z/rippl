@@ -54,4 +54,4 @@ Rippl is early firmware made by one person and tested on one player. Read this b
 
 - ReplayGain, playback speed, HE-AAC, APE and DSD.
 - Bluetooth pairing with a PIN or code; LDAC.
-- The equaliser for tracks at 176.4 kHz and above, for 32-bit tracks and in the DAC modes.
+- The equaliser for tracks at 176.4 kHz and above and in the DAC modes.

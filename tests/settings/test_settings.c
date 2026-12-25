@@ -239,6 +239,7 @@ static void always_uac1_is_off_by_default_and_kept(void)
     Settings decoded;
     CHECK(settings_decode_slot(slot, sizeof slot, &decoded, NULL));
     CHECK_EQUAL(1, decoded.options[OPTION_ALWAYS_UAC1]);
+    CHECK_EQUAL(0, decoded.options[OPTION_WIDE_EQUALIZER]);
 }
 
 static void ab_picks_the_newer_valid_slot_and_handles_rollover(void)

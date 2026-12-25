@@ -66,6 +66,8 @@ bool board_core1_equalizer_waits(void);
 bool board_core1_equalizer_shapes(void);
 bool board_core1_start_stream(Core1Program program, uint32_t rate, bool wide);
 void board_core1_set_equalizer(const EqualizerCurve *curve);
+void board_core1_set_wide_equalizer(bool wide);
+bool board_core1_wide_equalizer(void);
 void board_core1_set_equalizer_fits(HalEqualizerFitReader reader, uint32_t slot, uint32_t key);
 void board_core1_stop(void);
 bool board_core1_streaming(void);

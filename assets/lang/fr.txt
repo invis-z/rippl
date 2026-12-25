@@ -385,6 +385,7 @@ STR_DIAG_STACK_USED_STALL = {0}/{1} o, blocage {2}
 STR_DIAG_POWER = Alimentation
 STR_DIAG_SAVINGS = Économies
 STR_SETTINGS_EQ_WIDE_HINT = EQ désactivé pour les titres en 32 bits
+STR_SETTINGS_EQ_WIDE = EQ pour les titres en 32 bits
 STR_SETTINGS_NEW_FOLDERS = Nouveaux dossiers
 STR_SETTINGS_IGNORED = Ignorés
 STR_SETTINGS_DAYLIGHT = Heure d'été

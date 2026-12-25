@@ -44,6 +44,7 @@ static Core1Program streaming_program;
 static uint32_t streaming_divider;
 static uint32_t streaming_rate;
 static EqualizerCurve equalizer_curve;
+static bool wide_equalizer;
 static uint32_t equalizer_version;
 static HalEqualizerFitReader fit_reader;
 static uint32_t fit_slot;
@@ -192,16 +193,35 @@ static void share_equalizer(uint32_t rate, bool enabled)
     *(EqualizerFit *)(uintptr_t)&share->after_fit = after;
     share->curve = equalizer_curve;
     share->enabled = enabled ? 1u : 0u;
+    share->wide = wide_equalizer ? 1u : 0u;
     __atomic_thread_fence(__ATOMIC_RELEASE);
     share->version = ++equalizer_version;
+}
+
+static void share_again(void)
+{
+    if (streaming) {
+        share_equalizer(streaming_rate, equalizing(streaming_rate) && streaming_divider == 1);
+    }
 }
 
 void board_core1_set_equalizer(const EqualizerCurve *curve)
 {
     equalizer_curve = *curve;
-    if (streaming) {
-        share_equalizer(streaming_rate, equalizing(streaming_rate) && streaming_divider == 1);
+    share_again();
+}
+
+void board_core1_set_wide_equalizer(bool wide)
+{
+    if (wide != wide_equalizer) {
+        wide_equalizer = wide;
+        share_again();
     }
+}
+
+bool board_core1_wide_equalizer(void)
+{
+    return wide_equalizer;
 }
 
 void board_core1_set_equalizer_fits(HalEqualizerFitReader reader, uint32_t slot, uint32_t key)
@@ -235,7 +255,7 @@ bool board_core1_equalizer_waits(void)
     volatile Core1EqualizerShare *share =
         (volatile Core1EqualizerShare *)(uintptr_t)CORE1_SHARED_EQUALIZER;
     return streaming && equalizing(streaming_rate) && share->enabled == 0 &&
-           core1_region().control->bits_per_sample <= EQUALIZER_MAX_BITS;
+           (wide_equalizer || core1_region().control->bits_per_sample <= EQUALIZER_MAX_BITS);
 }
 
 bool board_core1_start_stream(Core1Program program, uint32_t rate, bool wide)

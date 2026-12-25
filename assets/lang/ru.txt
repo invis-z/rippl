@@ -385,6 +385,7 @@ STR_DIAG_STACK_USED_STALL = {0}/{1} Б, зависание {2}
 STR_DIAG_POWER = Питание
 STR_DIAG_SAVINGS = Экономия
 STR_SETTINGS_EQ_WIDE_HINT = EQ выключен для 32-битных треков
+STR_SETTINGS_EQ_WIDE = EQ для 32-битных треков
 STR_SETTINGS_NEW_FOLDERS = Новые папки
 STR_SETTINGS_IGNORED = Игнорировать
 STR_SETTINGS_DAYLIGHT = Летнее время

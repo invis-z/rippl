@@ -66,4 +66,4 @@ A preset's filters are designed for one sample rate. Played at another rate, the
 - Tracks at 8–24 kHz are equalised at their own rate before they're raised.
 - Fits are kept in `/.rippl/equaliser`; deleting the folder only means the presets are fitted again. [Tide](tide.md) fits them on a computer when it syncs the card.
 
-The player remembers the preset by file name. It applies to Bluetooth too. It's off for 176.4 kHz and above, for 32-bit tracks and in USB DAC mode. Turning it on mid-track restarts the second processor, so the music pauses for a moment.
+The player remembers the preset by file name. It applies to Bluetooth too. It's off for 176.4 kHz and above and in USB DAC mode, and for 32-bit tracks unless **EQ on 32-bit tracks** in Settings → Sound is on. Then a 32-bit track is rounded to 24 bits while a preset plays; with the equaliser off it keeps all 32. Turning it on mid-track restarts the second processor, so the music pauses for a moment.

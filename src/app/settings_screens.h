@@ -28,7 +28,7 @@ typedef enum SettingsGroup {
 } SettingsGroup;
 
 enum {
-    SETTINGS_CHOICE_COUNT = 34,
+    SETTINGS_CHOICE_COUNT = 35,
     SETTINGS_TOP_COUNT = 5 + SETTINGS_USB,
     SETTINGS_GROUP_ROWS_MAX = 12,
     SETTINGS_USB_ROWS = 3

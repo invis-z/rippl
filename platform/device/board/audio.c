@@ -844,17 +844,33 @@ bool hal_audio_word_output(void)
     return !core0_output;
 }
 
+static void restart_for_equalizer(void)
+{
+    AudioEngineState state = engine_ready ? engine.state : AUDIO_ENGINE_STOPPED;
+    if (transferring && state != AUDIO_ENGINE_STOPPED && board_core1_equalizer_shapes() &&
+        (hal_system_clock_mhz() < AUDIO_CLOCK_MHZ || board_core1_equalizer_waits())) {
+        seek_to(audio_engine_status(&engine).position_ms, state == AUDIO_ENGINE_PAUSED, true);
+    }
+}
+
+void hal_audio_set_wide_equalizer(bool wide)
+{
+    board_core1_set_wide_equalizer(wide);
+    restart_for_equalizer();
+}
+
+bool hal_audio_wide_equalizer(void)
+{
+    return board_core1_wide_equalizer();
+}
+
 void hal_audio_set_equalizer(const EqualizerCurve *curve)
 {
     board_core1_set_equalizer(curve);
     if (!engine_ready) {
         return;
     }
-    AudioEngineState state = engine.state;
-    if (transferring && state != AUDIO_ENGINE_STOPPED && board_core1_equalizer_shapes() &&
-        (hal_system_clock_mhz() < AUDIO_CLOCK_MHZ || board_core1_equalizer_waits())) {
-        seek_to(audio_engine_status(&engine).position_ms, state == AUDIO_ENGINE_PAUSED, true);
-    }
+    restart_for_equalizer();
     if (deferred || audio_engine_next_pending(&engine)) {
         follow_queue();
     }

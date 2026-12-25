@@ -385,6 +385,7 @@ STR_DIAG_STACK_USED_STALL = {0}/{1} B, bloqueo {2}
 STR_DIAG_POWER = Energía
 STR_DIAG_SAVINGS = Ahorro
 STR_SETTINGS_EQ_WIDE_HINT = EQ desactivado en pistas de 32 bits
+STR_SETTINGS_EQ_WIDE = EQ en pistas de 32 bits
 STR_SETTINGS_NEW_FOLDERS = Carpetas nuevas
 STR_SETTINGS_IGNORED = Ignoradas
 STR_SETTINGS_DAYLIGHT = Horario de verano

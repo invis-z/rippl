@@ -501,7 +501,8 @@ static void choose_slot(void *context, int index)
     SettingsContext *settings = &entry->owner->context;
     *option_of(entry) = (uint8_t)index;
     int option = entry->choice->slot - 1;
-    if (option == OPTION_USB_PROMPT || option == OPTION_ALWAYS_UAC1) {
+    if (option == OPTION_USB_PROMPT || option == OPTION_ALWAYS_UAC1 ||
+        option == OPTION_WIDE_EQUALIZER) {
         apply_and_save(settings);
     } else {
         save(settings);
@@ -561,6 +562,7 @@ static const SettingChoice CHOICES[SETTINGS_CHOICE_COUNT] = {
     {STR_SETTINGS_DRE, DRE_OPTIONS, NULL, DRE_MODE_COUNT, current_dre, choose_dre, NULL, 0},
     {STR_SETTINGS_DAYLIGHT, DAYLIGHT_OPTIONS, NULL, DAYLIGHT_CHOICE_COUNT, current_daylight,
      choose_daylight, NULL, 0},
+    OPTION_CHOICE(STR_SETTINGS_EQ_WIDE, SWITCH_OPTIONS, OPTION_WIDE_EQUALIZER),
 };
 
 static int current_theme(const void *context)
@@ -789,6 +791,7 @@ enum {
     CHOICE_PLAY_MODE_ICONS,
     CHOICE_DRE,
     CHOICE_DAYLIGHT,
+    CHOICE_WIDE_EQUALIZER,
     ROW_BLUETOOTH = SETTINGS_CHOICE_COUNT,
     ROW_EQUALIZER,
     ROW_DATE_TIME,
@@ -819,25 +822,56 @@ static const SettingsLink LINKS[ROW_GROUP - ROW_BLUETOOTH] = {
     {STR_DIAG_TITLE, toggle_diagnostics, diagnostics_value},
 };
 
-static const uint8_t ROWS[] = {CHOICE_SHUFFLE,     CHOICE_REPEAT,      ROW_BLUETOOTH,
-                               ROW_EQUALIZER,      CHOICE_SLEEP,       ROW_GROUP,
-                               ROW_GROUP + 1,      ROW_GROUP + 2,      ROW_GROUP + 3,
-                               ROW_GROUP + 4,      CHOICE_GAIN,        CHOICE_OUTPUT,
-                               CHOICE_FILTER,      CHOICE_BALANCE,     CHOICE_DRE,
-                               CHOICE_THEME,       CHOICE_ACCENT,      CHOICE_HIGHLIGHT,
-                               CHOICE_LYRICS,      CHOICE_BRIGHTNESS,  CHOICE_TIMEOUT,
-                               CHOICE_ORIENTATION, CHOICE_ANIMATIONS,  CHOICE_BATTERY,
-                               CHOICE_STATUS_BAR,  CHOICE_CLOCK,       CHOICE_PLAY_MODE_ICONS,
-                               ROW_FOLDERS,        ROW_RESCAN,         CHOICE_COVERS,
-                               CHOICE_COVER_ORDER, CHOICE_ARTIST_VIEW, CHOICE_ROCKER,
-                               CHOICE_SWAP,        CHOICE_MENU_KEY,    CHOICE_POWER_ON,
-                               CHOICE_LANGUAGE,    ROW_DATE_TIME,      CHOICE_DAYLIGHT,
-                               CHOICE_START,       CHOICE_AUTO_OFF,    ROW_GROUP + SETTINGS_USB,
-                               ROW_DIAGNOSTICS,    CHOICE_USB_MODE,    CHOICE_USB_PROMPT,
+static const uint8_t ROWS[] = {CHOICE_SHUFFLE,
+                               CHOICE_REPEAT,
+                               ROW_BLUETOOTH,
+                               ROW_EQUALIZER,
+                               CHOICE_SLEEP,
+                               ROW_GROUP,
+                               ROW_GROUP + 1,
+                               ROW_GROUP + 2,
+                               ROW_GROUP + 3,
+                               ROW_GROUP + 4,
+                               CHOICE_GAIN,
+                               CHOICE_OUTPUT,
+                               CHOICE_FILTER,
+                               CHOICE_BALANCE,
+                               CHOICE_DRE,
+                               CHOICE_WIDE_EQUALIZER,
+                               CHOICE_THEME,
+                               CHOICE_ACCENT,
+                               CHOICE_HIGHLIGHT,
+                               CHOICE_LYRICS,
+                               CHOICE_BRIGHTNESS,
+                               CHOICE_TIMEOUT,
+                               CHOICE_ORIENTATION,
+                               CHOICE_ANIMATIONS,
+                               CHOICE_BATTERY,
+                               CHOICE_STATUS_BAR,
+                               CHOICE_CLOCK,
+                               CHOICE_PLAY_MODE_ICONS,
+                               ROW_FOLDERS,
+                               ROW_RESCAN,
+                               CHOICE_COVERS,
+                               CHOICE_COVER_ORDER,
+                               CHOICE_ARTIST_VIEW,
+                               CHOICE_ROCKER,
+                               CHOICE_SWAP,
+                               CHOICE_MENU_KEY,
+                               CHOICE_POWER_ON,
+                               CHOICE_LANGUAGE,
+                               ROW_DATE_TIME,
+                               CHOICE_DAYLIGHT,
+                               CHOICE_START,
+                               CHOICE_AUTO_OFF,
+                               ROW_GROUP + SETTINGS_USB,
+                               ROW_DIAGNOSTICS,
+                               CHOICE_USB_MODE,
+                               CHOICE_USB_PROMPT,
                                CHOICE_ALWAYS_UAC1};
 
 enum {
-    SOUND_ROWS = 5,
+    SOUND_ROWS = 6,
     DISPLAY_FIRST = SETTINGS_TOP_COUNT + SOUND_ROWS,
     DISPLAY_ROWS = 12,
     LIBRARY_FIRST = DISPLAY_FIRST + DISPLAY_ROWS,
@@ -885,7 +919,8 @@ static ScreenAction toggle_choice(void *context)
 static MenuItem row_item(SettingsScreens *screens, int row)
 {
     if (row < SETTINGS_CHOICE_COUNT) {
-        bool toggle = row == CHOICE_USB_PROMPT || row == CHOICE_ALWAYS_UAC1;
+        bool toggle =
+            row == CHOICE_USB_PROMPT || row == CHOICE_ALWAYS_UAC1 || row == CHOICE_WIDE_EQUALIZER;
         return (MenuItem){.label = i18n_text(CHOICES[row].title),
                           .select = toggle ? toggle_choice : open_choice,
                           .context = &screens->entries[row],

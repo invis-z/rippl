@@ -31,6 +31,7 @@ The first Rippl release.
 - The selection slides from row to row; held keys still jump.
 - Daylight saving for the clock: Europe, US & Canada, Australia and New Zealand.
 - **DRE** setting for the DACs' dynamic range enhancement.
+- **EQ on 32-bit tracks** in Settings → Sound, off by default: equalises 32-bit tracks too, rounded to 24 bits.
 - `/.rippl/rippl.log`, listing files the player couldn't open or use, with the reason.
 - **Diagnostics** is hidden until Settings → System → Diagnostics is on or there's no readable card, and its rows are grouped by subsystem. There's one firmware image.
 

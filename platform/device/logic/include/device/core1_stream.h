@@ -69,6 +69,7 @@ typedef struct StreamControl {
 typedef struct Core1EqualizerShare {
     uint32_t version;
     uint32_t enabled;
+    uint32_t wide;
     EqualizerCurve curve;
     EqualizerFit before_fit;
     EqualizerFit after_fit;

@@ -142,6 +142,8 @@ static const EqualizerFit *fit_for(uint32_t rate)
     return &current_fit;
 }
 
+static bool wide_equalizer;
+
 static void follow_fits(uint32_t rate)
 {
     if (!fits_changed && audio.equalizer.rate == rate) {
@@ -381,6 +383,16 @@ void hal_audio_set_word_output(bool words)
 bool hal_audio_word_output(void)
 {
     return !core0_output;
+}
+
+void hal_audio_set_wide_equalizer(bool wide)
+{
+    wide_equalizer = wide;
+}
+
+bool hal_audio_wide_equalizer(void)
+{
+    return wide_equalizer;
 }
 
 void hal_audio_set_equalizer(const EqualizerCurve *curve)

@@ -87,6 +87,7 @@ typedef enum SettingOption {
     OPTION_DEBUG_LOG,
     OPTION_DIAGNOSTICS,
     OPTION_ALWAYS_UAC1,
+    OPTION_WIDE_EQUALIZER,
     SETTINGS_OPTION_COUNT
 } SettingOption;
 

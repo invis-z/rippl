@@ -60,6 +60,7 @@ typedef struct FakeAudio {
     HalAudioOutput output;
     EqualizerCurve equalizer;
     int equalizer_changes;
+    bool wide_equalizer;
     int refused_plays;
     HalAudioJack jack;
     HalAudioRefusal refusal;
@@ -858,6 +859,16 @@ void hal_audio_set_word_output(bool words)
 bool hal_audio_word_output(void)
 {
     return !core0_output;
+}
+
+void hal_audio_set_wide_equalizer(bool wide)
+{
+    fake.audio.wide_equalizer = wide;
+}
+
+bool hal_audio_wide_equalizer(void)
+{
+    return fake.audio.wide_equalizer;
 }
 
 void hal_audio_set_equalizer(const EqualizerCurve *curve)

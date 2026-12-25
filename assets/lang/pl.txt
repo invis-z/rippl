@@ -381,6 +381,7 @@ STR_SETTINGS_SYSTEM = System
 STR_MENU_CHAPTERS = Rozdziały
 STR_SETTINGS_PLAY_MODE_ICONS = Ikony shuffle i repeat
 STR_SETTINGS_EQ_WIDE_HINT = Korektor wyłączony dla utworów 32-bitowych
+STR_SETTINGS_EQ_WIDE = Korektor dla utworów 32-bitowych
 STR_SETTINGS_EQ_NO_PRESETS = Brak presetów w /EQ
 STR_SETTINGS_NEW_FOLDERS = Nowe foldery
 STR_SETTINGS_IGNORED = Ignorowane

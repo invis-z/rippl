@@ -127,6 +127,8 @@ void hal_audio_set_balance(uint8_t balance);
 void hal_audio_set_dre(HalAudioDre dre);
 void hal_audio_set_output(HalAudioOutput output);
 void hal_audio_set_equalizer(const EqualizerCurve *curve);
+void hal_audio_set_wide_equalizer(bool wide);
+bool hal_audio_wide_equalizer(void);
 typedef bool (*HalEqualizerFitReader)(uint32_t slot, uint32_t key, uint32_t rate,
                                       EqualizerFit *fit);
 

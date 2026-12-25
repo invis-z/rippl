@@ -11,6 +11,7 @@ Open Settings from Home, or hold ≡ anywhere except on Now Playing. The top of 
 | Filter | The DAC's five filters, by name |
 | Balance | Up to 12 dB to the left or right, on a slider ([below](#sliders)) |
 | DRE | Off, On, On with a lower threshold (the DACs' dynamic range enhancement; changing it restarts the DACs briefly) |
+| EQ on 32-bit tracks | Off (default) or On: equalise 32-bit tracks too, rounded to 24 bits ([equaliser](playback.md#equaliser)) |
 
 Volume has 85 steps of 1 dB.
 

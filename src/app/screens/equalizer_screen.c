@@ -31,7 +31,8 @@ static EqualizerChoice *choice_of(const EqualizerConfig *config)
 
 static bool too_wide(void)
 {
-    return hal_audio_status().format.bits_per_sample > EQUALIZER_MAX_BITS;
+    return hal_audio_status().format.bits_per_sample > EQUALIZER_MAX_BITS &&
+           !hal_audio_wide_equalizer();
 }
 
 static bool above_equalizer_rate(void)

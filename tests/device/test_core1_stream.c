@@ -607,6 +607,79 @@ static void a_32_bit_wav_is_left_unequalized_and_whole(void)
     CHECK(frames > 1);
 }
 
+static int32_t rounded_to_24_bits_from(int32_t sample, uint32_t bits)
+{
+    uint32_t shift = bits - 24;
+    return (int32_t)(((int64_t)sample + (1 << (shift - 1))) >> shift);
+}
+
+static Core1Decoder wav_decoder;
+static uint32_t claimed_bits;
+
+static void start_and_claim(void *context, FlacInput input, FlacInfo info, uint32_t first_sample,
+                            const bool *starved)
+{
+    wav_decoder.start(context, input, info, first_sample, starved);
+    control.bits_per_sample = claimed_bits;
+}
+
+static Core1DecodeResult decode_and_shrink(void *context, Core1Block *block)
+{
+    Core1DecodeResult result = wav_decoder.decode(context, block);
+    for (uint32_t index = 0; result == CORE1_DECODED && index < block->samples; index++) {
+        ((int32_t *)(uintptr_t)block->channels[0])[index] >>= 32 - claimed_bits;
+        ((int32_t *)(uintptr_t)block->channels[1])[index] >>= 32 - claimed_bits;
+    }
+    return result;
+}
+
+static bool wide_samples_are_equalized(uint32_t bits)
+{
+    build_wav(2, 44100, 32, 50000);
+    reference_wav(2, 32, 50000);
+    start_wav(BIG_RING_BYTES);
+    wav_decoder = stream.decoders[STREAM_CODEC_PCM];
+    claimed_bits = bits;
+    Core1Decoder claiming = wav_decoder;
+    claiming.start = start_and_claim;
+    claiming.decode = decode_and_shrink;
+    core1_stream_set_decoder(&stream, STREAM_CODEC_PCM, claiming);
+    core1_stream_set_equalizer(&stream, &core1_equalizer, &share);
+    share.wide = 1;
+    share_curve(bells_and_shelves(6, -4), true);
+    Equalizer reference;
+    equalizer_init(&reference);
+    equalizer_set_rate(&reference, 44100);
+    EqualizerCurve curve = bells_and_shelves(6, -4);
+    equalizer_set_curve(&reference, &curve);
+    AudioTrackInfo info;
+    bool ok = interface.open(interface.context, "wav", 0, &info);
+    AudioFrame frame;
+    int frames = 0;
+    while (ok && next_frame(&frame) == AUDIO_FRAME_READY) {
+        ok = frame.equalized && frame.bits == 24;
+        for (uint32_t sample = 0; ok && sample < frame.samples; sample++) {
+            uint32_t index = frame.first_sample + sample;
+            int32_t pair[2] = {rounded_to_24_bits_from(wav_left[index] >> (32 - bits), bits),
+                               rounded_to_24_bits_from(wav_right[index] >> (32 - bits), bits)};
+            equalizer_process(&reference, pair, 1);
+            ok = frame.left[sample] == pair[0] && frame.right[sample] == pair[1];
+        }
+        interface.release(interface.context);
+        frames++;
+    }
+    interface.close(interface.context);
+    share.wide = 0;
+    return ok && frames > 1;
+}
+
+static void samples_wider_than_24_bits_are_rounded_and_equalized_when_asked(void)
+{
+    CHECK(wide_samples_are_equalized(32));
+    CHECK(wide_samples_are_equalized(28));
+    CHECK(wide_samples_are_equalized(25));
+}
+
 static void a_wav_opened_past_its_end_ends_at_once(void)
 {
     build_wav(2, 44100, 16, 1000);
@@ -1805,6 +1878,12 @@ static void core_1_words_match_the_main_core_with_the_equalizer_on(void)
 {
     CHECK(words_match_rows(begin_flac, "lpc_16_44k_stereo", true));
     CHECK(words_match_rows(begin_flac, "fixed_16_mono", true));
+    share.wide = 1;
+    build_wav(2, 44100, 32, 50000);
+    CHECK(words_match_rows(begin_wav, "wav", true));
+    build_wav(1, 22050, 32, 50000);
+    CHECK(words_match_rows(begin_wav, "wav", true));
+    share.wide = 0;
 }
 
 typedef struct FakeAsync {
@@ -1897,6 +1976,7 @@ int main(void)
         TEST_CASE(a_wav_streams_through_core_1_exactly_at_every_depth),
         TEST_CASE(a_wav_opened_part_way_and_through_a_small_ring_stays_exact),
         TEST_CASE(a_32_bit_wav_is_left_unequalized_and_whole),
+        TEST_CASE(samples_wider_than_24_bits_are_rounded_and_equalized_when_asked),
         TEST_CASE(a_wav_opened_past_its_end_ends_at_once),
         TEST_CASE(a_file_core_0_cannot_parse_is_refused),
         TEST_CASE(a_mono_track_plays_its_channel_on_both_sides),

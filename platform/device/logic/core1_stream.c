@@ -167,20 +167,43 @@ static void widen(int32_t *samples, uint32_t count, uint32_t shift)
     }
 }
 
+static void narrow(int32_t *samples, uint32_t count, uint32_t shift)
+{
+    for (uint32_t index = 0; index < count; index++) {
+        int32_t value = samples[index];
+        samples[index] = (value >> shift) + (value >> (shift - 1) & 1);
+    }
+}
+
+static void to_equalized_depth(int32_t *samples, uint32_t count, uint32_t bits)
+{
+    if (bits > EQUALIZED_BITS) {
+        narrow(samples, count, bits - EQUALIZED_BITS);
+    } else {
+        widen(samples, count, EQUALIZED_BITS - bits);
+    }
+}
+
+static bool equalizes(const Core1Stream *stream, uint32_t bits)
+{
+    return equalizer_active(stream->equalizer) && bits != 0 &&
+           (bits <= EQUALIZED_BITS || stream->share->wide != 0);
+}
+
 static uint32_t equalize_slot(Core1Stream *stream, uint32_t slot, uint32_t samples, uint32_t bits)
 {
     if (stream->equalizer == NULL || stream->share->enabled == 0) {
         return 0;
     }
     follow_share(stream);
-    if (!equalizer_active(stream->equalizer) || bits == 0 || bits > EQUALIZED_BITS) {
+    if (!equalizes(stream, bits)) {
         return 0;
     }
     int32_t *left = stream_row(stream, slot, 0);
     int32_t *right = stream->channels > 1 ? stream_row(stream, slot, 1) : NULL;
-    widen(left, samples, EQUALIZED_BITS - bits);
+    to_equalized_depth(left, samples, bits);
     if (right != NULL) {
-        widen(right, samples, EQUALIZED_BITS - bits);
+        to_equalized_depth(right, samples, bits);
     }
     equalizer_process_block(stream->equalizer, (EqualizerBlock){left, right, samples, 1});
     return 1;
@@ -359,10 +382,10 @@ static uint32_t equalize_frames(Core1Stream *stream, int32_t *frames, uint32_t s
         return 0;
     }
     follow_share(stream);
-    if (!equalizer_active(stream->equalizer) || bits == 0 || bits > EQUALIZED_BITS) {
+    if (!equalizes(stream, bits)) {
         return 0;
     }
-    widen(frames, WORD_CHANNELS * samples, EQUALIZED_BITS - bits);
+    to_equalized_depth(frames, WORD_CHANNELS * samples, bits);
     int32_t *right = stream->channels > 1 ? frames + 1 : NULL;
     equalizer_process_block(stream->equalizer,
                             (EqualizerBlock){frames, right, samples, WORD_CHANNELS});
@@ -433,9 +456,7 @@ static bool equalizes_first(Core1Stream *stream)
         return false;
     }
     follow_share(stream);
-    uint32_t bits = source_bits(stream);
-    return stream->equalize_first && equalizer_active(stream->equalizer) && bits != 0 &&
-           bits <= EQUALIZED_BITS;
+    return stream->equalize_first && equalizes(stream, source_bits(stream));
 }
 
 static void gather(Core1Stream *stream, uint32_t from, uint32_t count, bool silence,
@@ -466,6 +487,20 @@ static uint32_t render_frames(Core1Stream *stream, uint32_t slot, uint32_t produ
     return made;
 }
 
+static void equalize_values(Core1Stream *stream, int32_t (*values)[UPSAMPLE_CHUNK], uint32_t count)
+{
+    uint32_t extra = upsampled_bits(stream) - EQUALIZED_BITS;
+    for (uint32_t channel = 0; extra > 0 && channel < stream->channels; channel++) {
+        narrow(values[channel], count, extra);
+    }
+    equalizer_process_block(
+        stream->equalizer,
+        (EqualizerBlock){values[0], stream->channels > 1 ? values[1] : NULL, count, 1});
+    for (uint32_t channel = 0; extra > 0 && channel < stream->channels; channel++) {
+        widen(values[channel], count, extra);
+    }
+}
+
 static uint32_t upsample(Core1Stream *stream, uint32_t slot, uint32_t count, bool silence)
 {
     bool first = equalizes_first(stream);
@@ -476,9 +511,7 @@ static uint32_t upsample(Core1Stream *stream, uint32_t slot, uint32_t count, boo
         uint32_t chunk = smaller(count - done, UPSAMPLE_CHUNK);
         gather(stream, stream->emitted + done, chunk, silence, values);
         if (first) {
-            equalizer_process_block(
-                stream->equalizer,
-                (EqualizerBlock){values[0], stream->channels > 1 ? values[1] : NULL, chunk, 1});
+            equalize_values(stream, values, chunk);
         }
         for (uint32_t index = 0; index < chunk; index++) {
             for (uint32_t channel = 0; channel < stream->channels; channel++) {
@@ -492,6 +525,12 @@ static uint32_t upsample(Core1Stream *stream, uint32_t slot, uint32_t count, boo
     return produced;
 }
 
+static uint32_t after_equalizer(const Core1Stream *stream, const volatile StreamSlot *slot,
+                                uint32_t bits)
+{
+    return slot->equalized != 0 && !stream->equalized_first ? EQUALIZED_BITS : bits;
+}
+
 static void hand_over_upsampled(Core1Stream *stream, uint32_t produced)
 {
     volatile StreamSlot *slot = &stream->region.control->slots[stream->slot];
@@ -501,10 +540,12 @@ static void hand_over_upsampled(Core1Stream *stream, uint32_t produced)
         int32_t *frames = stream_row(stream, stream->slot, 0);
         slot->equalized =
             stream->equalized_first ? 1u : equalize_frames(stream, frames, produced, bits);
+        bits = after_equalizer(stream, slot, bits);
         to_words(frames, produced, bits, stream->channels);
     } else {
         slot->equalized =
             stream->equalized_first ? 1u : equalize_slot(stream, stream->slot, produced, bits);
+        bits = after_equalizer(stream, slot, bits);
     }
     slot->bits = bits;
     slot->words = stream->words ? 1u : 0u;
