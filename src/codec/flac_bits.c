@@ -240,7 +240,7 @@ enum {
     FETCH_LIMIT = 24,
     WORD_BYTES = 4,
     SPLIT_BITS = 16,
-    FAST_RICE_BITS = 25,
+    RICE_REACH = 9,
     FAILED_BYTE = 0xFF
 };
 
@@ -401,13 +401,10 @@ static int32_t unfold(uint32_t value)
     return (int32_t)(value >> 1) ^ -(int32_t)(value & 1u);
 }
 
-static bool read_rice_wide(FlacBits *bits, int32_t *out, uint32_t count, uint32_t parameter)
+static int32_t read_rice_wide(FlacBits *bits, uint32_t parameter)
 {
-    for (uint32_t index = 0; index < count; index++) {
-        uint32_t value = flac_bits_read_unary(bits) << parameter;
-        out[index] = unfold(value | flac_bits_read(bits, parameter));
-    }
-    return !bits->failed;
+    uint32_t value = flac_bits_read_unary(bits) << parameter;
+    return unfold(value | flac_bits_read(bits, parameter));
 }
 
 static inline void top_up(FlacBits *bits, uint32_t *word, uint32_t *available)
@@ -478,54 +475,68 @@ static uint32_t big_endian_at(const uint8_t *bytes)
     return __builtin_bswap32(word);
 }
 
-static uint32_t read_rice_fast(FlacBits *bits, int32_t *out, uint32_t count, uint32_t parameter)
+static inline __attribute__((always_inline)) uint32_t bits_at(const uint8_t *buffer,
+                                                              uint32_t position, bool wide)
 {
-    if (bits->buffer_length < WORD_BYTES) {
+    const uint8_t *bytes = buffer + position / BITS_PER_BYTE;
+    uint32_t skipped = position % BITS_PER_BYTE;
+    uint32_t word = big_endian_at(bytes) << skipped;
+    return wide ? word | (uint32_t)bytes[WORD_BYTES] >> (BITS_PER_BYTE - skipped) : word;
+}
+
+static inline __attribute__((always_inline)) uint32_t read_rice_run(FlacBits *bits, int32_t *out,
+                                                                    uint32_t count,
+                                                                    uint32_t parameter, bool wide)
+{
+    if (bits->buffer_length < RICE_REACH) {
         return 0;
     }
     const uint8_t *buffer = bits->buffer;
-    uint32_t last = (bits->buffer_length - WORD_BYTES) * BITS_PER_BYTE;
+    uint32_t last = (bits->buffer_length - RICE_REACH) * BITS_PER_BYTE;
     uint32_t position = bits->index * BITS_PER_BYTE - bits->bits;
-    uint32_t done = 0;
-    while (done < count && position <= last) {
-        uint32_t word = big_endian_at(&buffer[position / BITS_PER_BYTE])
-                        << (position % BITS_PER_BYTE);
+    int32_t *next = out;
+    const int32_t *end = out + count;
+    while (next != end && position <= last) {
+        uint32_t word = bits_at(buffer, position, false);
         if (word == 0) {
             break;
         }
         uint32_t zeros = (uint32_t)__builtin_clz(word);
-        uint32_t used = zeros + 1 + parameter;
-        uint32_t low;
-        if (used <= FAST_RICE_BITS) {
-            low = (word << zeros << 1) >> (WORD_BITS - 1 - parameter) >> 1;
-        } else {
-            uint32_t rest = position + zeros + 1;
-            if (rest > last) {
-                break;
-            }
-            low = (big_endian_at(&buffer[rest / BITS_PER_BYTE]) << (rest % BITS_PER_BYTE)) >>
-                  (WORD_BITS - 1 - parameter) >> 1;
-        }
-        out[done++] = unfold(zeros << parameter | low);
-        position += used;
+        position += zeros + 1;
+        uint32_t low = bits_at(buffer, position, wide) >> 1 >> (WORD_BITS - 1 - parameter);
+        position += parameter;
+        *next++ = unfold(zeros << parameter | low);
     }
     uint32_t partial = position % BITS_PER_BYTE;
     uint32_t at = position / BITS_PER_BYTE;
     bits->index = at + (partial != 0 ? 1 : 0);
     bits->bits = partial != 0 ? BITS_PER_BYTE - partial : 0;
     bits->word = partial != 0 ? (uint32_t)buffer[at] << (FETCH_LIMIT + partial) : 0;
-    return done;
+    return (uint32_t)(next - out);
+}
+
+static __attribute__((noinline)) uint32_t read_rice_fast(FlacBits *bits, int32_t *out,
+                                                         uint32_t count, uint32_t parameter)
+{
+    return read_rice_run(bits, out, count, parameter, false);
+}
+
+static __attribute__((noinline)) uint32_t read_rice_fast_wide(FlacBits *bits, int32_t *out,
+                                                              uint32_t count, uint32_t parameter)
+{
+    return read_rice_run(bits, out, count, parameter, true);
 }
 
 bool flac_bits_read_rice(FlacBits *bits, int32_t *out, uint32_t count, uint32_t parameter)
 {
-    if (parameter > FETCH_LIMIT) {
-        return read_rice_wide(bits, out, count, parameter);
-    }
     uint32_t index = 0;
     while (index < count && !bits->failed) {
-        index += read_rice_fast(bits, &out[index], count - index, parameter);
-        if (index < count) {
+        uint32_t left = count - index;
+        index += parameter > FETCH_LIMIT ? read_rice_fast_wide(bits, &out[index], left, parameter)
+                                         : read_rice_fast(bits, &out[index], left, parameter);
+        if (index < count && parameter > FETCH_LIMIT) {
+            out[index++] = read_rice_wide(bits, parameter);
+        } else if (index < count) {
             read_rice_slow(bits, &out[index], 1, parameter);
             index++;
         }

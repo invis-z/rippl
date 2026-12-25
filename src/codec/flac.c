@@ -25,7 +25,8 @@ enum {
     SYNC_SECOND_BYTE = 0xF8,
     NARROW_FIXED_WIDTH = 27,
     HOOK_MAX_WIDTH = 25,
-    SAMPLE_BITS = 32
+    SAMPLE_BITS = 32,
+    WIDE_WINDOW = 128
 };
 
 typedef enum Subframe {
@@ -43,6 +44,16 @@ typedef struct FrameHeader {
     uint32_t channel_assignment;
     uint32_t channels;
 } FrameHeader;
+
+typedef struct WideHistory {
+    int32_t low[WIDE_WINDOW];
+    int32_t high[WIDE_WINDOW];
+    uint32_t length;
+    uint32_t narrow;
+} WideHistory;
+
+static const int32_t FIXED_REVERSED[MAX_FIXED_ORDER][MAX_FIXED_ORDER] = {
+    {1}, {-1, 2}, {1, -3, 3}, {-1, 4, -6, 4}};
 
 static const uint8_t SAMPLE_SIZES[8] = {0, 8, 12, 0, 16, 20, 24, 32};
 
@@ -533,15 +544,7 @@ static int64_t wrapped_to(int64_t value, uint32_t width)
     return (int64_t)(bits ^ sign) - (int64_t)sign;
 }
 
-static void push_history(int64_t *history, uint32_t order, int64_t value)
-{
-    for (uint32_t tap = order; tap > 1; tap--) {
-        history[tap - 1] = history[tap - 2];
-    }
-    history[0] = value;
-}
-
-static bool read_wide_predictor(FlacDecoder *decoder, int32_t *coefficients, uint32_t order,
+static bool read_wide_predictor(FlacDecoder *decoder, int32_t *reversed, uint32_t order,
                                 uint32_t *shift)
 {
     uint32_t precision = read(decoder, 4) + 1;
@@ -551,20 +554,44 @@ static bool read_wide_predictor(FlacDecoder *decoder, int32_t *coefficients, uin
     }
     *shift = (uint32_t)value;
     for (uint32_t tap = 0; tap < order; tap++) {
-        coefficients[tap] = flac_bits_read_signed(&decoder->bits, precision);
+        reversed[order - 1 - tap] = flac_bits_read_signed(&decoder->bits, precision);
     }
     return true;
 }
 
-static int64_t predicted(Subframe kind, const int64_t *history, const int32_t *coefficients,
-                         uint32_t order, uint32_t shift)
+static int64_t wide_value(const WideHistory *history, uint32_t index)
 {
-    if (kind == SUBFRAME_FIXED) {
-        return fixed_prediction(history, order);
+    return history->low[index] + (int64_t)history->high[index] * ((int64_t)1 << SAMPLE_BITS);
+}
+
+static void push_wide(WideHistory *history, int64_t value)
+{
+    if (history->length == WIDE_WINDOW) {
+        history->length = MAX_LPC_ORDER;
+        for (uint32_t index = 0; index < MAX_LPC_ORDER; index++) {
+            history->low[index] = history->low[WIDE_WINDOW - MAX_LPC_ORDER + index];
+            history->high[index] = history->high[WIDE_WINDOW - MAX_LPC_ORDER + index];
+        }
     }
-    int64_t sum = 0;
-    for (uint32_t tap = 0; tap < order; tap++) {
-        sum += (int64_t)coefficients[tap] * history[tap];
+    int32_t low = wrapped(value);
+    int32_t high = (int32_t)((value - low) / ((int64_t)1 << SAMPLE_BITS));
+    history->low[history->length] = low;
+    history->high[history->length] = high;
+    history->length++;
+    history->narrow = high == 0 ? history->narrow + 1 : 0;
+}
+
+static int64_t wide_prediction(const WideHistory *history, const int32_t *reversed, uint32_t order,
+                               uint32_t shift)
+{
+    int64_t sum = lpc_sum(reversed, &history->low[history->length - order], order);
+    if (history->narrow < order) {
+        const int32_t *high = &history->high[history->length - order];
+        int32_t carried = 0;
+        for (uint32_t tap = 0; tap < order; tap++) {
+            carried += reversed[tap] * high[tap];
+        }
+        sum += (int64_t)carried * ((int64_t)1 << SAMPLE_BITS);
     }
     return floor_shift(sum, shift);
 }
@@ -597,24 +624,29 @@ static bool read_wide_subframe(FlacDecoder *decoder, const FrameHeader *header, 
         }
         return !decoder->bits.failed;
     }
-    int64_t history[MAX_LPC_ORDER] = {0};
-    int32_t coefficients[MAX_LPC_ORDER];
+    WideHistory history = {0};
+    int32_t reversed[MAX_LPC_ORDER];
     uint32_t shift = 0;
     for (uint32_t index = 0; index < order; index++) {
-        push_history(history, order, flac_bits_read_signed_wide(&decoder->bits, width));
+        push_wide(&history, flac_bits_read_signed_wide(&decoder->bits, width));
     }
     int32_t *residual = decoder->samples[channel];
-    if ((kind == SUBFRAME_LPC && !read_wide_predictor(decoder, coefficients, order, &shift)) ||
+    if ((kind == SUBFRAME_LPC && !read_wide_predictor(decoder, reversed, order, &shift)) ||
         !read_residual(decoder, residual, block_size, order)) {
         return false;
     }
+    if (kind == SUBFRAME_FIXED) {
+        for (uint32_t tap = 0; tap < order; tap++) {
+            reversed[tap] = FIXED_REVERSED[order - 1][tap];
+        }
+    }
     for (uint32_t index = 0; index < order; index++) {
-        join_side(&join, index, history[order - 1 - index]);
+        join_side(&join, index, wide_value(&history, index));
     }
     for (uint32_t index = order; index < block_size; index++) {
-        int64_t value = wrapped_to(
-            residual[index] + predicted(kind, history, coefficients, order, shift), width);
-        push_history(history, order, value);
+        int64_t prediction = wide_prediction(&history, reversed, order, shift);
+        int64_t value = wrapped_to(residual[index] + prediction, width);
+        push_wide(&history, value);
         join_side(&join, index, value);
     }
     return !decoder->bits.failed;
