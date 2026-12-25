@@ -215,7 +215,7 @@ static void a_long_back_leaves_for_home_and_saves(void)
     CHECK_EQUAL(1, fake_hal_time_write_count());
 }
 
-static void the_screen_draws_every_field_and_the_hint(void)
+static void the_screen_draws_every_field(void)
 {
     Screen *screen = open_screen(running_chip());
     static Color pixels[HAL_DISPLAY_WIDTH * HAL_DISPLAY_HEIGHT];
@@ -251,7 +251,7 @@ int main(void)
         TEST_CASE(a_day_past_the_end_of_the_month_is_pulled_back),
         TEST_CASE(without_a_chip_the_toast_says_the_time_lasts_until_power_off),
         TEST_CASE(a_long_back_leaves_for_home_and_saves),
-        TEST_CASE(the_screen_draws_every_field_and_the_hint),
+        TEST_CASE(the_screen_draws_every_field),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

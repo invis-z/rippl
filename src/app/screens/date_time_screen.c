@@ -15,7 +15,6 @@ enum {
     FIELD_HOUR,
     FIELD_MINUTE,
     FIELD_ZONE,
-    HINT_HEIGHT = 16,
     VALUE_CAPACITY = 12,
     DEFAULT_YEAR = 2026,
     MONTHS_PER_YEAR = 12,
@@ -196,7 +195,7 @@ static void draw(void *context, Canvas *canvas)
     const Theme *theme = screen->config.theme;
     Rect content = theme_content_area(theme);
     int padding = theme->metrics.padding;
-    int row_height = (content.height - HINT_HEIGHT) / DATE_TIME_FIELD_COUNT;
+    int row_height = content.height / DATE_TIME_FIELD_COUNT;
     row_height = row_height < theme->metrics.row_height ? row_height : theme->metrics.row_height;
     header_draw(canvas, theme, screen->screen.title);
     for (int field = 0; field < DATE_TIME_FIELD_COUNT; field++) {
@@ -219,13 +218,6 @@ static void draw(void *context, Canvas *canvas)
         Rect value_area = {row.x + row.width - padding - width, row.y, width, row.height};
         label_draw(canvas, label, (Label){.area = value_area, .text = value});
     }
-    TextStyle hint = {.font = theme->fonts.small, .color = theme->colors->text_tertiary};
-    const char *text =
-        i18n_text(screen->editing ? STR_SETTINGS_TIME_EDIT_HINT : STR_SETTINGS_TIME_PICK_HINT);
-    Rect hint_area = {content.x, content.y + content.height - HINT_HEIGHT, content.width,
-                      HINT_HEIGHT};
-    label_draw(canvas, hint,
-               (Label){.area = label_centered_area(hint.font, hint_area, text), .text = text});
 }
 
 Screen *date_time_screen_init(DateTimeScreen *screen, DateTimeConfig config)
