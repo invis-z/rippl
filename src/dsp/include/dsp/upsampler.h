@@ -11,12 +11,14 @@ enum {
 };
 
 typedef struct Upsampler {
-    const int32_t *coefficients;
+    const struct UpsamplerPhases *phases;
     uint32_t factor;
     uint32_t position;
     uint32_t warmup;
+    uint32_t doubled;
+    uint32_t odd;
     int32_t limit;
-    int32_t history[UPSAMPLER_CHANNELS][UPSAMPLER_HISTORY];
+    int32_t history[UPSAMPLER_CHANNELS][2 * UPSAMPLER_HISTORY];
 } Upsampler;
 
 uint32_t upsampler_factor(uint32_t sample_rate);

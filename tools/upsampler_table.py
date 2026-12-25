@@ -54,22 +54,41 @@ def phases(factor):
     return rows
 
 
+def mirrored(early, late):
+    half = TAPS // 2
+    nudge = late[half] - early[half - 1]
+    if [late[tap] + nudge * ((tap == half - 1) - (tap == half)) for tap in range(TAPS)] != early[::-1]:
+        raise ValueError("the phases don't mirror each other")
+    plain = [value for tap in range(half) for value in (early[tap], early[-1 - tap])]
+    folded = [value for tap in range(half)
+              for value in (early[tap] + early[-1 - tap], early[tap] - early[-1 - tap])]
+    return plain, folded, nudge
+
+
+def listed(values):
+    return "{" + ", ".join(str(value) for value in values) + "}"
+
+
 def render(style):
     lines = ['#include "upsampler_table.h"', ""]
     for factor in FACTORS:
-        lines.append(f"static const int32_t PHASES_{factor}[{factor}][UPSAMPLER_TAPS] = {{")
-        for row in phases(factor):
-            lines.append("    {" + ", ".join(str(value) for value in row) + "},")
+        rows = phases(factor)
+        lines.append(f"static const UpsamplerPhases PHASES_{factor}[] = {{")
+        for phase in range(factor // 2):
+            plain, folded, nudge = mirrored(rows[phase], rows[-1 - phase])
+            lines.append(f"    {{{listed(plain)}, {listed(folded)}, {nudge}}},")
         lines += ["};", ""]
     lines.append("const UpsamplerFilter UPSAMPLER_FILTERS[UPSAMPLER_FILTER_COUNT] = {")
     for factor in FACTORS:
-        lines.append(f"    {{{factor}, &PHASES_{factor}[0][0]}},")
+        lines.append(f"    {{{factor}, PHASES_{factor}}},")
     lines += ["};", ""]
     header = ["#pragma once", "", "#include <stdint.h>", "", "enum {",
               f"    UPSAMPLER_TAPS = {TAPS},", f"    UPSAMPLER_COEFFICIENT_BITS = {COEFFICIENT_BITS},",
               f"    UPSAMPLER_FILTER_COUNT = {len(FACTORS)}", "};", "",
+              "typedef struct UpsamplerPhases {", "    int32_t plain[UPSAMPLER_TAPS];",
+              "    int32_t folded[UPSAMPLER_TAPS];", "    int32_t nudge;", "} UpsamplerPhases;", "",
               "typedef struct UpsamplerFilter {", "    uint32_t factor;",
-              "    const int32_t *coefficients;", "} UpsamplerFilter;", "",
+              "    const UpsamplerPhases *phases;", "} UpsamplerFilter;", "",
               "extern const UpsamplerFilter UPSAMPLER_FILTERS[UPSAMPLER_FILTER_COUNT];", ""]
     return {"upsampler_table.c": formatted("\n".join(lines), style),
             "upsampler_table.h": formatted("\n".join(header), style)}

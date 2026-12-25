@@ -80,6 +80,7 @@ rippl_add_unit_test(NAME test_upsampler
     SOURCES dsp/test_upsampler.c
     LIBRARIES rippl_dsp $<$<PLATFORM_ID:Linux>:m>
 )
+target_include_directories(test_upsampler PRIVATE ${PROJECT_SOURCE_DIR}/src/dsp)
 rippl_add_unit_test(NAME test_equalizer_text SOURCES sound/test_equalizer_text.c LIBRARIES rippl_sound)
 
 foreach(library_test block_cache library library_browse sort_key track_fields playlist_reader music_fingerprint music_folders mp4_chapters)

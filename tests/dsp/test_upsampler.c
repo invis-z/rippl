@@ -3,6 +3,7 @@
 
 #include "check.h"
 #include "dsp/upsampler.h"
+#include "upsampler_table.h"
 
 enum {
     INPUT_FRAMES = 4096,
@@ -232,6 +233,64 @@ static void the_channels_stay_apart(void)
     CHECK(amplitude_at(output[0], SKIP_FRAMES * 2, 3000, 0.2 / 2) > AMPLITUDE * 0.99);
 }
 
+static int32_t test_sample(uint32_t *state, uint32_t index)
+{
+    *state = *state * 1664525u + 1013904223u;
+    int32_t noise = (int32_t)(*state ^ *state >> 15);
+    switch (index / 150 % 4) {
+    case 0:
+        return noise;
+    case 1:
+        return noise & ~255;
+    case 2:
+        return (*state >> 20 & 1u) != 0 ? INT32_MAX : INT32_MIN;
+    default:
+        return index % 150 == 40 ? 1 : 0;
+    }
+}
+
+static void every_sample_matches_the_plain_filter_exactly(void)
+{
+    static int32_t frames[2][1200];
+    static const uint8_t DEPTHS[] = {16, 24, 32};
+    uint32_t state = 7;
+    for (size_t at = 0; at < 3 * sizeof RATES / sizeof RATES[0]; at++) {
+        uint32_t bits = DEPTHS[at % 3];
+        upsampler_start(&upsampler, RATES[at / 3], bits);
+        const UpsamplerPhases *phases = upsampler.phases;
+        uint32_t factor = upsampler.factor;
+        int64_t limit = (INT64_C(1) << (bits - 1)) - 1;
+        bool same = true;
+        for (uint32_t index = 0; index < 1200; index++) {
+            for (uint32_t channel = 0; channel < 2; channel++) {
+                frames[channel][index] = test_sample(&state, index) >> (32 - bits);
+                upsampler_put(&upsampler, channel, frames[channel][index]);
+            }
+            int32_t out[2][UPSAMPLER_MAX_FACTOR];
+            uint32_t made = upsampler_render(&upsampler, out[0], out[1]);
+            upsampler_advance(&upsampler);
+            for (uint32_t slot = 0; index >= UPSAMPLER_TAPS && slot < 2 * made; slot++) {
+                uint32_t phase = slot / 2;
+                bool late = phase >= factor / 2;
+                const UpsamplerPhases *pair = &phases[late ? factor - 1 - phase : phase];
+                int64_t sum = INT64_C(1) << (UPSAMPLER_COEFFICIENT_BITS - 1);
+                for (uint32_t tap = 0; tap < UPSAMPLER_TAPS; tap++) {
+                    uint32_t place = late ? UPSAMPLER_TAPS - 1 - tap : tap;
+                    uint32_t mirror = UPSAMPLER_TAPS - 1 - place;
+                    int64_t value = pair->plain[place < mirror ? 2 * place : 2 * mirror + 1];
+                    value += late && tap == UPSAMPLER_TAPS / 2 ? pair->nudge : 0;
+                    value -= late && tap == UPSAMPLER_TAPS / 2 - 1 ? pair->nudge : 0;
+                    sum += value * frames[slot % 2][index - tap];
+                }
+                int64_t wanted = sum >> UPSAMPLER_COEFFICIENT_BITS;
+                wanted = wanted > limit ? limit : wanted < -limit - 1 ? -limit - 1 : wanted;
+                same = same && out[slot % 2][phase] == wanted;
+            }
+        }
+        CHECK(same);
+    }
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -245,6 +304,7 @@ int main(void)
         TEST_CASE(one_channel_alone_matches_the_pair),
         TEST_CASE(loud_input_is_held_within_24_bits),
         TEST_CASE(the_channels_stay_apart),
+        TEST_CASE(every_sample_matches_the_plain_filter_exactly),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }
