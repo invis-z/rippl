@@ -164,11 +164,12 @@ static bool hi_res(Core1Program program, uint32_t rate)
     return program == CORE1_PROGRAM_FLAC && rate > EQUALIZER_MAX_RATE;
 }
 
-static uint32_t stream_divider(Core1Program program, uint32_t rate, bool wide, uint32_t pll_mhz)
+static uint32_t stream_divider(Core1Program program, uint32_t rate, bool full_speed,
+                               uint32_t pll_mhz)
 {
     bool heavy = program == CORE1_PROGRAM_AAC || program == CORE1_PROGRAM_OPUS ||
                  equalizing(rate) || hi_res(program, rate) || upsampler_factor(rate) > 1 ||
-                 (program == CORE1_PROGRAM_FLAC && wide);
+                 full_speed;
     return heavy && pll_mhz <= FULL_SPEED_MHZ ? 1 : core1_divider_for(pll_mhz);
 }
 
@@ -243,11 +244,11 @@ void board_core1_follow_savings(void)
     }
 }
 
-bool board_core1_needs_restart(Core1Program program, uint32_t rate, bool wide)
+bool board_core1_needs_restart(Core1Program program, uint32_t rate, bool full_speed)
 {
     return streaming &&
            (streaming_program != program ||
-            streaming_divider != stream_divider(program, rate, wide, hal_system_clock_mhz()));
+            streaming_divider != stream_divider(program, rate, full_speed, hal_system_clock_mhz()));
 }
 
 bool board_core1_equalizer_waits(void)
@@ -258,9 +259,9 @@ bool board_core1_equalizer_waits(void)
            (wide_equalizer || core1_region().control->bits_per_sample <= EQUALIZER_MAX_BITS);
 }
 
-bool board_core1_start_stream(Core1Program program, uint32_t rate, bool wide)
+bool board_core1_start_stream(Core1Program program, uint32_t rate, bool full_speed)
 {
-    if (streaming && !board_core1_needs_restart(program, rate, wide)) {
+    if (streaming && !board_core1_needs_restart(program, rate, full_speed)) {
         streaming_rate = rate;
         share_equalizer(rate, equalizing(rate) && streaming_divider == 1);
         return true;
@@ -275,7 +276,7 @@ bool board_core1_start_stream(Core1Program program, uint32_t rate, bool wide)
         return false;
     }
     board_start_record_step(HAL_START_STEP_CORE1_START);
-    uint32_t divider = stream_divider(program, rate, wide, pll_mhz);
+    uint32_t divider = stream_divider(program, rate, full_speed, pll_mhz);
     Core1Result result = core1_power_up(&BUS, pll_mhz, divider);
     if (result == CORE1_OK) {
         result = place_program(program);

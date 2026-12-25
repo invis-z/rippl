@@ -74,7 +74,7 @@ A time too long for its digits shows as all nines.
 
 ### Core 1 load
 
-The core 1 load, the second number after `L`, is a share of core 1's current clock. Core 1 runs at 200 MHz for AAC and Opus, for FLAC and ALAC above 96 kHz or above 24 bits, for rates it raises (8–24 kHz) and while the equaliser is on; otherwise at 100 MHz.
+The core 1 load, the second number after `L`, is a share of core 1's current clock. Core 1 runs at 200 MHz for ALAC, AAC and Opus, for FLAC above 96 kHz or above 24 bits, for rates it raises (8–24 kHz) and while the equaliser is on; otherwise at 100 MHz.
 
 Measured on 60 s of stereo white noise encoded with 32nd-order prediction, the heaviest FLAC decoding:
 

@@ -303,10 +303,10 @@ static Core1Program program_for(SourceKind kind)
     return kind == SOURCE_AAC ? CORE1_PROGRAM_AAC : CORE1_PROGRAM_FLAC;
 }
 
-static bool wide_probe(TrackProbe probe)
+static bool full_speed_probe(TrackProbe probe)
 {
-    return (probe.kind == SOURCE_FLAC || probe.kind == SOURCE_ALAC) &&
-           probe.bits > WIDEST_LIGHT_BITS;
+    return probe.kind == SOURCE_ALAC ||
+           (probe.kind == SOURCE_FLAC && probe.bits > WIDEST_LIGHT_BITS);
 }
 
 static AudioSource chosen_source(void)
@@ -348,7 +348,8 @@ static bool open_chosen(void *context, const char *path, uint32_t start_ms, Audi
     if (unknown_format) {
         return false;
     }
-    using_core1 = board_core1_start_stream(program_for(source_kind), probe.rate, wide_probe(probe));
+    using_core1 =
+        board_core1_start_stream(program_for(source_kind), probe.rate, full_speed_probe(probe));
     if (!using_core1) {
         return false;
     }
@@ -573,15 +574,14 @@ static void ensure_audio_clock(void)
 
 static bool light_probe(TrackProbe probe)
 {
-    if (upsampler_factor(probe.rate) > 1 || wide_probe(probe)) {
+    if (upsampler_factor(probe.rate) > 1 || full_speed_probe(probe)) {
         return false;
     }
     if (probe.kind == SOURCE_MP3) {
         return true;
     }
-    bool lossless =
-        probe.kind == SOURCE_FLAC || probe.kind == SOURCE_WAV || probe.kind == SOURCE_ALAC;
-    return lossless && probe.rate > 0 && probe.rate <= SLOW_CLOCK_MAX_RATE;
+    bool light = probe.kind == SOURCE_FLAC || probe.kind == SOURCE_WAV;
+    return light && probe.rate > 0 && probe.rate <= SLOW_CLOCK_MAX_RATE;
 }
 
 static bool light_track(const char *path)
@@ -610,7 +610,7 @@ static bool core1_restart_for(TrackProbe probe)
     if (probe.kind == SOURCE_UNKNOWN) {
         return false;
     }
-    return board_core1_needs_restart(program_for(probe.kind), probe.rate, wide_probe(probe));
+    return board_core1_needs_restart(program_for(probe.kind), probe.rate, full_speed_probe(probe));
 }
 
 static void follow_queue(void)
