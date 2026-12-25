@@ -602,6 +602,71 @@ static void a_reset_applies_a_pending_curve(void)
     CHECK_EQUAL(b[1], a[1]);
 }
 
+static int32_t floor_scaled(int64_t product, int bits)
+{
+    int64_t unit = INT64_C(1) << bits;
+    int64_t quotient = product / unit;
+    return (int32_t)(product % unit < 0 ? quotient - 1 : quotient);
+}
+
+static int32_t carried(int32_t coefficient, int32_t value, int32_t *carry, int bits)
+{
+    int64_t product = (int64_t)coefficient * value + *carry;
+    int32_t result = floor_scaled(product, bits);
+    *carry = (int32_t)(product - (int64_t)result * (INT64_C(1) << bits));
+    return result;
+}
+
+static int32_t plain_filter(const EqualizerStage *stage, int32_t *history, int32_t x)
+{
+    int bits = stage->fine ? 20 : 14;
+    int32_t lifted = history[0] + carried(stage->g, x - history[1], &history[2], bits);
+    int32_t band = stage->fine ? lifted - floor_scaled((int64_t)stage->a1 * lifted, 18)
+                               : floor_scaled((int64_t)stage->a1 * lifted, 14);
+    int32_t low = history[1] + carried(stage->g, band, &history[3], bits);
+    history[0] = 2 * band - history[0];
+    history[1] = 2 * low - history[1];
+    return x + floor_scaled((int64_t)stage->m1 * band, 13) +
+           floor_scaled((int64_t)stage->m2 * low, 14);
+}
+
+static void every_filter_matches_the_plain_formula_exactly(void)
+{
+    static const uint32_t RATES[] = {8000, 44100, 96000};
+    static const uint16_t FREQUENCIES[] = {20, 45, 200, 1000, 3000};
+    int fine = 0;
+    int full = 0;
+    srand(7);
+    for (int trial = 0; trial < 3 * 5 * 3 * 4; trial++) {
+        uint32_t rate = RATES[trial % 3];
+        int place = trial / 3 % 5;
+        uint32_t top = rate * 4 / 10 > 20000 ? 20000 : rate * 4 / 10;
+        EqualizerCurve curve = one_band(place == 4 ? (uint16_t)top : FREQUENCIES[place],
+                                        trial % 2 != 0 ? 6 : -6, (uint8_t)(5 + trial % 40));
+        curve.bands[0].filter = (uint8_t)(trial / 15 % 3);
+        Equalizer equalizer = equalizer_for(curve, rate);
+        EqualizerStage stage = equalizer.current.stages[0];
+        CHECK_EQUAL(1, equalizer.current.stage_count);
+        fine += stage.fine;
+        full += !stage.fine && (stage.g >= 8192 || stage.a1 < 8192);
+        int32_t history[EQUALIZER_HISTORY] = {0};
+        for (int index = 0; index < 400; index++) {
+            int32_t sample = (int32_t)((rand() & 0xFFFFFF) - 0x800000) / (1 << index % 3);
+            int32_t inside = (int32_t)(((int64_t)sample * 16 * equalizer.current.preamp) >> 30);
+            int32_t expected = (plain_filter(&stage, history, inside) + 8) >> 4;
+            expected = expected > FULL_SCALE        ? FULL_SCALE
+                       : expected < -FULL_SCALE - 1 ? -FULL_SCALE - 1
+                                                    : expected;
+            int32_t right = sample;
+            process_pair(&equalizer, &sample, &right);
+            CHECK_EQUAL(expected, sample);
+            CHECK_EQUAL(expected, right);
+        }
+    }
+    CHECK(fine > 10);
+    CHECK(full > 10);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -635,6 +700,7 @@ int main(void)
         TEST_CASE(a_high_shelf_follows_the_cookbook_curve),
         TEST_CASE(ten_autoeq_bands_follow_the_cookbook_curve),
         TEST_CASE(shelves_at_the_q_cap_hold_a_full_scale_tone),
+        TEST_CASE(every_filter_matches_the_plain_formula_exactly),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }
