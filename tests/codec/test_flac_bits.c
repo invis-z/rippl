@@ -154,6 +154,25 @@ static void parameters_above_twenty_four_bits_decode(void)
     CHECK(decoded_match(300));
 }
 
+static void signed_runs_of_every_width_decode_across_buffer_refills(void)
+{
+    for (uint32_t width = 0; width <= 32; width++) {
+        start_writing();
+        put_bits(5, 3);
+        for (uint32_t index = 0; index < 2000; index++) {
+            uint32_t value = next_random() << 8 ^ next_random();
+            values[index] = width == 0 ? 0 : (int32_t)(value << (32 - width)) >> (32 - width);
+            put_bits((uint32_t)values[index], width);
+        }
+        put_bits(9, 4);
+        start_reading();
+        CHECK_EQUAL(5u, flac_bits_read(&bits, 3));
+        CHECK(flac_bits_read_signed_run(&bits, decoded, 2000, width));
+        CHECK(decoded_match(2000));
+        CHECK_EQUAL(9u, flac_bits_read(&bits, 4));
+    }
+}
+
 static void reads_carry_on_after_a_rice_run(void)
 {
     start_writing();
@@ -247,6 +266,7 @@ int main(void)
         TEST_CASE(a_zero_parameter_reads_only_the_unary_part),
         TEST_CASE(long_unary_runs_span_several_bytes),
         TEST_CASE(parameters_above_twenty_four_bits_decode),
+        TEST_CASE(signed_runs_of_every_width_decode_across_buffer_refills),
         TEST_CASE(reads_carry_on_after_a_rice_run),
         TEST_CASE(the_checksums_cover_exactly_the_bytes_read),
         TEST_CASE(a_reset_starts_the_checksums_at_the_current_byte),

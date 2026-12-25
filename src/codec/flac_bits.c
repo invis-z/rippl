@@ -484,6 +484,20 @@ static inline __attribute__((always_inline)) uint32_t bits_at(const uint8_t *buf
     return wide ? word | (uint32_t)bytes[WORD_BYTES] >> (BITS_PER_BYTE - skipped) : word;
 }
 
+static uint32_t bit_position(const FlacBits *bits)
+{
+    return bits->index * BITS_PER_BYTE - bits->bits;
+}
+
+static void move_to(FlacBits *bits, uint32_t position)
+{
+    uint32_t partial = position % BITS_PER_BYTE;
+    uint32_t at = position / BITS_PER_BYTE;
+    bits->index = at + (partial != 0 ? 1 : 0);
+    bits->bits = partial != 0 ? BITS_PER_BYTE - partial : 0;
+    bits->word = partial != 0 ? (uint32_t)bits->buffer[at] << (FETCH_LIMIT + partial) : 0;
+}
+
 static inline __attribute__((always_inline)) uint32_t read_rice_run(FlacBits *bits, int32_t *out,
                                                                     uint32_t count,
                                                                     uint32_t parameter, bool wide)
@@ -493,7 +507,7 @@ static inline __attribute__((always_inline)) uint32_t read_rice_run(FlacBits *bi
     }
     const uint8_t *buffer = bits->buffer;
     uint32_t last = (bits->buffer_length - RICE_REACH) * BITS_PER_BYTE;
-    uint32_t position = bits->index * BITS_PER_BYTE - bits->bits;
+    uint32_t position = bit_position(bits);
     int32_t *next = out;
     const int32_t *end = out + count;
     while (next != end && position <= last) {
@@ -507,11 +521,7 @@ static inline __attribute__((always_inline)) uint32_t read_rice_run(FlacBits *bi
         position += parameter;
         *next++ = unfold(zeros << parameter | low);
     }
-    uint32_t partial = position % BITS_PER_BYTE;
-    uint32_t at = position / BITS_PER_BYTE;
-    bits->index = at + (partial != 0 ? 1 : 0);
-    bits->bits = partial != 0 ? BITS_PER_BYTE - partial : 0;
-    bits->word = partial != 0 ? (uint32_t)buffer[at] << (FETCH_LIMIT + partial) : 0;
+    move_to(bits, position);
     return (uint32_t)(next - out);
 }
 
@@ -525,6 +535,37 @@ static __attribute__((noinline)) uint32_t read_rice_fast_wide(FlacBits *bits, in
                                                               uint32_t count, uint32_t parameter)
 {
     return read_rice_run(bits, out, count, parameter, true);
+}
+
+static uint32_t read_signed_fast(FlacBits *bits, int32_t *out, uint32_t count, uint32_t width)
+{
+    if (bits->buffer_length <= WORD_BYTES) {
+        return 0;
+    }
+    const uint8_t *buffer = bits->buffer;
+    uint32_t last = (bits->buffer_length - WORD_BYTES - 1) * BITS_PER_BYTE;
+    uint32_t position = bit_position(bits);
+    uint32_t shift = WORD_BITS - width;
+    int32_t *next = out;
+    const int32_t *end = out + count;
+    while (next != end && position <= last) {
+        *next++ = (int32_t)bits_at(buffer, position, true) >> shift;
+        position += width;
+    }
+    move_to(bits, position);
+    return (uint32_t)(next - out);
+}
+
+bool flac_bits_read_signed_run(FlacBits *bits, int32_t *out, uint32_t count, uint32_t width)
+{
+    uint32_t index = 0;
+    while (index < count && !bits->failed) {
+        index += width > 0 ? read_signed_fast(bits, &out[index], count - index, width) : 0;
+        if (index < count) {
+            out[index++] = flac_bits_read_signed(bits, width);
+        }
+    }
+    return !bits->failed;
 }
 
 bool flac_bits_read_rice(FlacBits *bits, int32_t *out, uint32_t count, uint32_t parameter)

@@ -293,9 +293,10 @@ static bool read_residual(FlacDecoder *decoder, int32_t *residual, uint32_t bloc
         uint32_t parameter = read(decoder, parameter_bits);
         if (parameter == escape) {
             uint32_t width = read(decoder, 5);
-            for (uint32_t index = 0; index < count; index++) {
-                residual[sample++] = flac_bits_read_signed(&decoder->bits, width);
+            if (!flac_bits_read_signed_run(&decoder->bits, residual + sample, count, width)) {
+                return false;
             }
+            sample += count;
             continue;
         }
         if (!flac_bits_read_rice(&decoder->bits, residual + sample, count, parameter)) {
@@ -419,19 +420,11 @@ static void restore_lpc(int32_t *samples, uint32_t block_size, const int32_t *co
     }
 }
 
-static bool read_warmup(FlacDecoder *decoder, int32_t *samples, uint32_t order, uint32_t width)
-{
-    for (uint32_t index = 0; index < order; index++) {
-        samples[index] = flac_bits_read_signed(&decoder->bits, width);
-    }
-    return !decoder->bits.failed;
-}
-
 static bool read_lpc(FlacDecoder *decoder, int32_t *samples, uint32_t block_size, uint32_t order,
                      uint32_t width)
 {
     int32_t coefficients[MAX_LPC_ORDER];
-    if (!read_warmup(decoder, samples, order, width)) {
+    if (!flac_bits_read_signed_run(&decoder->bits, samples, order, width)) {
         return false;
     }
     uint32_t precision = read(decoder, 4) + 1;
@@ -485,10 +478,10 @@ static bool read_subframe(FlacDecoder *decoder, int32_t *samples, uint32_t block
         break;
     }
     case SUBFRAME_VERBATIM:
-        ok = read_warmup(decoder, samples, block_size, width);
+        ok = flac_bits_read_signed_run(&decoder->bits, samples, block_size, width);
         break;
     case SUBFRAME_FIXED:
-        ok = read_warmup(decoder, samples, order, width) &&
+        ok = flac_bits_read_signed_run(&decoder->bits, samples, order, width) &&
              read_residual(decoder, samples, block_size, order);
         if (ok && width > NARROW_FIXED_WIDTH) {
             restore_fixed_wide(samples, block_size, order);
