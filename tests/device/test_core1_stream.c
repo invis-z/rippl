@@ -771,11 +771,11 @@ static void core_1_waits_while_its_slots_are_full(void)
     }
     CHECK_EQUAL(STREAM_SLOT_FULL, control.slots[0].state);
     CHECK_EQUAL(STREAM_SLOT_FULL, control.slots[1].state);
-    CHECK_EQUAL(1152u, frame.samples);
+    CHECK_EQUAL(STREAM_SLOT_SAMPLES, frame.samples);
     interface.release(interface.context);
     CHECK_EQUAL(STREAM_SLOT_EMPTY, control.slots[0].state);
     CHECK_EQUAL(AUDIO_FRAME_READY, next_frame(&frame));
-    CHECK_EQUAL(1152u, frame.first_sample);
+    CHECK_EQUAL(STREAM_SLOT_SAMPLES, frame.first_sample);
     interface.close(interface.context);
 }
 
@@ -899,8 +899,7 @@ static void reopening_part_way_drops_the_old_frames(void)
     CHECK(frame.first_sample <= target && target < frame.first_sample + frame.samples);
     CHECK(frame_matches(&pcm, &frame, 1));
     interface.release(interface.context);
-    CHECK_EQUAL(AUDIO_FRAME_READY, next_frame(&frame));
-    CHECK(frame_matches(&pcm, &frame, 1));
+    CHECK_EQUAL(AUDIO_FRAME_END, next_frame(&frame));
     interface.close(interface.context);
     free(pcm.bytes);
 }
@@ -1065,11 +1064,11 @@ static void a_trimmed_mp3_starts_at_its_first_real_sample(void)
     AudioFrame frame;
     CHECK_EQUAL(AUDIO_FRAME_READY, next_frame(&frame));
     CHECK_EQUAL(0u, frame.first_sample);
-    CHECK_EQUAL(1152u - 576u - MP3_DECODER_DELAY, frame.samples);
+    CHECK_EQUAL(STREAM_SLOT_SAMPLES - 576u - MP3_DECODER_DELAY, frame.samples);
     interface.release(interface.context);
     CHECK_EQUAL(AUDIO_FRAME_READY, next_frame(&frame));
-    CHECK_EQUAL(1152u - 576u - MP3_DECODER_DELAY, frame.first_sample);
-    CHECK_EQUAL(1152u, frame.samples);
+    CHECK_EQUAL(STREAM_SLOT_SAMPLES - 576u - MP3_DECODER_DELAY, frame.first_sample);
+    CHECK_EQUAL(STREAM_SLOT_SAMPLES, frame.samples);
     interface.close(interface.context);
 }
 
@@ -1156,8 +1155,8 @@ static void an_alac_track_opened_part_way_starts_on_its_frame(void)
     CHECK(frame_matches(&pcm, &frame, 2));
     interface.release(interface.context);
     CHECK_EQUAL(AUDIO_FRAME_READY, next_frame(&frame));
-    CHECK_EQUAL(8192u, frame.first_sample);
-    CHECK_EQUAL(10000u - 8192u, frame.samples);
+    CHECK_EQUAL(4096u + STREAM_SLOT_SAMPLES, frame.first_sample);
+    CHECK_EQUAL(10000u - 4096u - STREAM_SLOT_SAMPLES, frame.samples);
     CHECK(frame_matches(&pcm, &frame, 2));
     interface.release(interface.context);
     CHECK_EQUAL(AUDIO_FRAME_END, next_frame(&frame));
@@ -1216,7 +1215,7 @@ static void core_1_decodes_the_next_block_while_its_slots_wait(void)
     CHECK_EQUAL(STREAM_SLOT_FULL, control.slots[0].state);
     CHECK_EQUAL(STREAM_SLOT_FULL, control.slots[1].state);
     CHECK_EQUAL(4096u, stream.pending.first_sample);
-    CHECK_EQUAL(0u, stream.emitted);
+    CHECK_EQUAL(2u * CORE1_FLAC_SLOT_SAMPLES - 4096u, stream.emitted);
     interface.close(interface.context);
     flac_writer_free(&made);
 }
@@ -1245,8 +1244,32 @@ static void a_block_is_handed_over_in_pieces_no_larger_than_a_slot(void)
     }
     CHECK_EQUAL(CORE1_FLAC_SLOT_SAMPLES, sizes[0]);
     CHECK_EQUAL(CORE1_FLAC_SLOT_SAMPLES, sizes[3]);
-    CHECK_EQUAL(16384u - 4u * CORE1_FLAC_SLOT_SAMPLES, sizes[4]);
-    CHECK_EQUAL(20000u - 16384u, sizes[5]);
+    CHECK_EQUAL(CORE1_FLAC_SLOT_SAMPLES, sizes[4]);
+    CHECK_EQUAL(20000u - 5u * CORE1_FLAC_SLOT_SAMPLES, sizes[5]);
+    interface.close(interface.context);
+    flac_writer_free(&made);
+}
+
+static void small_blocks_are_handed_over_together(void)
+{
+    FlacWriterSpec spec = {352800, 2, 24, 192, 20000, 6};
+    CHECK(made_track_streams_exactly(spec, false));
+    CHECK(made_track_streams_exactly(spec, true));
+    made = flac_writer_make(spec);
+    start(FULL_RING_BYTES);
+    use_the_flac_program_slots();
+    AudioTrackInfo info;
+    CHECK(interface.open(interface.context, "made", 0, &info));
+    AudioFrame frame;
+    uint32_t played = 0;
+    while (next_frame(&frame) == AUDIO_FRAME_READY) {
+        uint32_t left = 20000u - played;
+        CHECK_EQUAL(played, frame.first_sample);
+        CHECK_EQUAL(left < CORE1_FLAC_SLOT_SAMPLES ? left : CORE1_FLAC_SLOT_SAMPLES, frame.samples);
+        played += frame.samples;
+        interface.release(interface.context);
+    }
+    CHECK_EQUAL(20000u, played);
     interface.close(interface.context);
     flac_writer_free(&made);
 }
@@ -1294,6 +1317,39 @@ static void core_1_equalizes_pieces_exactly_like_the_main_core(void)
     free(pcm.bytes);
     flac_writer_free(&made);
     CHECK(ok);
+    CHECK_EQUAL(40000u, played);
+}
+
+static void a_slot_never_mixes_equalized_and_plain_blocks(void)
+{
+    made = flac_writer_make((FlacWriterSpec){48000, 2, 24, 192, 40000, 10});
+    start(FULL_RING_BYTES);
+    use_the_flac_program_slots();
+    core1_stream_set_equalizer(&stream, &core1_equalizer, &share);
+    share_curve(bells_and_shelves(6, -4), false);
+    Fixture pcm = load("made", "pcm");
+    AudioTrackInfo info;
+    bool ok = interface.open(interface.context, "made", 0, &info);
+    AudioFrame frame;
+    uint32_t played = 0;
+    uint32_t changes = 0;
+    bool equalized = false;
+    while (ok && next_frame(&frame) == AUDIO_FRAME_READY) {
+        ok = frame.first_sample == played && (frame.equalized || frame_matches(&pcm, &frame, 2));
+        changes += frame.equalized != equalized ? 1 : 0;
+        equalized = frame.equalized;
+        played += frame.samples;
+        for (int round = 0; round < 7; round++) {
+            core1_stream_step(&stream);
+        }
+        share_curve(bells_and_shelves(6, -4), played / 8000 % 2 != 0);
+        interface.release(interface.context);
+    }
+    interface.close(interface.context);
+    free(pcm.bytes);
+    flac_writer_free(&made);
+    CHECK(ok);
+    CHECK(changes >= 3);
     CHECK_EQUAL(40000u, played);
 }
 
@@ -2019,8 +2075,10 @@ int main(void)
         TEST_CASE(a_block_is_handed_over_in_pieces_no_larger_than_a_slot),
         TEST_CASE(core_1_decodes_the_next_block_while_its_slots_wait),
         TEST_CASE(hi_res_blocks_larger_than_a_slot_stream_exactly),
+        TEST_CASE(small_blocks_are_handed_over_together),
         TEST_CASE(a_16384_sample_track_opened_part_way_starts_on_its_frame),
         TEST_CASE(core_1_equalizes_pieces_exactly_like_the_main_core),
+        TEST_CASE(a_slot_never_mixes_equalized_and_plain_blocks),
         TEST_CASE(a_raised_track_is_equalized_with_its_fit_before_the_upsampler),
         TEST_CASE(a_track_at_its_own_rate_uses_the_fit_for_that_rate),
         TEST_CASE(alac_streams_exactly_through_the_flac_program_slots),

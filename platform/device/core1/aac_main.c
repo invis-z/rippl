@@ -9,41 +9,31 @@
 
 enum {
     HEAP_ALIGNMENT = 8,
-    SLOT_ROWS = STREAM_SLOTS * FLAC_MAX_CHANNELS,
-    ROW_BYTES = STREAM_SLOT_SAMPLES * sizeof(int32_t),
-    USED_ROW_BYTES = CORE1_AAC_FRAME_SAMPLES * sizeof(int32_t),
-    WINDOW_BYTES = ROW_BYTES - USED_ROW_BYTES
+    SLOTS_BYTES = STREAM_SLOTS * FLAC_MAX_CHANNELS * CORE1_AAC_FRAME_SAMPLES * sizeof(int32_t),
+    HEAP_BYTES = STREAM_SAMPLE_WORDS * sizeof(int32_t) - SLOTS_BYTES
 };
 
-_Static_assert(USED_ROW_BYTES % HEAP_ALIGNMENT == 0 && ROW_BYTES % HEAP_ALIGNMENT == 0,
-               "heap windows must stay aligned");
+_Static_assert(SLOTS_BYTES % HEAP_ALIGNMENT == 0, "the heap must start aligned");
 
 void core1_main(void);
 void *malloc(size_t size);
 void *calloc(size_t count, size_t size);
 void free(void *pointer);
 
-static size_t window_used[SLOT_ROWS];
+static size_t heap_used;
 static Core1Aac aac;
 static Core1Stream stream;
 static Equalizer equalizer;
 
-static uint8_t *window_start(uint32_t row)
-{
-    return (uint8_t *)(uintptr_t)(CORE1_STREAM_SAMPLES + row * ROW_BYTES + USED_ROW_BYTES);
-}
-
 void *malloc(size_t size)
 {
     size_t rounded = (size + HEAP_ALIGNMENT - 1) & ~(size_t)(HEAP_ALIGNMENT - 1);
-    for (uint32_t row = 0; rounded >= size && row < SLOT_ROWS; row++) {
-        if (rounded <= WINDOW_BYTES - window_used[row]) {
-            void *block = window_start(row) + window_used[row];
-            window_used[row] += rounded;
-            return block;
-        }
+    if (rounded < size || rounded > HEAP_BYTES - heap_used) {
+        return NULL;
     }
-    return NULL;
+    void *block = (uint8_t *)(uintptr_t)(CORE1_STREAM_SAMPLES + SLOTS_BYTES) + heap_used;
+    heap_used += rounded;
+    return block;
 }
 
 void *calloc(size_t count, size_t size)
@@ -65,9 +55,7 @@ void free(void *pointer)
 
 static void reset_heap(void)
 {
-    for (uint32_t row = 0; row < SLOT_ROWS; row++) {
-        window_used[row] = 0;
-    }
+    heap_used = 0;
 }
 
 void core1_main(void)
@@ -81,6 +69,7 @@ void core1_main(void)
     }
     Core1Decoder decoder = core1_aac_decoder(&aac, reset_heap);
     core1_stream_init(&stream, core1_region(), decoder);
+    core1_stream_set_slots(&stream, 0, CORE1_AAC_FRAME_SAMPLES);
     core1_stream_set_equalizer(&stream, &equalizer,
                                (volatile Core1EqualizerShare *)(uintptr_t)CORE1_SHARED_EQUALIZER);
     core1_ticks_start();

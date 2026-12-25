@@ -140,6 +140,7 @@ typedef struct Core1Stream {
     uint32_t start_offset;
     uint32_t end_offset;
     uint32_t slot;
+    uint32_t filled;
     uint32_t slot_offset;
     uint32_t slot_samples;
     Core1Block pending;
@@ -162,7 +163,6 @@ typedef struct Core1Stream {
     uint32_t share_version;
     bool replace_equalizer;
     bool equalize_first;
-    bool equalized_first;
     void (*wait)(void);
     bool finished;
     bool starved;

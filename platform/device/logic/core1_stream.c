@@ -190,23 +190,34 @@ static bool equalizes(const Core1Stream *stream, uint32_t bits)
            (bits <= EQUALIZED_BITS || stream->share->wide != 0);
 }
 
-static uint32_t equalize_slot(Core1Stream *stream, uint32_t slot, uint32_t samples, uint32_t bits)
+static bool equalizes_now(Core1Stream *stream, uint32_t bits)
 {
     if (stream->equalizer == NULL || stream->share->enabled == 0) {
-        return 0;
+        return false;
     }
     follow_share(stream);
-    if (!equalizes(stream, bits)) {
-        return 0;
-    }
-    int32_t *left = stream_row(stream, slot, 0);
-    int32_t *right = stream->channels > 1 ? stream_row(stream, slot, 1) : NULL;
+    return equalizes(stream, bits);
+}
+
+static int32_t *filling_row(const Core1Stream *stream, uint32_t channel)
+{
+    return stream_row(stream, stream->slot, channel) + stream->filled;
+}
+
+static int32_t *filling_frames(const Core1Stream *stream)
+{
+    return stream_row(stream, stream->slot, 0) + WORD_CHANNELS * stream->filled;
+}
+
+static void equalize_slot(Core1Stream *stream, uint32_t samples, uint32_t bits)
+{
+    int32_t *left = filling_row(stream, 0);
+    int32_t *right = stream->channels > 1 ? filling_row(stream, 1) : NULL;
     to_equalized_depth(left, samples, bits);
     if (right != NULL) {
         to_equalized_depth(right, samples, bits);
     }
     equalizer_process_block(stream->equalizer, (EqualizerBlock){left, right, samples, 1});
-    return 1;
 }
 
 void core1_stream_set_decoder(Core1Stream *stream, uint32_t codec, Core1Decoder decoder)
@@ -279,6 +290,7 @@ static void adopt(Core1Stream *stream, uint32_t generation)
     stream->channels =
         control->channels < FLAC_MAX_CHANNELS ? control->channels : FLAC_MAX_CHANNELS;
     stream->slot = 0;
+    stream->filled = 0;
     stream->pending = (Core1Block){0};
     stream->emitted = 0;
     stream->handing = false;
@@ -359,11 +371,11 @@ static void read_channels(const Core1Stream *stream, uint32_t from, uint32_t cou
     }
 }
 
-static void copy_channels(Core1Stream *stream, uint32_t slot, uint32_t samples)
+static void copy_channels(Core1Stream *stream, uint32_t samples)
 {
-    int32_t *right = stream->channels > 1 ? stream_row(stream, slot, 1) : NULL;
+    int32_t *right = stream->channels > 1 ? filling_row(stream, 1) : NULL;
     read_channels(stream, stream->emitted, samples,
-                  (ChannelOut){stream_row(stream, slot, 0), right, 1, 0}, false);
+                  (ChannelOut){filling_row(stream, 0), right, 1, 0}, false);
 }
 
 static uint32_t source_bits(const Core1Stream *stream);
@@ -375,21 +387,12 @@ static void interleave_channels(Core1Stream *stream, int32_t *frames, uint32_t s
                   false);
 }
 
-static uint32_t equalize_frames(Core1Stream *stream, int32_t *frames, uint32_t samples,
-                                uint32_t bits)
+static void equalize_frames(Core1Stream *stream, int32_t *frames, uint32_t samples, uint32_t bits)
 {
-    if (stream->equalizer == NULL || stream->share->enabled == 0) {
-        return 0;
-    }
-    follow_share(stream);
-    if (!equalizes(stream, bits)) {
-        return 0;
-    }
     to_equalized_depth(frames, WORD_CHANNELS * samples, bits);
     int32_t *right = stream->channels > 1 ? frames + 1 : NULL;
     equalizer_process_block(stream->equalizer,
                             (EqualizerBlock){frames, right, samples, WORD_CHANNELS});
-    return 1;
 }
 
 static int32_t clamped_sample(int32_t sample)
@@ -417,16 +420,15 @@ static void to_words(int32_t *frames, uint32_t samples, uint32_t bits, uint32_t 
     }
 }
 
-static void emit_words(Core1Stream *stream, volatile StreamSlot *slot, uint32_t samples)
+static void emit_words(Core1Stream *stream, uint32_t samples, bool equalized)
 {
-    int32_t *frames = stream_row(stream, stream->slot, 0);
+    int32_t *frames = filling_frames(stream);
     interleave_channels(stream, frames, samples);
     uint32_t bits = source_bits(stream);
-    uint32_t equalized = equalize_frames(stream, frames, samples, bits);
-    to_words(frames, samples, equalized != 0 ? EQUALIZED_BITS : bits, stream->channels);
-    slot->equalized = equalized;
-    slot->bits = equalized != 0 ? EQUALIZED_BITS : 0;
-    slot->words = 1;
+    if (equalized) {
+        equalize_frames(stream, frames, samples, bits);
+    }
+    to_words(frames, samples, equalized ? EQUALIZED_BITS : bits, stream->channels);
 }
 
 static void hand_over(Core1Stream *stream, uint32_t outcome)
@@ -437,6 +439,7 @@ static void hand_over(Core1Stream *stream, uint32_t outcome)
     publish();
     slot->state = STREAM_SLOT_FULL;
     stream->slot = (stream->slot + 1) % STREAM_SLOTS;
+    stream->filled = 0;
 }
 
 static uint32_t source_bits(const Core1Stream *stream)
@@ -450,15 +453,6 @@ static uint32_t upsampled_bits(const Core1Stream *stream)
     return bits <= EQUALIZED_BITS ? EQUALIZED_BITS : bits;
 }
 
-static bool equalizes_first(Core1Stream *stream)
-{
-    if (stream->equalizer == NULL || stream->share->enabled == 0) {
-        return false;
-    }
-    follow_share(stream);
-    return stream->equalize_first && equalizes(stream, source_bits(stream));
-}
-
 static void gather(Core1Stream *stream, uint32_t from, uint32_t count, bool silence,
                    int32_t (*values)[UPSAMPLE_CHUNK])
 {
@@ -467,19 +461,19 @@ static void gather(Core1Stream *stream, uint32_t from, uint32_t count, bool sile
     read_channels(stream, from, count, (ChannelOut){values[0], right, 1, widen}, silence);
 }
 
-static uint32_t render_rows(Core1Stream *stream, uint32_t slot, uint32_t produced)
+static uint32_t render_rows(Core1Stream *stream, uint32_t produced)
 {
-    int32_t *right = stream->channels > 1 ? stream_row(stream, slot, 1) + produced : NULL;
-    return upsampler_render(&stream->upsampler, stream_row(stream, slot, 0) + produced, right);
+    int32_t *right = stream->channels > 1 ? filling_row(stream, 1) + produced : NULL;
+    return upsampler_render(&stream->upsampler, filling_row(stream, 0) + produced, right);
 }
 
-static uint32_t render_frames(Core1Stream *stream, uint32_t slot, uint32_t produced)
+static uint32_t render_frames(Core1Stream *stream, uint32_t produced)
 {
     int32_t left[UPSAMPLER_MAX_FACTOR];
     int32_t right[UPSAMPLER_MAX_FACTOR];
     bool stereo = stream->channels > 1;
     uint32_t made = upsampler_render(&stream->upsampler, left, stereo ? right : NULL);
-    int32_t *frames = stream_row(stream, slot, 0) + WORD_CHANNELS * produced;
+    int32_t *frames = filling_frames(stream) + WORD_CHANNELS * produced;
     for (uint32_t index = 0; index < made; index++) {
         frames[WORD_CHANNELS * index] = left[index];
         frames[WORD_CHANNELS * index + 1] = stereo ? right[index] : left[index];
@@ -501,10 +495,8 @@ static void equalize_values(Core1Stream *stream, int32_t (*values)[UPSAMPLE_CHUN
     }
 }
 
-static uint32_t upsample(Core1Stream *stream, uint32_t slot, uint32_t count, bool silence)
+static uint32_t upsample(Core1Stream *stream, uint32_t count, bool silence, bool first)
 {
-    bool first = equalizes_first(stream);
-    stream->equalized_first = first;
     uint32_t produced = 0;
     int32_t values[FLAC_MAX_CHANNELS][UPSAMPLE_CHUNK];
     for (uint32_t done = 0; done < count; done += UPSAMPLE_CHUNK) {
@@ -517,86 +509,126 @@ static uint32_t upsample(Core1Stream *stream, uint32_t slot, uint32_t count, boo
             for (uint32_t channel = 0; channel < stream->channels; channel++) {
                 upsampler_put(&stream->upsampler, channel, values[channel][index]);
             }
-            produced += stream->words ? render_frames(stream, slot, produced)
-                                      : render_rows(stream, slot, produced);
+            produced +=
+                stream->words ? render_frames(stream, produced) : render_rows(stream, produced);
             upsampler_advance(&stream->upsampler);
         }
     }
     return produced;
 }
 
-static uint32_t after_equalizer(const Core1Stream *stream, const volatile StreamSlot *slot,
-                                uint32_t bits)
-{
-    return slot->equalized != 0 && !stream->equalized_first ? EQUALIZED_BITS : bits;
-}
+typedef struct PieceForm {
+    uint32_t first_sample;
+    uint32_t bits;
+    bool equalized;
+    bool equalized_first;
+} PieceForm;
 
-static void hand_over_upsampled(Core1Stream *stream, uint32_t produced)
+static PieceForm form_of_piece(Core1Stream *stream)
 {
-    volatile StreamSlot *slot = &stream->region.control->slots[stream->slot];
-    uint32_t factor = stream->upsampler.factor;
-    uint32_t bits = upsampled_bits(stream);
-    if (stream->words) {
-        int32_t *frames = stream_row(stream, stream->slot, 0);
-        slot->equalized =
-            stream->equalized_first ? 1u : equalize_frames(stream, frames, produced, bits);
-        bits = after_equalizer(stream, slot, bits);
-        to_words(frames, produced, bits, stream->channels);
-    } else {
-        slot->equalized =
-            stream->equalized_first ? 1u : equalize_slot(stream, stream->slot, produced, bits);
-        bits = after_equalizer(stream, slot, bits);
+    if (!upsampler_active(&stream->upsampler)) {
+        bool equalized = equalizes_now(stream, source_bits(stream));
+        return (PieceForm){.first_sample = stream->pending.first_sample + stream->emitted,
+                           .bits = equalized ? EQUALIZED_BITS : 0,
+                           .equalized = equalized};
     }
-    slot->bits = bits;
-    slot->words = stream->words ? 1u : 0u;
-    slot->first_sample = stream->upsampled_time * factor;
-    slot->samples = produced;
-    stream->upsampled_time += produced / factor;
-    hand_over(stream, AUDIO_FRAME_READY);
-}
-
-static void emit_upsampled(Core1Stream *stream)
-{
     if (!stream->upsampled_timed) {
         stream->upsampled_time = stream->pending.first_sample;
         stream->upsampled_timed = true;
     }
-    uint32_t count = smaller(stream->pending.samples - stream->emitted,
-                             stream->slot_samples / stream->upsampler.factor);
-    uint32_t produced = upsample(stream, stream->slot, count, false);
-    stream->emitted += count;
-    stream->handing = stream->emitted < stream->pending.samples;
-    hand_over_upsampled(stream, produced);
+    uint32_t bits = upsampled_bits(stream);
+    bool equalized = equalizes_now(stream, bits);
+    bool first = equalized && stream->equalize_first;
+    return (PieceForm){.first_sample = stream->upsampled_time * stream->upsampler.factor,
+                       .bits = equalized && !first ? EQUALIZED_BITS : bits,
+                       .equalized = equalized,
+                       .equalized_first = first};
+}
+
+static bool piece_fits(const Core1Stream *stream, PieceForm form, uint32_t wanted)
+{
+    const volatile StreamSlot *slot = &stream->region.control->slots[stream->slot];
+    return stream->filled == 0 ||
+           (stream->filled + wanted <= stream->slot_samples &&
+            slot->first_sample + stream->filled == form.first_sample && slot->bits == form.bits &&
+            (slot->equalized != 0) == form.equalized);
+}
+
+static void add_piece(Core1Stream *stream, PieceForm form, uint32_t samples)
+{
+    volatile StreamSlot *slot = &stream->region.control->slots[stream->slot];
+    if (stream->filled == 0) {
+        slot->first_sample = form.first_sample;
+        slot->bits = form.bits;
+        slot->equalized = form.equalized ? 1u : 0u;
+        slot->words = stream->words ? 1u : 0u;
+    }
+    stream->filled += samples;
+    slot->samples = stream->filled;
+}
+
+static void add_upsampled(Core1Stream *stream, uint32_t count, bool silence, PieceForm form)
+{
+    uint32_t bits = upsampled_bits(stream);
+    uint32_t produced = upsample(stream, count, silence, form.equalized_first);
+    bool after = form.equalized && !form.equalized_first;
+    if (stream->words) {
+        int32_t *frames = filling_frames(stream);
+        if (after) {
+            equalize_frames(stream, frames, produced, bits);
+        }
+        to_words(frames, produced, form.bits, stream->channels);
+    } else if (after) {
+        equalize_slot(stream, produced, bits);
+    }
+    add_piece(stream, form, produced);
+    stream->upsampled_time += produced / stream->upsampler.factor;
+}
+
+static void hand_over_full(Core1Stream *stream)
+{
+    if (stream->filled == stream->slot_samples) {
+        hand_over(stream, AUDIO_FRAME_READY);
+    }
 }
 
 static void emit_flush(Core1Stream *stream)
 {
+    PieceForm form = form_of_piece(stream);
+    if (!piece_fits(stream, form, UPSAMPLER_DELAY * stream->upsampler.factor)) {
+        hand_over(stream, AUDIO_FRAME_READY);
+        return;
+    }
     stream->flush_pending = false;
-    uint32_t produced = upsample(stream, stream->slot, UPSAMPLER_DELAY, true);
-    hand_over_upsampled(stream, produced);
+    add_upsampled(stream, UPSAMPLER_DELAY, true, form);
 }
 
 static void emit_piece(Core1Stream *stream)
 {
-    if (upsampler_active(&stream->upsampler)) {
-        emit_upsampled(stream);
+    PieceForm form = form_of_piece(stream);
+    if (!piece_fits(stream, form, 0)) {
+        hand_over(stream, AUDIO_FRAME_READY);
         return;
     }
-    volatile StreamSlot *slot = &stream->region.control->slots[stream->slot];
-    uint32_t samples = smaller(stream->pending.samples - stream->emitted, stream->slot_samples);
-    if (stream->words) {
-        emit_words(stream, slot, samples);
+    uint32_t factor = stream->upsampler.factor;
+    uint32_t samples = smaller(stream->pending.samples - stream->emitted,
+                               (stream->slot_samples - stream->filled) / factor);
+    if (upsampler_active(&stream->upsampler)) {
+        add_upsampled(stream, samples, false, form);
     } else {
-        copy_channels(stream, stream->slot, samples);
-        slot->equalized = equalize_slot(stream, stream->slot, samples, source_bits(stream));
-        slot->bits = slot->equalized != 0 ? EQUALIZED_BITS : 0;
-        slot->words = 0;
+        if (stream->words) {
+            emit_words(stream, samples, form.equalized);
+        } else {
+            copy_channels(stream, samples);
+            if (form.equalized) {
+                equalize_slot(stream, samples, source_bits(stream));
+            }
+        }
+        add_piece(stream, form, samples);
     }
-    slot->first_sample = stream->pending.first_sample + stream->emitted;
-    slot->samples = samples;
     stream->emitted += samples;
     stream->handing = stream->emitted < stream->pending.samples;
-    hand_over(stream, AUDIO_FRAME_READY);
+    hand_over_full(stream);
 }
 
 static void end_stream(Core1Stream *stream, Core1DecodeResult result)
@@ -617,6 +649,7 @@ static void take_result(Core1Stream *stream, Core1DecodeResult result, const Cor
         stream->pending = *block;
         stream->emitted = 0;
         stream->handing = true;
+        publish();
         stream->region.control->released = stream->start_offset + block->position;
         return;
     }
@@ -639,6 +672,8 @@ static bool hand_over_when_free(Core1Stream *stream)
         emit_piece(stream);
     } else if (stream->held == CORE1_FINISHED && stream->flush_pending && stream->upsampled_timed) {
         emit_flush(stream);
+    } else if (stream->filled > 0) {
+        hand_over(stream, AUDIO_FRAME_READY);
     } else {
         stream->holding = false;
         end_stream(stream, stream->held);
@@ -683,6 +718,9 @@ bool core1_stream_step(Core1Stream *stream)
     if (result == CORE1_STARVED) {
         stream->starved = false;
         if (!ring_full) {
+            if (stream->filled > 0) {
+                hand_over(stream, AUDIO_FRAME_READY);
+            }
             return false;
         }
         result = CORE1_FAILED;

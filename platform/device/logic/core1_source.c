@@ -240,6 +240,7 @@ static void drop_stale_slots(Core1Source *source)
 
 static void advance_slot(Core1Source *source)
 {
+    publish();
     source->region.control->slots[source->slot].state = STREAM_SLOT_EMPTY;
     source->slot = (source->slot + 1) % STREAM_SLOTS;
     wake_core1(source);
