@@ -95,7 +95,7 @@ Run [Tide](../user/tide.md) from the source with `python3 tools/tide`. `python3 
 
 ## Tide for the web
 
-Tide for the web is a static page in `build/web/tide-web`; open its `index.html` in a browser, from disk or any web server. Its preview is the player's own app and drawing code, built to WebAssembly with Emscripten against the tests' fake HAL, so it draws what the player draws.
+Tide for the web is a static page in `build/web/tide-web`; open its `index.html` in a browser, from disk or any web server. Its preview is the player's own app and drawing code, built to WebAssembly with Emscripten against the tests' fake HAL, so it draws what the player draws. The same build makes the [load test](device-testing.md#load-test) page in `build/web/load-test`, from `load-test`.
 
 Install the [Emscripten SDK](https://emscripten.org/docs/getting_started/downloads.html) and load its environment (`source emsdk_env.sh`), which sets `EMSDK` for the preset, then:
 

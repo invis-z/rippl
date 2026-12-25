@@ -86,6 +86,16 @@ Measured on 60 s of stereo white noise encoded with 32nd-order prediction, the h
 
 The equaliser is off above 96 kHz: at 192 kHz a 10-filter preset didn't keep up.
 
+### Load test
+
+The load test page, a [web build](building.md#tide-for-the-web) of its own, plays worst-case files on a connected player and reads the numbers itself. A file passes with no underruns and no lost time over 6 seconds, after 2 seconds to settle.
+
+1. Put the files in one folder on the card, named as `load-test/load_test.js` lists them, and the three `Worst … kHz.txt` presets in `EQ`.
+2. Connect the player and leave it on its own screens, not in Storage or DAC. Open `build/web/load-test/index.html` in Chrome or Edge.
+3. Press **Test** and choose the player. **Save results** writes a CSV.
+
+The EQ preset and **EQ on 32-bit tracks** go back to their settings at the end. What was playing before doesn't. If the cable comes out during a test, restart the player to get its own EQ back.
+
 ## When a build fails
 
 | Symptom | Next step |

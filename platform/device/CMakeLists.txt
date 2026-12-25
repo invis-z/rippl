@@ -167,6 +167,7 @@ add_custom_command(
 
 set(RIPPL_OVERLAY_IMPORTS
     EQUALIZER_FITS_FOLDER
+    app
     app_change_setting
     app_dac_keys_start
     app_dac_keys_stop
@@ -176,7 +177,9 @@ set(RIPPL_OVERLAY_IMPORTS
     app_set_clock
     app_show_dac
     app_show_notice
+    app_show_now_playing
     app_show_usb_notice
+    app_wake
     board_audio_stream_attenuation
     board_audio_stream_close
     board_audio_stream_open
@@ -218,7 +221,9 @@ set(RIPPL_OVERLAY_IMPORTS
     equalizer_map_clear
     equalizer_map_put
     equalizer_map_seal
+    equalizer_store_apply
     equalizer_store_file_curve
+    equalizer_store_select_file
     fat_mount
     fat_open
     fat_read
@@ -228,6 +233,9 @@ set(RIPPL_OVERLAY_IMPORTS
     frame_overlay_background
     hal_audio_service
     hal_audio_set_volume
+    hal_audio_set_wide_equalizer
+    hal_audio_stats
+    hal_audio_status
     hal_clock_microseconds
     hal_clock_milliseconds
     hal_dir_close
@@ -267,6 +275,9 @@ set(RIPPL_OVERLAY_IMPORTS
     library_track_id
     memmove
     music_fingerprint_counts
+    player_play_folder
+    player_status
+    player_toggle_pause
     sd_health
     sd_prepare
     sd_read
@@ -459,6 +470,7 @@ set_property(SOURCE board/overlay.c APPEND PROPERTY COMPILE_DEFINITIONS
 set(RIPPL_CHANNEL_OVERLAY_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/overlay/channel_overlay.ld)
 add_executable(rippl_channel_overlay
     overlay/channel_overlay.c
+    ${PROJECT_SOURCE_DIR}/src/app/app_load_test.c
     board/usb_channel_device.c
     board/usb_stack.c
 )
@@ -469,6 +481,7 @@ set_target_properties(rippl_channel_overlay PROPERTIES
 add_dependencies(rippl_channel_overlay rippl_device)
 target_include_directories(rippl_channel_overlay PRIVATE
     board
+    ${PROJECT_SOURCE_DIR}/src/app
     $<TARGET_PROPERTY:rippl_app,INTERFACE_INCLUDE_DIRECTORIES>
 )
 target_link_libraries(rippl_channel_overlay PRIVATE

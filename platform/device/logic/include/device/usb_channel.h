@@ -7,6 +7,7 @@ enum {
     USB_CHANNEL_VERSION = 1,
     USB_CHANNEL_MAGIC = 0x43505052,
     USB_CHANNEL_TEXT_BYTES = 32,
+    USB_CHANNEL_LONG_TEXT_BYTES = 128,
     USB_CHANNEL_BLOCK_BYTES = 512,
     USB_CHANNEL_BLOCKS_AT_ONCE = 4
 };
@@ -21,7 +22,11 @@ typedef enum UsbChannelCommand {
     USB_CHANNEL_READ = 7,
     USB_CHANNEL_WRITE = 8,
     USB_CHANNEL_TRIM = 9,
-    USB_CHANNEL_RELOAD = 10
+    USB_CHANNEL_RELOAD = 10,
+    USB_CHANNEL_TEXT = 11,
+    USB_CHANNEL_PLAY = 12,
+    USB_CHANNEL_EQUALIZER = 13,
+    USB_CHANNEL_AUDIO = 14
 } UsbChannelCommand;
 
 typedef enum UsbChannelStatus {
@@ -67,6 +72,12 @@ typedef struct UsbChannelFiles {
     void (*reload)(void);
 } UsbChannelFiles;
 
+typedef struct UsbChannelLoadTest {
+    bool (*play)(const char *path);
+    bool (*equalize)(uint32_t trial, const char *name);
+    void (*read)(char *reading);
+} UsbChannelLoadTest;
+
 typedef struct UsbChannelHost {
     const char *version;
     UsbChannelMode mode;
@@ -75,6 +86,7 @@ typedef struct UsbChannelHost {
     bool (*set_clock)(uint32_t unix_time, int32_t offset_minutes, bool save);
     bool (*change)(uint32_t setting, uint32_t value, const char *text);
     UsbChannelFiles files;
+    UsbChannelLoadTest load_test;
 } UsbChannelHost;
 
 typedef struct UsbChannel {
@@ -85,6 +97,7 @@ typedef struct UsbChannel {
     uint32_t block;
     uint32_t reading;
     uint32_t writing;
+    char text[USB_CHANNEL_LONG_TEXT_BYTES + 1];
 } UsbChannel;
 
 void usb_channel_start(UsbChannel *channel, UsbChannelHost host);

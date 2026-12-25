@@ -102,6 +102,32 @@ static UsbChannelStatus reload(const UsbChannel *channel)
     return USB_CHANNEL_OK;
 }
 
+static UsbChannelStatus keep_text(UsbChannel *channel, const UsbChannelMessage *request)
+{
+    uint32_t at = request->a;
+    if (at % USB_CHANNEL_TEXT_BYTES != 0 || at >= USB_CHANNEL_LONG_TEXT_BYTES) {
+        return USB_CHANNEL_REFUSED;
+    }
+    memcpy(channel->text + at, request->text, USB_CHANNEL_TEXT_BYTES);
+    channel->text[at + USB_CHANNEL_TEXT_BYTES] = '\0';
+    return USB_CHANNEL_OK;
+}
+
+static UsbChannelStatus test_load(UsbChannel *channel, const UsbChannelMessage *request)
+{
+    const UsbChannelLoadTest *test = &channel->host.load_test;
+    if (!channel->host.app_free) {
+        return USB_CHANNEL_BUSY;
+    }
+    if (request->code == USB_CHANNEL_AUDIO) {
+        test->read(channel->reply.text);
+        return USB_CHANNEL_OK;
+    }
+    bool done = request->code == USB_CHANNEL_PLAY ? test->play(channel->text)
+                                                  : test->equalize(request->a, channel->text);
+    return done ? USB_CHANNEL_OK : USB_CHANNEL_REFUSED;
+}
+
 static UsbChannelStatus carry_out(UsbChannel *channel, const UsbChannelMessage *request)
 {
     switch (request->code) {
@@ -126,6 +152,12 @@ static UsbChannelStatus carry_out(UsbChannel *channel, const UsbChannelMessage *
         return move_blocks(channel, request);
     case USB_CHANNEL_RELOAD:
         return reload(channel);
+    case USB_CHANNEL_TEXT:
+        return keep_text(channel, request);
+    case USB_CHANNEL_PLAY:
+    case USB_CHANNEL_EQUALIZER:
+    case USB_CHANNEL_AUDIO:
+        return test_load(channel, request);
     default:
         return USB_CHANNEL_UNKNOWN;
     }

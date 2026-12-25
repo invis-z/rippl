@@ -32,12 +32,17 @@
     "This computer doesn't let the browser use the player. Close other programs that use it. On Linux, " +
     "add the rule from Tide's guide and connect the player again.";
 
-  class Problem extends Error {}
+  class Problem extends Error {
+    constructor(message, status) {
+      super(message);
+      this.status = status;
+    }
+  }
 
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
 
-  function packed(id, code, a, b) {
+  function packed(id, code, a, b, text) {
     const bytes = new Uint8Array(MESSAGE_BYTES);
     const view = new DataView(bytes.buffer);
     view.setUint32(0, MAGIC, true);
@@ -45,6 +50,7 @@
     view.setUint16(6, code, true);
     view.setUint32(8, a, true);
     view.setUint32(12, b, true);
+    bytes.set(text, TEXT_AT);
     return bytes;
   }
 
@@ -57,6 +63,7 @@
       code: view.getUint16(6, true),
       a: view.getUint32(8, true),
       b: view.getUint32(12, true),
+      bytes: text,
       text: decoder.decode(end < 0 ? text : text.subarray(0, end)),
     };
   }
@@ -145,15 +152,15 @@
       return this.channel.alternate.endpoints.find((each) => each.direction === direction).endpointNumber;
     }
 
-    async tell(code, a = 0, b = 0) {
+    async tell(code, a = 0, b = 0, text = []) {
       this.last = (this.last + 1) & 0xffff;
-      await moved(this.device.controlTransferOut(this.setup, packed(this.last, code, a, b)));
+      await moved(this.device.controlTransferOut(this.setup, packed(this.last, code, a, b, text)));
       const reply = await this.reply();
       if (reply.code === STATUS.busy) {
         throw new Problem(BUSY[this.mode] ?? SAYS[STATUS.refused]);
       }
       if (reply.code !== STATUS.ok) {
-        throw new Problem(SAYS[reply.code] ?? BROKE);
+        throw new Problem(SAYS[reply.code] ?? BROKE, reply.code);
       }
       return reply;
     }
@@ -212,7 +219,7 @@
     return device.vendorId === VENDOR && PRODUCTS.includes(device.productId);
   }
 
-  const link = { Player, Problem, MODE, BUSY, BLOCK, CHUNK, filters, isPlayer, encoder };
+  const link = { Player, Problem, STATUS, MODE, BUSY, BLOCK, CHUNK, filters, isPlayer, encoder };
   root.RipplPlayerLink = link;
   if (typeof module !== "undefined" && module.exports) {
     module.exports = link;

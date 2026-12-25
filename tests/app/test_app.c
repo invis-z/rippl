@@ -1201,6 +1201,42 @@ static void a_setting_from_the_computer_is_applied_and_saved(void)
     CHECK_EQUAL(THEME_LIGHT, settings.options[OPTION_THEME]);
 }
 
+static void a_load_test_plays_a_file_and_leaves_the_equalizer_as_it_was(void)
+{
+    static const char FOLDER[] = "/Load";
+    start_app_with_preset();
+    Settings before;
+    CHECK(app_change_setting(APP_SETTING_BRIGHTNESS, 3, ""));
+    CHECK(saved_settings(&before));
+    fake_hal_add_directory_entry(FOLDER, "a.flac", false, false);
+    fake_hal_add_directory_entry(FOLDER, "b.flac", false, false);
+    CHECK(app_play_file("/Load/b.flac"));
+    CHECK(strcmp(fake_hal_audio_playing_path(), "/Load/b.flac") == 0);
+    CHECK(title_is("Now Playing"));
+    CHECK(app_try_equalizer(APP_EQUALIZER_PRESET, "Mid.txt"));
+    CHECK(hal_audio_wide_equalizer());
+    CHECK(!app_try_equalizer(APP_EQUALIZER_PRESET, "gone.txt"));
+    AppAudioReading reading;
+    app_read_audio(&reading);
+    CHECK_EQUAL(1, reading.playing);
+    CHECK_EQUAL(0, reading.failed);
+    fake_hal_audio_fail_track();
+    app_step();
+    app_read_audio(&reading);
+    CHECK_EQUAL(1, reading.failed);
+    CHECK(app_play_file("/Load/b.flac"));
+    CHECK(app_play_file(""));
+    app_read_audio(&reading);
+    CHECK_EQUAL(0, reading.playing);
+    CHECK(app_try_equalizer(APP_EQUALIZER_AS_SET, ""));
+    CHECK(!hal_audio_wide_equalizer());
+    CHECK(app_change_setting(APP_SETTING_BRIGHTNESS, 3, ""));
+    Settings after;
+    CHECK(saved_settings(&after));
+    CHECK_EQUAL(before.eq_preset, after.eq_preset);
+    CHECK_EQUAL(before.options[OPTION_WIDE_EQUALIZER], after.options[OPTION_WIDE_EQUALIZER]);
+}
+
 static void a_setting_the_player_does_not_have_is_refused(void)
 {
     start_app_with_library();
@@ -4680,6 +4716,7 @@ int main(void)
         TEST_CASE(back_on_the_usb_choice_picks_the_back_option),
         TEST_CASE(the_usb_choice_lights_the_screen_and_keeps_the_audio_served),
         TEST_CASE(a_setting_from_the_computer_is_applied_and_saved),
+        TEST_CASE(a_load_test_plays_a_file_and_leaves_the_equalizer_as_it_was),
         TEST_CASE(a_setting_the_player_does_not_have_is_refused),
         TEST_CASE(a_usb_setting_toggles_the_prompt_on_usb),
         TEST_CASE(always_uac1_is_a_usb_toggle),

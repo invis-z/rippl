@@ -85,6 +85,30 @@ typedef enum AppSetting {
 bool app_set_clock(uint32_t unix_time, int32_t offset_minutes, bool save);
 void app_reload_internal_files(void);
 bool app_change_setting(uint32_t setting, uint32_t value, const char *text);
+
+typedef enum AppEqualizerTrial {
+    APP_EQUALIZER_AS_SET = 0,
+    APP_EQUALIZER_OFF = 1,
+    APP_EQUALIZER_PRESET = 2
+} AppEqualizerTrial;
+
+typedef struct AppAudioReading {
+    uint32_t rate;
+    uint8_t bits;
+    uint8_t codec;
+    uint8_t playing;
+    uint8_t failed;
+    uint32_t core1_load;
+    uint32_t underruns;
+    uint32_t output_underruns;
+    uint32_t buffered_ms;
+    uint32_t position_ms;
+    uint32_t clock_mhz;
+} AppAudioReading;
+
+bool app_play_file(const char *path);
+bool app_try_equalizer(AppEqualizerTrial trial, const char *name);
+void app_read_audio(AppAudioReading *reading);
 void app_request_rescan_if_music_changed(void);
 void app_show_splash(void);
 bool app_charging(void);

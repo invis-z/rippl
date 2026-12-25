@@ -113,6 +113,26 @@ add_custom_command(
 )
 add_custom_target(rippl_tide_web ALL DEPENDS ${RIPPL_TIDE_WEB_DIR}/index.html)
 
+set(RIPPL_LOAD_TEST_DIR ${CMAKE_BINARY_DIR}/load-test)
+file(GLOB RIPPL_LOAD_TEST_FILES CONFIGURE_DEPENDS
+    ${PROJECT_SOURCE_DIR}/load-test/*.html
+    ${PROJECT_SOURCE_DIR}/load-test/*.js
+)
+list(APPEND RIPPL_LOAD_TEST_FILES
+    ${PROJECT_SOURCE_DIR}/tide-web/look.js
+    ${PROJECT_SOURCE_DIR}/tide-web/player_link.js
+    ${PROJECT_SOURCE_DIR}/tide-web/style.css
+)
+add_custom_command(
+    OUTPUT ${RIPPL_LOAD_TEST_DIR}/index.html
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${RIPPL_LOAD_TEST_DIR}
+    COMMAND ${CMAKE_COMMAND} -E copy ${RIPPL_LOAD_TEST_FILES} ${RIPPL_LOAD_TEST_DIR}
+    DEPENDS ${RIPPL_LOAD_TEST_FILES}
+    COMMENT "Building the load test page"
+    VERBATIM
+)
+add_custom_target(rippl_load_test ALL DEPENDS ${RIPPL_LOAD_TEST_DIR}/index.html)
+
 add_executable(rippl_channel_test
     channel_test.c
     ${PROJECT_SOURCE_DIR}/platform/device/logic/usb_channel.c
@@ -137,3 +157,7 @@ file(GLOB RIPPL_TIDE_WEB_TESTS CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/tide-web/
 add_test(NAME test_tide_web COMMAND ${RIPPL_NODE} --test ${RIPPL_TIDE_WEB_TESTS})
 set_tests_properties(test_tide_web PROPERTIES
     ENVIRONMENT "RIPPL_PREVIEW_JS=$<TARGET_FILE:rippl_preview>;RIPPL_CHANNEL_JS=$<TARGET_FILE:rippl_channel_test>;RIPPL_THEMES=${CMAKE_BINARY_DIR}/themes;RIPPL_PYTHON=${Python3_EXECUTABLE}")
+add_test(NAME test_load_test
+    COMMAND ${RIPPL_NODE} --test ${PROJECT_SOURCE_DIR}/load-test/test_load_test.mjs)
+set_tests_properties(test_load_test PROPERTIES
+    ENVIRONMENT "RIPPL_CHANNEL_JS=$<TARGET_FILE:rippl_channel_test>")

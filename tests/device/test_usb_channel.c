@@ -68,6 +68,26 @@ static void reload_files(void)
     reloads++;
 }
 
+static char played[USB_CHANNEL_LONG_TEXT_BYTES + 1];
+static uint32_t tried;
+
+static bool play(const char *path)
+{
+    strcpy(played, path);
+    return path[0] == '/';
+}
+
+static bool equalize(uint32_t trial, const char *name)
+{
+    tried = trial;
+    return strcmp(name, played) == 0;
+}
+
+static void read_audio(char *reading)
+{
+    memset(reading, 0xA5, USB_CHANNEL_TEXT_BYTES);
+}
+
 static UsbChannel channel_in(UsbChannelMode mode)
 {
     UsbChannel channel;
@@ -82,7 +102,8 @@ static UsbChannel channel_in(UsbChannelMode mode)
                                                  .set_clock = set_clock,
                                                  .change = change,
                                                  .files = {FILE_BLOCKS, read_files, write_files,
-                                                           trim_files, reload_files}});
+                                                           trim_files, reload_files},
+                                                 .load_test = {play, equalize, read_audio}});
     return channel;
 }
 
@@ -283,6 +304,37 @@ static void the_rest_can_be_trimmed_and_the_files_reloaded(void)
     CHECK_EQUAL(USB_CHANNEL_BUSY, tell(&channel, USB_CHANNEL_WRITE, 0, 4));
 }
 
+static UsbChannelStatus send_text(UsbChannel *channel, uint32_t at, const char *text)
+{
+    UsbChannelMessage request = message(USB_CHANNEL_TEXT, at, 0);
+    size_t length = strlen(text);
+    memcpy(request.text, text, length < sizeof request.text ? length : sizeof request.text);
+    usb_channel_handle(channel, &request);
+    return (UsbChannelStatus)channel->reply.code;
+}
+
+static void a_load_test_plays_a_long_path_and_reads_the_audio(void)
+{
+    static const char PATH[] = "/Rippl worst case tests/Worst/FLAC 24 small 352800.flac";
+    UsbChannel channel = channel_in(USB_CHANNEL_MODE_CONNECTED);
+    CHECK_EQUAL(USB_CHANNEL_OK, send_text(&channel, 0, PATH));
+    CHECK_EQUAL(USB_CHANNEL_OK, send_text(&channel, 32, PATH + 32));
+    CHECK_EQUAL(USB_CHANNEL_OK, tell(&channel, USB_CHANNEL_PLAY, 0, 0));
+    CHECK(strcmp(played, PATH) == 0);
+    CHECK_EQUAL(USB_CHANNEL_OK, tell(&channel, USB_CHANNEL_EQUALIZER, 2, 0));
+    CHECK_EQUAL(2, tried);
+    CHECK_EQUAL(USB_CHANNEL_OK, tell(&channel, USB_CHANNEL_AUDIO, 0, 0));
+    CHECK_EQUAL(0xA5, (uint8_t)channel.reply.text[31]);
+    CHECK_EQUAL(USB_CHANNEL_OK, send_text(&channel, 0, "none"));
+    CHECK_EQUAL(USB_CHANNEL_REFUSED, tell(&channel, USB_CHANNEL_PLAY, 0, 0));
+    CHECK_EQUAL(USB_CHANNEL_REFUSED, send_text(&channel, 128, "x"));
+    CHECK_EQUAL(USB_CHANNEL_REFUSED, send_text(&channel, 5, "x"));
+    CHECK_EQUAL(USB_CHANNEL_REFUSED, send_text(&channel, UINT32_MAX - 31, "x"));
+    channel = channel_in(USB_CHANNEL_MODE_DAC);
+    CHECK_EQUAL(USB_CHANNEL_BUSY, tell(&channel, USB_CHANNEL_AUDIO, 0, 0));
+    CHECK_EQUAL(USB_CHANNEL_BUSY, tell(&channel, USB_CHANNEL_PLAY, 0, 0));
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -300,6 +352,7 @@ int main(void)
         TEST_CASE(a_failed_move_is_told_and_stops),
         TEST_CASE(an_empty_packet_changes_nothing),
         TEST_CASE(the_rest_can_be_trimmed_and_the_files_reloaded),
+        TEST_CASE(a_load_test_plays_a_long_path_and_reads_the_audio),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

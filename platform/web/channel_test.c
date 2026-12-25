@@ -19,6 +19,29 @@ static int32_t clock_set[2];
 static int reloads;
 static char listing[4096];
 
+static char played[USB_CHANNEL_LONG_TEXT_BYTES + 1];
+static char equalized[USB_CHANNEL_LONG_TEXT_BYTES + 1];
+static uint32_t trial;
+static uint32_t audio[USB_CHANNEL_TEXT_BYTES / 4];
+
+static bool play(const char *path)
+{
+    strcpy(played, path);
+    return strstr(path, "missing") == NULL;
+}
+
+static bool equalize(uint32_t how, const char *name)
+{
+    trial = how;
+    strcpy(equalized, name);
+    return true;
+}
+
+static void read_audio(char *reading)
+{
+    memcpy(reading, audio, sizeof audio);
+}
+
 static bool in_volume(uint32_t block, uint32_t count)
 {
     return block < BLOCKS && count <= BLOCKS - block;
@@ -90,7 +113,8 @@ EMSCRIPTEN_KEEPALIVE void channel_start(int mode, int filled)
                                        .card_ready = card_ready,
                                        .set_clock = set_clock,
                                        .change = change,
-                                       .files = {BLOCKS, read_blocks, write_blocks, trim, reload}});
+                                       .files = {BLOCKS, read_blocks, write_blocks, trim, reload},
+                                       .load_test = {play, equalize, read_audio}});
 }
 
 EMSCRIPTEN_KEEPALIVE UsbChannelMessage *channel_message(void)
@@ -130,6 +154,26 @@ EMSCRIPTEN_KEEPALIVE uint32_t channel_in(uint32_t bytes)
 EMSCRIPTEN_KEEPALIVE int32_t *channel_clock(void)
 {
     return clock_set;
+}
+
+EMSCRIPTEN_KEEPALIVE uint32_t *channel_audio(void)
+{
+    return audio;
+}
+
+EMSCRIPTEN_KEEPALIVE const char *channel_played(void)
+{
+    return played;
+}
+
+EMSCRIPTEN_KEEPALIVE const char *channel_equalized(void)
+{
+    return equalized;
+}
+
+EMSCRIPTEN_KEEPALIVE uint32_t channel_trial(void)
+{
+    return trial;
 }
 
 EMSCRIPTEN_KEEPALIVE int channel_reloads(void)

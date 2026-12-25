@@ -105,7 +105,7 @@ static void build_microsoft(uint8_t interface, bool only_interface)
     bos[BOS_SET_LENGTH_AT + 1] = (uint8_t)(total >> 8);
 }
 
-static void start(UsbChannelMode mode, UsbChannelFiles files)
+static void start(UsbChannelMode mode, UsbChannelFiles files, UsbChannelLoadTest load_test)
 {
     usb_channel_start(&channel, (UsbChannelHost){.version = hal_system_version(),
                                                  .mode = mode,
@@ -113,21 +113,37 @@ static void start(UsbChannelMode mode, UsbChannelFiles files)
                                                  .card_ready = board_card_present,
                                                  .set_clock = app_set_clock,
                                                  .change = app_change_setting,
-                                                 .files = files});
+                                                 .files = files,
+                                                 .load_test = load_test});
 }
 
 void usb_channel_device_start(UsbChannelMode mode, uint8_t interface)
 {
-    start(mode, (UsbChannelFiles){0});
+    start(mode, (UsbChannelFiles){0}, (UsbChannelLoadTest){0});
     build_microsoft(interface, false);
 }
 
 #ifdef RIPPL_USB_CHANNEL_ONLY
+_Static_assert(sizeof(AppAudioReading) == USB_CHANNEL_TEXT_BYTES, "a reading fills the text");
+
+static bool try_equalizer(uint32_t trial, const char *name)
+{
+    return trial <= APP_EQUALIZER_PRESET && app_try_equalizer((AppEqualizerTrial)trial, name);
+}
+
+static void read_audio(char *reading)
+{
+    AppAudioReading audio;
+    app_read_audio(&audio);
+    memcpy(reading, &audio, sizeof audio);
+}
+
 void usb_channel_device_start_with_files(uint32_t blocks)
 {
     start(USB_CHANNEL_MODE_CONNECTED,
           (UsbChannelFiles){blocks, emmc_volume_read, emmc_volume_write, emmc_volume_trim,
-                            app_reload_internal_files});
+                            app_reload_internal_files},
+          (UsbChannelLoadTest){app_play_file, try_equalizer, read_audio});
     build_microsoft(0, true);
 }
 
