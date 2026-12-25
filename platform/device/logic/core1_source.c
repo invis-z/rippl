@@ -60,6 +60,7 @@ void core1_source_stop(Core1Source *source)
         source->flac.files.close(source->flac.files.context);
         source->file_open = false;
     }
+    source->picked_from_file = false;
 }
 
 static uint32_t next_generation(Core1Source *source)
@@ -117,7 +118,7 @@ static bool finish_pending_read(Core1Source *source)
 
 static bool start_async_read(Core1Source *source, void *destination, uint32_t length)
 {
-    if (source->async.start == NULL) {
+    if (source->async.start == NULL || source->picked_from_file) {
         return false;
     }
     uint32_t started =

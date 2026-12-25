@@ -214,6 +214,7 @@ typedef struct Core1Source {
     bool streaming;
     bool read_failed;
     bool file_open;
+    bool picked_from_file;
     bool reset_equalizer;
     bool word_output;
     Core1AsyncRead async;

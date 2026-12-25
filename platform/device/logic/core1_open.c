@@ -176,6 +176,7 @@ static bool open_mp4(void *context, const char *path, uint32_t start_ms, AudioTr
         return false;
     }
     source->input = mp4_stream_input(&source->mp4);
+    source->picked_from_file = true;
     source->start_offset = 0;
     source->end_offset = source->input.size;
     source->written = 0;

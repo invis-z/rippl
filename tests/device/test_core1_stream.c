@@ -2019,6 +2019,19 @@ static void reads_in_the_background_play_exactly(void)
     with_fake_async = false;
 }
 
+static void an_mp4_is_never_read_straight_from_the_file(void)
+{
+    with_fake_async = true;
+    start_mp4(BIG_RING_BYTES);
+    CHECK(plays_exactly("alac/stereo_24_96k", 2));
+    CHECK(aac_plays_closely("aac/stereo_44k", 2, BIG_RING_BYTES, 0, &(uint32_t){0}));
+    CHECK_EQUAL(0, fake_async.started);
+    interface = core1_source_interface(&source);
+    CHECK(plays_exactly("lpc_24_96k_stereo", 2));
+    CHECK(fake_async.started > 0);
+    with_fake_async = false;
+}
+
 static void a_failed_background_read_is_read_again(void)
 {
     start(SMALL_RING_BYTES);
@@ -2034,6 +2047,7 @@ int main(void)
         TEST_CASE(core_1_words_match_the_main_core_s_conversion),
         TEST_CASE(core_1_words_match_the_main_core_with_the_equalizer_on),
         TEST_CASE(reads_in_the_background_play_exactly),
+        TEST_CASE(an_mp4_is_never_read_straight_from_the_file),
         TEST_CASE(a_failed_background_read_is_read_again),
         TEST_CASE(a_16_bit_track_streams_through_core_1_exactly),
         TEST_CASE(a_32_bit_track_streams_through_core_1_whole),
