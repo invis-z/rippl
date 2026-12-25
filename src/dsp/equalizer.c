@@ -7,12 +7,12 @@ enum {
     FINE_G_BITS = 20,
     FINE_C_BITS = 18,
     M1_BITS = 13,
-    HALF = 1 << (COEFFICIENT_BITS - 1),
     PREAMP_BITS = 30,
     HEADROOM_BITS = 4,
     SAMPLE_MAX = 8388607,
     SAMPLE_MIN = -8388608,
     STEREO = 2,
+    FINE_FORM = 6,
     MIX_BITS = 8,
     MIX_ONE = 1 << MIX_BITS,
     WORD_BITS = 32
@@ -20,16 +20,23 @@ enum {
 
 static const int32_t UNITY = INT32_C(1) << PREAMP_BITS;
 
-typedef enum Form {
-    FORM_FINE,
-    FORM_NEAR,
-    FORM_FULL
-} Form;
+typedef enum GainForm {
+    GAIN_PART,
+    GAIN_ONE_AND_PART,
+    GAIN_WHOLE_AND_PART
+} GainForm;
 
-typedef struct Factor {
-    int32_t whole;
-    int32_t part;
-} Factor;
+typedef enum DampingForm {
+    DAMPING_FROM_ONE_FINE,
+    DAMPING_FROM_ONE,
+    DAMPING_PART
+} DampingForm;
+
+typedef struct Form {
+    GainForm gain;
+    DampingForm damping;
+    bool shelf;
+} Form;
 
 static int32_t plus(int32_t first, int32_t second)
 {
@@ -46,16 +53,9 @@ static int32_t doubled_minus(int32_t value, int32_t previous)
     return (int32_t)(2U * (uint32_t)value - (uint32_t)previous);
 }
 
-static int32_t times(int32_t first, int32_t second)
+static int32_t rounded(int32_t coefficient, int bits)
 {
-    return (int32_t)((uint32_t)first * (uint32_t)second);
-}
-
-static Factor factor_of(int32_t coefficient, int bits)
-{
-    int32_t whole = (coefficient + (1 << (bits - 1))) >> bits;
-    uint32_t part = (uint32_t)coefficient - ((uint32_t)whole << bits);
-    return (Factor){whole, (int32_t)(part << (WORD_BITS - bits))};
+    return (coefficient + (1 << (bits - 1))) >> bits;
 }
 
 static int32_t by_part(int32_t part, int32_t value)
@@ -63,9 +63,11 @@ static int32_t by_part(int32_t part, int32_t value)
     return (int32_t)(((int64_t)part * value) >> WORD_BITS);
 }
 
-static int32_t scaled(Factor factor, int32_t value)
+static int32_t scaled(int32_t coefficient, int bits, int32_t value)
 {
-    return plus(times(factor.whole, value), by_part(factor.part, value));
+    uint64_t product = (uint64_t)((int64_t)coefficient * value);
+    return (int32_t)(((uint32_t)(product >> WORD_BITS) << (WORD_BITS - bits)) +
+                     ((uint32_t)product >> bits));
 }
 
 static uint64_t joined(int32_t value, uint32_t carry)
@@ -78,11 +80,17 @@ static int32_t value_of(uint64_t sum)
     return (int32_t)(uint32_t)(sum >> WORD_BITS);
 }
 
-static inline __attribute__((always_inline)) uint64_t add_scaled(uint64_t sum, Factor factor,
-                                                                 int32_t value, Form form)
+static inline __attribute__((always_inline)) uint64_t add_scaled(int32_t sum, uint32_t carry,
+                                                                 int32_t whole, int32_t part,
+                                                                 int32_t value, GainForm form)
 {
-    sum += (uint64_t)((int64_t)factor.part * value);
-    return form == FORM_FULL ? sum + joined(times(factor.whole, value), 0) : sum;
+    uint32_t start = (uint32_t)sum;
+    if (form == GAIN_WHOLE_AND_PART) {
+        start += (uint32_t)whole * (uint32_t)value;
+    } else if (form == GAIN_ONE_AND_PART) {
+        start += (uint32_t)value;
+    }
+    return joined((int32_t)start, carry) + (uint64_t)((int64_t)part * value);
 }
 
 typedef struct Run {
@@ -91,85 +99,113 @@ typedef struct Run {
     uint32_t stride;
 } Run;
 
-static inline __attribute__((always_inline)) void filter_run(EqualizerStage stage, int32_t *history,
-                                                             Run run, bool shelf, Form form)
+typedef struct Coefficients {
+    int32_t gain_whole;
+    int32_t gain_part;
+    int32_t damping;
+    int32_t band_mix;
+    int32_t low_mix;
+} Coefficients;
+
+typedef struct State {
+    int32_t band;
+    int32_t low;
+    uint32_t band_carry;
+    uint32_t low_carry;
+} State;
+
+static inline __attribute__((always_inline)) State filter_sample(State state, Coefficients by,
+                                                                 int32_t *sample, Form form)
 {
-    const int g_bits = form == FORM_FINE ? FINE_G_BITS : COEFFICIENT_BITS;
-    const int carry_shift = WORD_BITS - g_bits;
-    const Factor g = factor_of(stage.g, g_bits);
-    const Factor a1 = factor_of(stage.a1, form == FORM_FINE ? FINE_C_BITS : COEFFICIENT_BITS);
-    const Factor m1 = factor_of(stage.m1, M1_BITS);
-    const Factor m2 = factor_of(stage.m2, COEFFICIENT_BITS);
-    uint64_t band = joined(history[0], (uint32_t)history[2] << carry_shift);
-    uint64_t low = joined(history[1], (uint32_t)history[3] << carry_shift);
-    const int32_t *end = run.samples + run.count * run.stride;
-    for (int32_t *sample = run.samples; sample != end; sample += run.stride) {
-        int32_t x = *sample;
-        int32_t old_band = value_of(band);
-        int32_t old_low = value_of(low);
-        band = add_scaled(band, g, minus(x, old_low), form);
-        int32_t lifted = value_of(band);
-        int32_t next_band = form == FORM_FINE   ? minus(lifted, by_part(a1.part, lifted))
-                            : form == FORM_NEAR ? plus(lifted, by_part(a1.part, lifted))
-                                                : scaled(a1, lifted);
-        low = add_scaled(low, g, next_band, form);
-        int32_t next_low = value_of(low);
-        band = joined(doubled_minus(next_band, old_band), (uint32_t)band);
-        low = joined(doubled_minus(next_low, old_low), (uint32_t)low);
-        int32_t y = plus(x, scaled(m1, next_band));
-        *sample = shelf ? plus(y, scaled(m2, next_low)) : y;
+    uint64_t sum = add_scaled(state.band, state.band_carry, by.gain_whole, by.gain_part,
+                              minus(*sample, state.low), form.gain);
+    state.band_carry = (uint32_t)sum;
+    int32_t band = value_of(sum);
+    int32_t part = by_part(by.damping, band);
+    band = form.damping == DAMPING_PART       ? part
+           : form.damping == DAMPING_FROM_ONE ? plus(band, part)
+                                              : minus(band, part);
+    sum = add_scaled(state.low, state.low_carry, by.gain_whole, by.gain_part, band, form.gain);
+    state.low_carry = (uint32_t)sum;
+    int32_t low = value_of(sum);
+    state.band = doubled_minus(band, state.band);
+    state.low = doubled_minus(low, state.low);
+    int32_t y = scaled(by.band_mix, M1_BITS, band);
+    y = form.shelf ? plus(y, scaled(by.low_mix, COEFFICIENT_BITS, low)) : y;
+    *sample = plus(y, *sample);
+    return state;
+}
+
+static inline __attribute__((always_inline)) void filter_run(const EqualizerStage *stage,
+                                                             int32_t *history, Run run, Form form)
+{
+    const bool fine = form.damping == DAMPING_FROM_ONE_FINE;
+    const int gain_shift = WORD_BITS - (fine ? FINE_G_BITS : COEFFICIENT_BITS);
+    const int damping_shift = WORD_BITS - (fine ? FINE_C_BITS : COEFFICIENT_BITS);
+    const Coefficients by = {
+        .gain_whole = rounded(stage->g, COEFFICIENT_BITS),
+        .gain_part = (int32_t)((uint32_t)stage->g << gain_shift),
+        .damping = (int32_t)((uint32_t)stage->a1 << damping_shift),
+        .band_mix = stage->m1,
+        .low_mix = stage->m2,
+    };
+    State state = {history[0], history[1], (uint32_t)history[2] << gain_shift,
+                   (uint32_t)history[3] << gain_shift};
+    int32_t *sample = run.samples;
+    const int32_t *end = sample + run.count * run.stride;
+    while (sample != end) {
+        state = filter_sample(state, by, sample, form);
+        sample += run.stride;
     }
-    history[0] = value_of(band);
-    history[1] = value_of(low);
-    history[2] = (int32_t)((uint32_t)band >> carry_shift);
-    history[3] = (int32_t)((uint32_t)low >> carry_shift);
+    history[0] = state.band;
+    history[1] = state.low;
+    history[2] = (int32_t)(state.band_carry >> gain_shift);
+    history[3] = (int32_t)(state.low_carry >> gain_shift);
 }
 
-static __attribute__((noinline)) void fine_peak(EqualizerStage stage, int32_t *history, Run run)
-{
-    filter_run(stage, history, run, false, FORM_FINE);
-}
+typedef void (*Filter)(const EqualizerStage *stage, int32_t *history, int32_t *samples,
+                       uint32_t count);
 
-static __attribute__((noinline)) void near_peak(EqualizerStage stage, int32_t *history, Run run)
-{
-    filter_run(stage, history, run, false, FORM_NEAR);
-}
-
-static __attribute__((noinline)) void full_peak(EqualizerStage stage, int32_t *history, Run run)
-{
-    filter_run(stage, history, run, false, FORM_FULL);
-}
-
-static __attribute__((noinline)) void fine_shelf(EqualizerStage stage, int32_t *history, Run run)
-{
-    filter_run(stage, history, run, true, FORM_FINE);
-}
-
-static __attribute__((noinline)) void near_shelf(EqualizerStage stage, int32_t *history, Run run)
-{
-    filter_run(stage, history, run, true, FORM_NEAR);
-}
-
-static __attribute__((noinline)) void full_shelf(EqualizerStage stage, int32_t *history, Run run)
-{
-    filter_run(stage, history, run, true, FORM_FULL);
-}
-
-static Form form_of(EqualizerStage stage)
-{
-    if (stage.fine) {
-        return FORM_FINE;
+#define FILTER(name, stride, gain, damping, shelf)                                                 \
+    static __attribute__((noinline)) void name(const EqualizerStage *stage, int32_t *history,      \
+                                               int32_t *samples, uint32_t count)                   \
+    {                                                                                              \
+        filter_run(stage, history, (Run){samples, count, stride}, (Form){gain, damping, shelf});   \
     }
-    return stage.g < HALF && stage.a1 >= HALF ? FORM_NEAR : FORM_FULL;
+
+#define FILTERS(name, stride, shelf)                                                               \
+    FILTER(name##_fine, stride, GAIN_PART, DAMPING_FROM_ONE_FINE, shelf)                           \
+    FILTER(name##_low, stride, GAIN_PART, DAMPING_FROM_ONE, shelf)                                 \
+    FILTER(name##_low_damped, stride, GAIN_PART, DAMPING_PART, shelf)                              \
+    FILTER(name##_middle, stride, GAIN_ONE_AND_PART, DAMPING_FROM_ONE, shelf)                      \
+    FILTER(name##_middle_damped, stride, GAIN_ONE_AND_PART, DAMPING_PART, shelf)                   \
+    FILTER(name##_high, stride, GAIN_WHOLE_AND_PART, DAMPING_FROM_ONE, shelf)                      \
+    FILTER(name##_high_damped, stride, GAIN_WHOLE_AND_PART, DAMPING_PART, shelf)                   \
+    static const Filter name[] = {name##_low,           name##_low_damped, name##_middle,          \
+                                  name##_middle_damped, name##_high,       name##_high_damped,     \
+                                  name##_fine};
+
+FILTERS(row_peaks, 1, false)
+FILTERS(row_shelves, 1, true)
+FILTERS(frame_peaks, STEREO, false)
+FILTERS(frame_shelves, STEREO, true)
+
+static int form_of(const EqualizerStage *stage)
+{
+    if (stage->fine) {
+        return FINE_FORM;
+    }
+    int32_t whole = rounded(stage->g, COEFFICIENT_BITS);
+    int gain = whole == 0 ? 0 : whole == 1 ? 1 : 2;
+    return 2 * gain + (stage->a1 < 1 << (COEFFICIENT_BITS - 1) ? 1 : 0);
 }
 
-static void filter_channel(EqualizerStage stage, int32_t *history, Run run)
+static void filter_channel(const EqualizerStage *stage, int32_t *history, Run run)
 {
-    typedef void (*Filter)(EqualizerStage stage, int32_t *history, Run run);
-    static const Filter PEAKS[] = {fine_peak, near_peak, full_peak};
-    static const Filter SHELVES[] = {fine_shelf, near_shelf, full_shelf};
-    Form form = form_of(stage);
-    (stage.m2 != 0 ? SHELVES[form] : PEAKS[form])(stage, history, run);
+    bool shelf = stage->m2 != 0;
+    const Filter *filters =
+        run.stride == 1 ? (shelf ? row_shelves : row_peaks) : (shelf ? frame_shelves : frame_peaks);
+    filters[form_of(stage)](stage, history, run.samples, run.count);
 }
 
 static void to_internal(Run run, int32_t preamp)
@@ -199,8 +235,8 @@ static void process_channel(EqualizerChain *chain, int32_t (*histories)[EQUALIZE
 {
     to_internal(run, chain->preamp);
     for (int index = 0; index < chain->stage_count; index++) {
-        const EqualizerStage stage = chain->stages[index];
-        filter_channel(stage, histories[stage.band], run);
+        const EqualizerStage *stage = &chain->stages[index];
+        filter_channel(stage, histories[stage->band], run);
     }
     to_samples(run);
 }
