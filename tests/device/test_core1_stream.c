@@ -417,6 +417,16 @@ static bool equalized_frames_match(Fixture *pcm, Equalizer *reference, const Aud
     return ok;
 }
 
+static void a_frame_larger_than_the_ring_fails_instead_of_waiting_forever(void)
+{
+    start(4096);
+    AudioTrackInfo info;
+    CHECK(interface.open(interface.context, "lpc_24_96k_stereo", 0, &info));
+    AudioFrame frame;
+    CHECK_EQUAL(AUDIO_FRAME_ERROR, next_frame(&frame));
+    interface.close(interface.context);
+}
+
 static void core_1_equalizes_exactly_like_the_main_core(void)
 {
     start(BIG_RING_BYTES);
@@ -1971,6 +1981,7 @@ int main(void)
         TEST_CASE(a_failed_background_read_is_read_again),
         TEST_CASE(a_16_bit_track_streams_through_core_1_exactly),
         TEST_CASE(a_32_bit_track_streams_through_core_1_whole),
+        TEST_CASE(a_frame_larger_than_the_ring_fails_instead_of_waiting_forever),
         TEST_CASE(core_1_equalizes_exactly_like_the_main_core),
         TEST_CASE(core_1_leaves_the_audio_alone_unless_asked),
         TEST_CASE(a_wav_streams_through_core_1_exactly_at_every_depth),

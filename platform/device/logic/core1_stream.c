@@ -673,6 +673,7 @@ bool core1_stream_step(Core1Stream *stream)
         (void)hand_over_when_free(stream);
         return true;
     }
+    bool ring_full = control->written - control->released >= stream->region.ring_bytes;
     uint32_t started = tick_now(stream);
     Core1DecodeResult result = stream->decoder.decode(stream->decoder.context, &block);
     stream->busy_ticks += (tick_now(stream) - started) & stream->tick_mask;
@@ -681,7 +682,10 @@ bool core1_stream_step(Core1Stream *stream)
     }
     if (result == CORE1_STARVED) {
         stream->starved = false;
-        return false;
+        if (!ring_full) {
+            return false;
+        }
+        result = CORE1_FAILED;
     }
     take_result(stream, result, &block);
     (void)hand_over_when_free(stream);
