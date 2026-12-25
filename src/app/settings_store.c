@@ -1,5 +1,7 @@
 #include "settings_store.h"
 
+#include <string.h>
+
 #include "app/rippl_log.h"
 #include "core/crc32.h"
 #include "default_settings.h"
@@ -44,15 +46,6 @@ static uint32_t payload_crc(const Settings *settings)
     return crc32_ieee(slot + PAYLOAD_START, PAYLOAD_BYTES);
 }
 
-static size_t text_length(const char *text)
-{
-    size_t length = 0;
-    while (text[length] != '\0') {
-        length++;
-    }
-    return length;
-}
-
 static void seed_fresh_folder_roles(FolderRoles *roles)
 {
     HalDir dir;
@@ -64,7 +57,7 @@ static void seed_fresh_folder_roles(FolderRoles *roles)
         if (!entry.directory || entry.hidden || entry.name[0] == '.') {
             continue;
         }
-        SpokenKind kind = spoken_kind_of_name(entry.name, text_length(entry.name));
+        SpokenKind kind = spoken_kind_of_name(entry.name, strlen(entry.name));
         if (kind == SPOKEN_AUDIOBOOK) {
             (void)folder_roles_set(roles, folder_roles_key(entry.name), FOLDER_ROLE_AUDIOBOOKS);
         } else if (kind == SPOKEN_PODCAST) {

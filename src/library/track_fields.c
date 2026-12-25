@@ -2,6 +2,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <string.h>
 
 enum {
     MAX_SMALL = 255,
@@ -137,10 +138,7 @@ static const char *last_component(const char *path, size_t *length, const char *
     }
     *parent = previous;
     *parent_length = (size_t)(previous_end - previous);
-    size_t full = 0;
-    while (name[full] != '\0') {
-        full++;
-    }
+    size_t full = strlen(name);
     *length = full;
     return name;
 }

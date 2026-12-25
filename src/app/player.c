@@ -1,6 +1,8 @@
 #include "player.h"
 
 #include <stddef.h>
+#include <string.h>
+#include <strings.h>
 
 #include "app/rippl_log.h"
 #include "core/format.h"
@@ -25,38 +27,10 @@ static void save_later(Player *player)
     player->save_pending = true;
 }
 
-static void copy_text(char *dst, size_t capacity, const char *src)
-{
-    size_t index = 0;
-    for (; index + 1 < capacity && src[index] != '\0'; index++) {
-        dst[index] = src[index];
-    }
-    dst[index] = '\0';
-}
-
 static int compare_folded(const char *left, const char *right)
 {
-    const unsigned char *a = (const unsigned char *)left;
-    const unsigned char *b = (const unsigned char *)right;
-    while (*a != '\0' && *b != '\0') {
-        unsigned char ca = *a >= 'A' && *a <= 'Z' ? (unsigned char)(*a - 'A' + 'a') : *a;
-        unsigned char cb = *b >= 'A' && *b <= 'Z' ? (unsigned char)(*b - 'A' + 'a') : *b;
-        if (ca != cb) {
-            return (int)ca - (int)cb;
-        }
-        a++;
-        b++;
-    }
-    if (*a != *b) {
-        return (int)*a - (int)*b;
-    }
-    a = (const unsigned char *)left;
-    b = (const unsigned char *)right;
-    while (*a != '\0' && *a == *b) {
-        a++;
-        b++;
-    }
-    return (int)*a - (int)*b;
+    int order = strcasecmp(left, right);
+    return order != 0 ? order : strcmp(left, right);
 }
 
 static bool join_folder_file(const char *folder, const char *name, char *buffer, size_t capacity)
@@ -107,20 +81,20 @@ static void scan_folder(const char *folder, const char *current, FolderNeighbor 
         }
         out->count++;
         if (out->first[0] == '\0' || compare_folded(entry.name, out->first) < 0) {
-            copy_text(out->first, sizeof out->first, entry.name);
+            strlcpy(out->first, entry.name, sizeof out->first);
         }
         if (out->last[0] == '\0' || compare_folded(entry.name, out->last) > 0) {
-            copy_text(out->last, sizeof out->last, entry.name);
+            strlcpy(out->last, entry.name, sizeof out->last);
         }
         int cmp = compare_folded(entry.name, current);
         if (cmp < 0) {
             out->position++;
             if (out->prev[0] == '\0' || compare_folded(entry.name, out->prev) > 0) {
-                copy_text(out->prev, sizeof out->prev, entry.name);
+                strlcpy(out->prev, entry.name, sizeof out->prev);
             }
         } else if (cmp > 0) {
             if (out->next[0] == '\0' || compare_folded(entry.name, out->next) < 0) {
-                copy_text(out->next, sizeof out->next, entry.name);
+                strlcpy(out->next, entry.name, sizeof out->next);
             }
         }
     }
@@ -135,11 +109,7 @@ static bool track_path(const Player *player, uint32_t track, char *buffer, size_
         !library_read_string(player->library, record.path, buffer + 1, capacity - 1)) {
         return false;
     }
-    size_t length = 1;
-    while (buffer[length] != '\0') {
-        length++;
-    }
-    if (length + 1 == capacity) {
+    if (strlen(buffer) + 1 == capacity) {
         rippl_log_add("path too long", buffer);
         return false;
     }
@@ -223,7 +193,7 @@ static bool queue_folder_upcoming(Player *player)
         player->folder_next[0] = '\0';
         return true;
     }
-    copy_text(player->folder_next, sizeof player->folder_next, target);
+    strlcpy(player->folder_next, target, sizeof player->folder_next);
     player->next_source = PLAYER_NEXT_FROM_FOLDER;
     player->has_next = true;
     player->next_token = new_token(player);
@@ -301,10 +271,7 @@ static uint32_t resume_point(const Player *player, uint32_t track, uint32_t star
 static void resolve_folder_track(Player *player, const char *full_path)
 {
     const char *relative = full_path[0] == '/' ? full_path + 1 : full_path;
-    uint32_t length = 0;
-    while (relative[length] != '\0') {
-        length++;
-    }
+    uint32_t length = (uint32_t)strlen(relative);
     uint32_t found = 0;
     if (player->library != NULL &&
         library_find_track(player->library, library_path_id(HASH64_START, relative, length),
@@ -463,7 +430,7 @@ static bool move_folder(Player *player, int direction, bool wrap)
     if (target == NULL) {
         return false;
     }
-    copy_text(player->folder_file, sizeof player->folder_file, target);
+    strlcpy(player->folder_file, target, sizeof player->folder_file);
     return start_folder_current(player, 0);
 }
 
@@ -563,8 +530,8 @@ bool player_play_folder(Player *player, const char *folder_path, const char *fil
 {
     player->folder_mode = true;
     player->from_up_next = false;
-    copy_text(player->folder_path, sizeof player->folder_path, folder_path);
-    copy_text(player->folder_file, sizeof player->folder_file, filename);
+    strlcpy(player->folder_path, folder_path, sizeof player->folder_path);
+    strlcpy(player->folder_file, filename, sizeof player->folder_file);
     player->folder_next[0] = '\0';
     if (!start_folder_current(player, 0)) {
         return false;
@@ -715,7 +682,7 @@ static void take_next(Player *player)
     switch (player->next_source) {
     case PLAYER_NEXT_FROM_FOLDER: {
         char path[PLAYER_PATH_CAPACITY];
-        copy_text(player->folder_file, sizeof player->folder_file, player->folder_next);
+        strlcpy(player->folder_file, player->folder_next, sizeof player->folder_file);
         if (join_folder_file(player->folder_path, player->folder_file, path, sizeof path)) {
             resolve_folder_track(player, path);
         }
@@ -1057,7 +1024,7 @@ bool player_folder_subtitle(const Player *player, char *buffer, size_t capacity)
             last = cursor + 1;
         }
     }
-    copy_text(buffer, capacity, last[0] == '/' ? "/" : last);
+    strlcpy(buffer, last[0] == '/' ? "/" : last, capacity);
     return true;
 }
 

@@ -1,6 +1,7 @@
 #include "library/music_fingerprint.h"
 
 #include <stddef.h>
+#include <string.h>
 
 #include "core/hash.h"
 #include "core/text.h"
@@ -29,9 +30,9 @@ static void mix_word(Walk *walk, uint32_t value)
 
 static void mix_entry(Walk *walk, const FingerprintEntry *entry)
 {
-    mix(walk, walk->work->path, text_length(walk->work->path));
+    mix(walk, walk->work->path, (uint32_t)strlen(walk->work->path));
     mix(walk, "/", 1);
-    mix(walk, entry->name, text_length(entry->name));
+    mix(walk, entry->name, (uint32_t)strlen(entry->name));
     mix_word(walk, entry->directory ? 1u : 0u);
     mix_word(walk, entry->size);
     mix_word(walk, entry->modified);
@@ -42,7 +43,7 @@ static bool enter(Walk *walk, const char *name)
 {
     FingerprintWork *work = walk->work;
     uint32_t length = work->levels[walk->depth].path_length;
-    uint32_t name_length = text_length(name);
+    uint32_t name_length = (uint32_t)strlen(name);
     bool root = length == 1;
     uint32_t needed = length + (root ? 0u : 1u) + name_length + 1u;
     if (walk->depth + 1 >= FINGERPRINT_MAX_DEPTH || needed > FINGERPRINT_PATH_CAPACITY) {

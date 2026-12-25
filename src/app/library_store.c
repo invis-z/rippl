@@ -1,6 +1,7 @@
 #include "library_store.h"
 
 #include <stddef.h>
+#include <string.h>
 
 #include "hal/storage.h"
 #include "hal/system.h"
@@ -19,15 +20,6 @@ typedef struct CardHandle {
 
 static CardHandle handles[HANDLE_CACHE_SIZE];
 static uint32_t handle_clock;
-
-static bool same_path(const char *left, const char *right)
-{
-    size_t index = 0;
-    while (left[index] != '\0' && left[index] == right[index]) {
-        index++;
-    }
-    return left[index] == right[index];
-}
 
 static void forget_slot(int slot)
 {
@@ -49,7 +41,7 @@ static void forget_all(void)
 static void forget_path(const char *path)
 {
     for (int slot = 0; slot < HANDLE_CACHE_SIZE; slot++) {
-        if (handles[slot].open && same_path(handles[slot].path, path)) {
+        if (handles[slot].open && strcmp(handles[slot].path, path) == 0) {
             forget_slot(slot);
         }
     }
@@ -59,7 +51,7 @@ static int find_or_open(const char *path)
 {
     int victim = 0;
     for (int slot = 0; slot < HANDLE_CACHE_SIZE; slot++) {
-        if (handles[slot].open && same_path(handles[slot].path, path)) {
+        if (handles[slot].open && strcmp(handles[slot].path, path) == 0) {
             handles[slot].age = ++handle_clock;
             return slot;
         }
@@ -70,11 +62,7 @@ static int find_or_open(const char *path)
         }
     }
     forget_slot(victim);
-    size_t index = 0;
-    for (; path[index] != '\0' && index + 1 < sizeof handles[victim].path; index++) {
-        handles[victim].path[index] = path[index];
-    }
-    handles[victim].path[index] = '\0';
+    strlcpy(handles[victim].path, path, sizeof handles[victim].path);
     handles[victim].open = hal_file_open(&handles[victim].file, path);
     handles[victim].age = handles[victim].open ? ++handle_clock : 0;
     return handles[victim].open ? victim : -1;
@@ -96,7 +84,7 @@ static bool read(void *context, const char *path, uint32_t offset, void *buffer,
 {
     (void)context;
     hal_system_keep_alive();
-    if (same_path(path, SEGMENT_MANIFEST_PATH)) {
+    if (strcmp(path, SEGMENT_MANIFEST_PATH) == 0) {
         HalFile file;
         if (!hal_file_open(&file, path)) {
             return false;

@@ -1,6 +1,7 @@
 #include "equalizer_screen.h"
 
 #include <stddef.h>
+#include <string.h>
 
 #include "core/i18n.h"
 #include "core/string_builder.h"
@@ -171,12 +172,7 @@ static ScreenAction open_preset_actions(void *context, int index)
         return screen_action_none();
     }
     equalizer->action_file = file;
-    const char *stem = stem_of(equalizer, file);
-    uint32_t length = 0;
-    for (; stem[length] != '\0'; length++) {
-        equalizer->action_title[length] = stem[length];
-    }
-    equalizer->action_title[length] = '\0';
+    strlcpy(equalizer->action_title, stem_of(equalizer, file), sizeof equalizer->action_title);
     equalizer->action_items[0] = (MenuItem){
         .label = i18n_text(STR_SETTINGS_EQ_REFIT), .select = refit_preset, .context = equalizer};
     equalizer->action_items[1] = (MenuItem){.label = i18n_text(STR_SETTINGS_EQ_REFIT_ALL),
@@ -298,7 +294,7 @@ static bool preview_file(EqualizerScreen *equalizer, int index)
         return false;
     }
     EqualizerChoice *choice = choice_of(&equalizer->config);
-    if (choice->preset == EQUALIZER_PRESET_FILE && text_same(choice->preset_name, name)) {
+    if (choice->preset == EQUALIZER_PRESET_FILE && strcmp(choice->preset_name, name) == 0) {
         equalizer->chosen_file = file;
         return true;
     }

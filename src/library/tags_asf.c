@@ -1,4 +1,5 @@
 #include <stddef.h>
+#include <string.h>
 
 #include "core/text.h"
 #include "tags_internal.h"
@@ -86,7 +87,7 @@ static void read_name(const TagReader *reader, uint32_t offset, uint32_t length,
 static int field_for(const char *name)
 {
     for (size_t index = 0; index < sizeof NAMES / sizeof NAMES[0]; index++) {
-        if (tag_same_text(name, text_length(name), NAMES[index].name)) {
+        if (strcmp(name, NAMES[index].name) == 0) {
             return (int)NAMES[index].field;
         }
     }
@@ -138,7 +139,7 @@ static void read_picture(TagReader *reader, const Attribute *attribute)
 
 static void offer_attribute(TagReader *reader, const Attribute *attribute)
 {
-    if (tag_same_text(attribute->name, text_length(attribute->name), "WM/Picture")) {
+    if (strcmp(attribute->name, "WM/Picture") == 0) {
         if (attribute->type == TYPE_BYTES) {
             read_picture(reader, attribute);
         }

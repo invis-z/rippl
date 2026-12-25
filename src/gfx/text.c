@@ -2,6 +2,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <string.h>
 
 #include "core/text.h"
 #include "core/utf8.h"
@@ -62,7 +63,7 @@ int text_width(const Font *font, const char *text)
 
 int text_draw(Canvas *canvas, TextStyle style, Point pen, const char *text)
 {
-    return text_draw_span(canvas, style, pen, (TextSpan){text, text_length(text)});
+    return text_draw_span(canvas, style, pen, (TextSpan){text, strlen(text)});
 }
 
 int text_draw_span(Canvas *canvas, TextStyle style, Point pen, TextSpan span)

@@ -1,6 +1,7 @@
 #include "equalizer_files.h"
 
 #include <stddef.h>
+#include <string.h>
 
 #include "core/text.h"
 #include "hal/storage.h"
@@ -25,10 +26,7 @@ static bool text_extension(const char *name)
 
 uint32_t equalizer_files_stem_length(const char *name)
 {
-    uint32_t length = 0;
-    while (name[length] != '\0') {
-        length++;
-    }
+    uint32_t length = (uint32_t)strlen(name);
     return text_extension(name) ? length - EXTENSION_LENGTH : length;
 }
 
@@ -38,10 +36,7 @@ static bool preset_entry(const HalDirEntry *entry)
         !text_extension(entry->name)) {
         return false;
     }
-    uint32_t length = 0;
-    while (entry->name[length] != '\0') {
-        length++;
-    }
+    uint32_t length = (uint32_t)strlen(entry->name);
     return length + 1 <= EQUALIZER_PRESET_NAME_CAPACITY;
 }
 
@@ -57,11 +52,7 @@ bool equalizer_files_next(HalDir *dir, char *name)
         if (!preset_entry(&entry)) {
             continue;
         }
-        uint32_t at = 0;
-        for (; entry.name[at] != '\0'; at++) {
-            name[at] = entry.name[at];
-        }
-        name[at] = '\0';
+        strlcpy(name, entry.name, EQUALIZER_PRESET_NAME_CAPACITY);
         return true;
     }
     return false;
@@ -77,7 +68,7 @@ int equalizer_files_find(const EqualizerFileList *list, const char *name)
     int found = -1;
     for (int index = 0; found < 0 && index < list->count && equalizer_files_next(&dir, listed);
          index++) {
-        if (text_same(listed, name)) {
+        if (strcmp(listed, name) == 0) {
             found = index;
         }
     }

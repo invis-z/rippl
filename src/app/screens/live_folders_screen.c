@@ -1,6 +1,8 @@
 #include "live_folders_screen.h"
 
 #include <stddef.h>
+#include <string.h>
+#include <strings.h>
 
 #include "core/i18n.h"
 #include "core/string_builder.h"
@@ -17,38 +19,10 @@ static int min_of(int first, int second)
     return first < second ? first : second;
 }
 
-static void copy_text(char *dst, size_t capacity, const char *src)
-{
-    size_t index = 0;
-    for (; index + 1 < capacity && src[index] != '\0'; index++) {
-        dst[index] = src[index];
-    }
-    dst[index] = '\0';
-}
-
 static int compare_folded(const char *left, const char *right)
 {
-    const unsigned char *a = (const unsigned char *)left;
-    const unsigned char *b = (const unsigned char *)right;
-    while (*a != '\0' && *b != '\0') {
-        unsigned char ca = *a >= 'A' && *a <= 'Z' ? (unsigned char)(*a - 'A' + 'a') : *a;
-        unsigned char cb = *b >= 'A' && *b <= 'Z' ? (unsigned char)(*b - 'A' + 'a') : *b;
-        if (ca != cb) {
-            return (int)ca - (int)cb;
-        }
-        a++;
-        b++;
-    }
-    if (*a != *b) {
-        return (int)*a - (int)*b;
-    }
-    a = (const unsigned char *)left;
-    b = (const unsigned char *)right;
-    while (*a != '\0' && *a == *b) {
-        a++;
-        b++;
-    }
-    return (int)*a - (int)*b;
+    int order = strcasecmp(left, right);
+    return order != 0 ? order : strcmp(left, right);
 }
 
 static bool name_fits(const char *name, size_t capacity)
@@ -75,7 +49,7 @@ static bool visible_entry(const HalDirEntry *entry)
 static void update_title(LiveFoldersScreen *folders)
 {
     if (folders->depth == 0) {
-        copy_text(folders->title, sizeof folders->title, i18n_text(STR_MENU_FOLDERS));
+        strlcpy(folders->title, i18n_text(STR_MENU_FOLDERS), sizeof folders->title);
         return;
     }
     const char *slash = folders->path;
@@ -84,7 +58,7 @@ static void update_title(LiveFoldersScreen *folders)
             slash = cursor + 1;
         }
     }
-    copy_text(folders->title, sizeof folders->title, slash);
+    strlcpy(folders->title, slash, sizeof folders->title);
 }
 
 static void count_entries(LiveFoldersScreen *folders)
@@ -124,10 +98,10 @@ static void insert_smallest(char names[][LIVE_FOLDERS_NAME_CAPACITY], int *fille
     }
     int pos = *filled < capacity ? *filled : capacity - 1;
     while (pos > 0 && compare_folded(names[pos - 1], name) > 0) {
-        copy_text(names[pos], LIVE_FOLDERS_NAME_CAPACITY, names[pos - 1]);
+        strlcpy(names[pos], names[pos - 1], LIVE_FOLDERS_NAME_CAPACITY);
         pos--;
     }
-    copy_text(names[pos], LIVE_FOLDERS_NAME_CAPACITY, name);
+    strlcpy(names[pos], name, LIVE_FOLDERS_NAME_CAPACITY);
     if (*filled < capacity) {
         (*filled)++;
     }
@@ -167,7 +141,7 @@ static int fill_kind_slice(const char *path, bool want_dir, int first, int want,
         if (got == 0) {
             return 0;
         }
-        copy_text(after, sizeof after, out[got - 1]);
+        strlcpy(after, out[got - 1], sizeof after);
         skipped += got;
     }
     return scan_next_sorted(path, want_dir, after, out, want);
@@ -254,7 +228,7 @@ static bool enter_subfolder(LiveFoldersScreen *folders, const char *name)
         return false;
     }
     folders->selected_stack[folders->depth++] = folders->list.selected;
-    copy_text(folders->path, sizeof folders->path, next);
+    strlcpy(folders->path, next, sizeof folders->path);
     update_title(folders);
     count_entries(folders);
     list_view_init(&folders->list, &folders->model, folders->config.theme, folders->now_ms);
@@ -360,7 +334,7 @@ static void draw(void *context, Canvas *canvas)
 Screen *live_folders_screen_init(LiveFoldersScreen *folders, LiveFoldersConfig config)
 {
     *folders = (LiveFoldersScreen){.config = config, .window_first = -1};
-    copy_text(folders->path, sizeof folders->path, "/");
+    strlcpy(folders->path, "/", sizeof folders->path);
     update_title(folders);
     folders->model =
         (ListModel){.context = folders, .count = row_count, .label = row_label, .opens = row_opens};
@@ -379,7 +353,7 @@ Screen *live_folders_screen_init(LiveFoldersScreen *folders, LiveFoldersConfig c
 Screen *live_folders_screen_open(LiveFoldersScreen *folders)
 {
     folders->depth = 0;
-    copy_text(folders->path, sizeof folders->path, "/");
+    strlcpy(folders->path, "/", sizeof folders->path);
     update_title(folders);
     count_entries(folders);
     list_view_init(&folders->list, &folders->model, folders->config.theme, 0);

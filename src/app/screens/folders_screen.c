@@ -1,6 +1,7 @@
 #include "folders_screen.h"
 
 #include <stddef.h>
+#include <string.h>
 
 #include "core/i18n.h"
 #include "core/string_builder.h"
@@ -65,7 +66,7 @@ static void add_row(FoldersScreen *folders, const FolderRoles *stored, const cha
     string_builder_append(&label, name);
     folders->used += (uint32_t)label.length + 1;
     int at = folders->count++;
-    while (at > 0 && text_compare(label_of(folders, at - 1), folders->names + row.label) > 0) {
+    while (at > 0 && strcmp(label_of(folders, at - 1), folders->names + row.label) > 0) {
         folders->rows[at] = folders->rows[at - 1];
         at--;
     }

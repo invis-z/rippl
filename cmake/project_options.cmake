@@ -1,5 +1,7 @@
 add_library(rippl_options INTERFACE)
 
+target_compile_definitions(rippl_options INTERFACE _DEFAULT_SOURCE)
+
 target_compile_options(rippl_options INTERFACE
     -Wall
     -Wextra

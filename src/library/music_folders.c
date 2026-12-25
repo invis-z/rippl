@@ -1,6 +1,7 @@
 #include "library/music_folders.h"
 
 #include <stddef.h>
+#include <string.h>
 
 #include "core/hash.h"
 
@@ -11,10 +12,7 @@ FolderRoles folder_roles_defaults(void)
 
 uint64_t folder_roles_key(const char *name)
 {
-    uint32_t length = 0;
-    while (name[length] != '\0') {
-        length++;
-    }
+    uint32_t length = (uint32_t)strlen(name);
     return library_path_id(HASH64_START, name, length);
 }
 

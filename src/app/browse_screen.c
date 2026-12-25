@@ -2,6 +2,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <string.h>
 
 #include "core/i18n.h"
 #include "core/string_builder.h"
@@ -230,19 +231,10 @@ typedef struct RowWindow {
     int count;
 } RowWindow;
 
-static void copy_text(char *target, const char *source, int capacity)
-{
-    int length = 0;
-    for (; length < capacity - 1 && source[length] != '\0'; length++) {
-        target[length] = source[length];
-    }
-    target[length] = '\0';
-}
-
 static void copy_row(BrowseRows *rows, int target, int source)
 {
-    copy_text(rows->labels[target], rows->labels[source], BROWSE_LABEL_CAPACITY);
-    copy_text(rows->details[target], rows->details[source], BROWSE_DETAIL_CAPACITY);
+    strlcpy(rows->labels[target], rows->labels[source], BROWSE_LABEL_CAPACITY);
+    strlcpy(rows->details[target], rows->details[source], BROWSE_DETAIL_CAPACITY);
     rows->opens[target] = rows->opens[source];
 }
 

@@ -1,6 +1,7 @@
 #include "equalizer_store.h"
 
 #include <stddef.h>
+#include <string.h>
 
 #include "app/rippl_log.h"
 #include "core/string_builder.h"
@@ -47,16 +48,6 @@ static bool make_path(char *path, const char *name)
     }
     path[length] = '\0';
     return name[index] == '\0';
-}
-
-static void copy_name(char *destination, const char *source)
-{
-    uint32_t index = 0;
-    while (source[index] != '\0' && index + 1 < EQUALIZER_PRESET_NAME_CAPACITY) {
-        destination[index] = source[index];
-        index++;
-    }
-    destination[index] = '\0';
 }
 
 static void use_fits(const EqualizerCurve *curve)
@@ -149,7 +140,8 @@ void equalizer_store_load(EqualizerStore *store, SettingsStore *settings)
     if (settings->settings.eq_preset == EQUALIZER_PRESET_FILE &&
         name_valid(settings->settings.eq_name)) {
         store->choice.preset = EQUALIZER_PRESET_FILE;
-        copy_name(store->choice.preset_name, settings->settings.eq_name);
+        strlcpy(store->choice.preset_name, settings->settings.eq_name,
+                EQUALIZER_PRESET_NAME_CAPACITY);
     }
 }
 
@@ -163,7 +155,8 @@ bool equalizer_store_save(EqualizerStore *store)
         store->settings->settings.eq_name[index] = '\0';
     }
     if (store->choice.preset == EQUALIZER_PRESET_FILE) {
-        copy_name(store->settings->settings.eq_name, store->choice.preset_name);
+        strlcpy(store->settings->settings.eq_name, store->choice.preset_name,
+                EQUALIZER_PRESET_NAME_CAPACITY);
     }
     return settings_store_save(store->settings);
 }
@@ -198,7 +191,7 @@ bool equalizer_store_select_file(EqualizerStore *store, const char *name, Equali
         return false;
     }
     store->choice.preset = EQUALIZER_PRESET_FILE;
-    copy_name(store->choice.preset_name, name);
+    strlcpy(store->choice.preset_name, name, EQUALIZER_PRESET_NAME_CAPACITY);
     use_fits(&curve);
     hal_audio_set_equalizer(&curve);
     return true;

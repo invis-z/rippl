@@ -2,6 +2,7 @@
 
 #include "core/bytes.h"
 #include <stddef.h>
+#include <string.h>
 
 #include "core/crc32.h"
 #include "core/hash.h"
@@ -100,7 +101,7 @@ static uint32_t art_stamp(const char *path, uint32_t first, uint32_t second, uin
     bytes_put32(numbers, first);
     bytes_put32(numbers + 4, second);
     bytes_put32(numbers + 8, third);
-    uint32_t hash = hash_update(HASH_START, path, text_length(path));
+    uint32_t hash = hash_update(HASH_START, path, (uint32_t)strlen(path));
     return hash_update(hash, numbers, sizeof numbers);
 }
 
@@ -171,16 +172,6 @@ static bool before(const char *left, const char *right)
     return (uint8_t)*left < (uint8_t)*right;
 }
 
-static void copy_name(char *target, const char *name)
-{
-    uint32_t index = 0;
-    while (name[index] != '\0' && index + 1 < MATCH_CAPACITY) {
-        target[index] = name[index];
-        index++;
-    }
-    target[index] = '\0';
-}
-
 static void consider(CoverState *state, const ScanEntry *entry)
 {
     for (uint32_t stem = 0; stem < STEM_COUNT; stem++) {
@@ -188,7 +179,7 @@ static void consider(CoverState *state, const ScanEntry *entry)
         for (uint32_t suffix = 0; suffix < SUFFIX_COUNT; suffix++) {
             if (is_name(entry->name, STEMS[stem], SUFFIXES[suffix]) &&
                 (match->name[0] == '\0' || before(entry->name, match->name))) {
-                copy_name(match->name, entry->name);
+                strlcpy(match->name, entry->name, sizeof match->name);
                 match->modified = entry->modified;
             }
         }
@@ -230,7 +221,7 @@ static const CoverMatch *best_match(CoverState *state, const CoverJob *job)
 
 static bool append_name(CoverState *state, const char *name)
 {
-    uint32_t length = text_length(state->path);
+    uint32_t length = (uint32_t)strlen(state->path);
     if (length > 1) {
         state->path[length++] = '/';
     }

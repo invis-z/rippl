@@ -1,6 +1,7 @@
 #include "library/library_builder.h"
 
 #include <stddef.h>
+#include <string.h>
 
 #include "builder_internal.h"
 
@@ -230,7 +231,7 @@ BuilderResult library_builder_add_track(LibraryBuilder *builder, const BuilderTr
                                              track->album, track->genre};
     bool stored = place_path(state, track->path, &row);
     for (int field = 0; stored && field < BUILDER_FIELDS - 1; field++) {
-        stored = store_field(state, field, texts[field], text_length(texts[field]), &row);
+        stored = store_field(state, field, texts[field], (uint32_t)strlen(texts[field]), &row);
     }
     uint8_t bytes[BUILDER_ROW_SIZE];
     builder_row_encode(&row, bytes);
@@ -324,8 +325,8 @@ BuilderResult library_builder_begin_playlist(LibraryBuilder *builder, const char
     if (prepared->playlist_count >= BUILDER_MAX_PLAYLISTS) {
         return BUILDER_TOO_MANY;
     }
-    uint32_t length = text_length(name);
-    uint32_t folder_length = text_length(folder);
+    uint32_t length = (uint32_t)strlen(name);
+    uint32_t folder_length = (uint32_t)strlen(folder);
     if (length >= BUILDER_TEXT_CAPACITY || folder_length >= BUILDER_TEXT_CAPACITY) {
         return BUILDER_OUT_OF_MEMORY;
     }

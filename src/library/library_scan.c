@@ -3,6 +3,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 #include "core/borrowed.h"
 #include "core/bytes.h"
@@ -86,7 +87,7 @@ static bool entry_is_directory(const ScanState *state, uint32_t offset)
 
 static int compare_names(const ScanState *state, uint32_t left, uint32_t right)
 {
-    return text_compare(entry_name(state, left), entry_name(state, right));
+    return strcmp(entry_name(state, left), entry_name(state, right));
 }
 
 static void merge_names(const ScanState *state, const BorrowedWord *from, BorrowedWord *to,
@@ -123,7 +124,7 @@ static void sort_names(const ScanState *state, BorrowedWord *items, BorrowedWord
 
 static bool store_entry(ScanState *state, const ScanEntry *entry)
 {
-    uint32_t length = text_length(entry->name);
+    uint32_t length = (uint32_t)strlen(entry->name);
     if (length + ENTRY_HEAD + 1 > state->playlist_floor - state->listing_used) {
         return false;
     }
@@ -150,7 +151,7 @@ static BorrowedWord *sorted_offsets(ScanState *state, uint32_t start, uint32_t c
     uint32_t cursor = start;
     for (uint32_t index = 0; index < count; index++) {
         offsets[index] = cursor;
-        cursor += ENTRY_HEAD + 1 + text_length(entry_name(state, cursor));
+        cursor += ENTRY_HEAD + 1 + (uint32_t)strlen(entry_name(state, cursor));
     }
     sort_names(state, offsets, offsets + count, count);
     return offsets;
@@ -218,14 +219,14 @@ static void keep_smaller_half(ScanState *state, Batch *batch)
     BorrowedWord *offsets = sorted_offsets(state, batch->start, batch->count);
     uint32_t keep = batch->count / 2;
     const char *first_dropped = entry_name(state, offsets[keep]);
-    uint32_t length = text_length(first_dropped);
+    uint32_t length = (uint32_t)strlen(first_dropped);
     for (uint32_t index = 0; index <= length; index++) {
         state->cutoff[index] = first_dropped[index];
     }
     uint32_t write = batch->start;
     for (uint32_t read = batch->start; read < state->listing_used;) {
-        uint32_t size = ENTRY_HEAD + 1 + text_length(entry_name(state, read));
-        if (text_compare(entry_name(state, read), state->cutoff) < 0) {
+        uint32_t size = ENTRY_HEAD + 1 + (uint32_t)strlen(entry_name(state, read));
+        if (strcmp(entry_name(state, read), state->cutoff) < 0) {
             for (uint32_t index = 0; index < size; index++) {
                 state->listing[write + index] = state->listing[read + index];
             }
@@ -240,19 +241,19 @@ static void keep_smaller_half(ScanState *state, Batch *batch)
 
 static bool wanted(const ScanState *state, const Batch *batch, const char *name)
 {
-    return name[0] != '.' && (batch->after == NULL || text_compare(name, batch->after) > 0) &&
-           (!batch->cut || text_compare(name, state->cutoff) < 0);
+    return name[0] != '.' && (batch->after == NULL || strcmp(name, batch->after) > 0) &&
+           (!batch->cut || strcmp(name, state->cutoff) < 0);
 }
 
 static ScanResult add_to_batch(ScanState *state, Batch *batch)
 {
-    uint32_t length = text_length(state->entry.name);
+    uint32_t length = (uint32_t)strlen(state->entry.name);
     while (!batch_fits(state, batch, length)) {
         if (batch->count < MINIMUM_BATCH) {
             return SCAN_FOLDER_TOO_BIG;
         }
         keep_smaller_half(state, batch);
-        if (text_compare(state->entry.name, state->cutoff) >= 0) {
+        if (strcmp(state->entry.name, state->cutoff) >= 0) {
             return SCAN_OK;
         }
     }
@@ -312,7 +313,7 @@ static ScanResult read_next_batch(ScanState *state, const ScanFileSystem *files,
 {
     const BorrowedWord *offsets = (const BorrowedWord *)(state->listing + level->first);
     const char *last = entry_name(state, offsets[level->count - 1]);
-    uint32_t length = text_length(last);
+    uint32_t length = (uint32_t)strlen(last);
     char *resume = (char *)state->listing + level->start + 2;
     for (uint32_t index = 0; index <= length; index++) {
         resume[index] = last[index];
@@ -324,7 +325,7 @@ static ScanResult read_next_batch(ScanState *state, const ScanFileSystem *files,
 
 static bool append_path(ScanState *state, const char *name, bool directory)
 {
-    uint32_t length = text_length(name);
+    uint32_t length = (uint32_t)strlen(name);
     if (state->path_length + length + 2 > SCAN_PATH_CAPACITY) {
         return false;
     }
@@ -478,7 +479,7 @@ static void cache_keep(ScanState *state, const ScanCache *cache, const uint8_t *
 
 static uint32_t put_text(uint8_t *record, uint32_t offset, const char *text)
 {
-    uint32_t length = text_length(text);
+    uint32_t length = (uint32_t)strlen(text);
     if (offset + length + 1 > CACHE_RECORD_MAX) {
         return CACHE_RECORD_MAX + 1;
     }
@@ -528,7 +529,7 @@ static BuilderTrack cached_track(const uint8_t *record)
     const char *cursor = (const char *)record + CACHE_HEADER;
     for (int text = 0; text < CACHE_STRINGS; text++) {
         texts[text] = cursor;
-        cursor += text_length(cursor) + 1;
+        cursor += (uint32_t)strlen(cursor) + 1;
     }
     return (BuilderTrack){.path = texts[0],
                           .title = texts[1],
@@ -619,7 +620,7 @@ static ScanResult add_file(ScanState *state, const ScanJob *job, ScanStats *stat
 
 static bool is_playlist_name(const char *name)
 {
-    uint32_t length = text_length(name);
+    uint32_t length = (uint32_t)strlen(name);
     const char *dot = NULL;
     for (uint32_t index = 1; index < length; index++) {
         dot = name[index] == '.' ? name + index : dot;
@@ -641,7 +642,7 @@ static bool is_playlist_name(const char *name)
 static ScanResult note_playlist(ScanState *state, const char *name)
 {
     uint32_t parent = state->path_length;
-    uint32_t length = parent + text_length(name);
+    uint32_t length = parent + (uint32_t)strlen(name);
     uint32_t need = align4(length + 1 + 4);
     if (need > state->playlist_floor - align4(state->listing_used)) {
         return SCAN_FOLDER_TOO_BIG;

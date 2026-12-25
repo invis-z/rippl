@@ -95,7 +95,7 @@ bool internal_files_find(const char *name, InternalFile *file)
 {
     *file = (InternalFile){0};
     while (internal_files_next(file)) {
-        if (text_same(file->name, name)) {
+        if (strcmp(file->name, name) == 0) {
             return true;
         }
     }

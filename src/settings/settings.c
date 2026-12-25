@@ -1,6 +1,7 @@
 #include "settings/settings.h"
 
 #include <stddef.h>
+#include <string.h>
 
 #include "core/bytes.h"
 #include "core/record.h"
@@ -144,15 +145,6 @@ static uint64_t get_u64(const uint8_t *bytes, uint32_t offset)
     return (uint64_t)bytes_get32_at(bytes, offset + 4) << 32 | bytes_get32_at(bytes, offset);
 }
 
-static void copy_string(uint8_t *dst, const char *src, uint32_t capacity)
-{
-    uint32_t index = 0;
-    for (; index + 1 < capacity && src[index] != '\0'; index++) {
-        dst[index] = (uint8_t)src[index];
-    }
-    dst[index] = 0;
-}
-
 static void read_string(char *dst, const uint8_t *src, uint32_t capacity)
 {
     uint32_t index = 0;
@@ -190,9 +182,9 @@ void settings_encode_slot(const Settings *settings, uint32_t sequence, uint8_t *
     for (int option = 0; option < SETTINGS_OPTION_COUNT; option++) {
         slot[OPTIONS_FIELD + option] = settings->options[option];
     }
-    copy_string(slot + THEME_NAME_FIELD, settings->theme_name, SETTINGS_THEME_NAME_CAPACITY);
+    strlcpy((char *)(slot + THEME_NAME_FIELD), settings->theme_name, SETTINGS_THEME_NAME_CAPACITY);
     slot[EQ_PRESET_FIELD] = settings->eq_preset;
-    copy_string(slot + EQ_NAME_FIELD, settings->eq_name, SETTINGS_EQ_NAME_CAPACITY);
+    strlcpy((char *)(slot + EQ_NAME_FIELD), settings->eq_name, SETTINGS_EQ_NAME_CAPACITY);
     slot[BT_ENABLED_FIELD] = settings->bt_enabled ? 1 : 0;
     uint8_t bt_count = settings->bt_count <= SETTINGS_BT_DEVICES_MAX ? settings->bt_count
                                                                      : SETTINGS_BT_DEVICES_MAX;
@@ -202,8 +194,8 @@ void settings_encode_slot(const Settings *settings, uint32_t sequence, uint8_t *
         for (uint32_t byte = 0; byte < SETTINGS_BT_ADDRESS_SIZE; byte++) {
             slot[base + byte] = settings->bt_devices[index].address[byte];
         }
-        copy_string(slot + base + SETTINGS_BT_ADDRESS_SIZE, settings->bt_devices[index].name,
-                    SETTINGS_BT_NAME_CAPACITY);
+        strlcpy((char *)(slot + base + SETTINGS_BT_ADDRESS_SIZE), settings->bt_devices[index].name,
+                SETTINGS_BT_NAME_CAPACITY);
     }
     slot[MUSIC_ALL_OTHER_FIELD] = settings->folder_roles.music_all_other ? 1 : 0;
     uint8_t role_count = settings->folder_roles.count <= FOLDER_ROLES_MAX

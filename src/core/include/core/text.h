@@ -17,35 +17,6 @@ static inline bool text_is_space(uint32_t code_point)
            code_point == 0x205F || code_point == 0x3000;
 }
 
-static inline uint32_t text_length(const char *text)
-{
-    uint32_t length = 0;
-    while (text[length] != '\0') {
-        length++;
-    }
-    return length;
-}
-
-static inline bool text_same(const char *first, const char *second)
-{
-    uint32_t index = 0;
-    while (first[index] != '\0' && first[index] == second[index]) {
-        index++;
-    }
-    return first[index] == second[index];
-}
-
-static inline int text_compare(const char *left, const char *right)
-{
-    const unsigned char *a = (const unsigned char *)left;
-    const unsigned char *b = (const unsigned char *)right;
-    while (*a != '\0' && *a == *b) {
-        a++;
-        b++;
-    }
-    return (int)*a - (int)*b;
-}
-
 static inline uint32_t text_progress_width(uint32_t position_ms, uint32_t duration_ms, int width)
 {
     if (duration_ms == 0) {

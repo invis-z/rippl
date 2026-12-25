@@ -75,10 +75,7 @@ static void copy_name(char *target, const char *source, size_t length)
 
 static size_t stem_length(const char *name, size_t folder)
 {
-    size_t length = 0;
-    while (name[length] != '\0') {
-        length++;
-    }
+    size_t length = strlen(name);
     if (length <= folder + SUFFIX_BYTES ||
         length - folder - SUFFIX_BYTES >= THEME_PACKAGE_NAME_BYTES ||
         memcmp(name, FOLDER, FOLDER_BYTES) != 0 ||
@@ -403,7 +400,7 @@ static void read_titles(ThemeMemory *block, uint32_t files_end)
         }
         target[FOLDER_BYTES + named] = '\0';
         for (int index = 0; index < block->count; index++) {
-            if (text_same(block->names[index], target + FOLDER_BYTES)) {
+            if (strcmp(block->names[index], target + FOLDER_BYTES) == 0) {
                 copy_name(block->titles[index], link.name + FOLDER_BYTES + CODE_BYTES + 1, length);
             }
         }
@@ -445,7 +442,7 @@ const char *theme_store_title(const char *name)
         (void)theme_store_scan();
     }
     for (int index = 0; block != NULL && index < block->count; index++) {
-        if (text_same(block->names[index], name)) {
+        if (strcmp(block->names[index], name) == 0) {
             return block->titles[index];
         }
     }
@@ -456,7 +453,7 @@ int theme_store_current(void)
 {
     const ThemeMemory *block = memory();
     for (int index = 0; block != NULL && block->own && index < block->count; index++) {
-        if (text_same(block->names[index], block->package.name)) {
+        if (strcmp(block->names[index], block->package.name) == 0) {
             return index;
         }
     }

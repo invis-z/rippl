@@ -1,6 +1,7 @@
 #include "equalizer_fits.h"
 
 #include <stddef.h>
+#include <string.h>
 
 #include "app/rippl_log.h"
 #include "core/string_builder.h"
@@ -133,7 +134,7 @@ static void clear_unused(const Slot *slots, uint8_t *bytes)
 
 static bool forced(const EqualizerFitsRequest *request, const char *name)
 {
-    return request->all || (request->only != NULL && text_same(name, request->only));
+    return request->all || (request->only != NULL && strcmp(name, request->only) == 0);
 }
 
 typedef struct FitLog {

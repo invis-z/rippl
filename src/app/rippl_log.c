@@ -1,6 +1,7 @@
 #include "app/rippl_log.h"
 
 #include <stddef.h>
+#include <string.h>
 
 #include "clock_store.h"
 #include "core/crc32.h"
@@ -406,10 +407,7 @@ static bool write_stamped_slice(const char *text, size_t slice_length)
             string_builder_append_char(&builder, c);
         }
     }
-    uint32_t length = 0;
-    while (line[length] != '\0') {
-        length++;
-    }
+    uint32_t length = (uint32_t)strlen(line);
     line[length++] = '\n';
     HalReserveResult result = hal_file_grow(RIPPL_LOG_PATH, size + length);
     if (result != HAL_RESERVE_CREATED) {

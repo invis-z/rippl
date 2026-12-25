@@ -1,6 +1,7 @@
 #include "ui/toast.h"
 
 #include <stddef.h>
+#include <string.h>
 
 #include "core/deadline.h"
 #include "text_wrap.h"
@@ -31,10 +32,7 @@ typedef struct ToastLayout {
 
 static bool fit_two_lines(const Font *font, const char *text, int max_width, ToastLayout *layout)
 {
-    size_t length = 0;
-    while (text[length] != '\0') {
-        length++;
-    }
+    size_t length = strlen(text);
     TextWrapResult split;
     if (!text_wrap_line(font, text, length, max_width, true, &split)) {
         return false;

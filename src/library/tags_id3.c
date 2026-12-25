@@ -1,4 +1,6 @@
 #include <stddef.h>
+#include <string.h>
+#include <strings.h>
 
 #include "core/text.h"
 #include "tags_internal.h"
@@ -252,7 +254,7 @@ static void offer_genre(TagReader *reader, TagField field, const char *value, Id
     (void)field;
     (void)tag;
     if (value[0] != '\0') {
-        offer_genre_text(reader, value, text_length(value));
+        offer_genre_text(reader, value, (uint32_t)strlen(value));
     }
 }
 
@@ -289,8 +291,7 @@ static void read_text_frame(TagReader *reader, const Frame *frame, const FrameNa
         uint32_t end = value_end(data, 1, length, width);
         char description[TRACK_TAG_TEXT_CAPACITY];
         decode_value(description, data + 1, end - 1, data[0]);
-        if (end + width > length ||
-            !tag_same_text_folded(description, text_length(description), "albumversion")) {
+        if (end + width > length || strcasecmp(description, "albumversion") != 0) {
             return;
         }
         data[end + width - 1] = data[0];

@@ -1,6 +1,7 @@
 #include "device/usb_channel.h"
 
 #include <stddef.h>
+#include <string.h>
 
 enum {
     MODE_SHIFT = 16
@@ -9,13 +10,6 @@ enum {
 void usb_channel_start(UsbChannel *channel, UsbChannelHost host)
 {
     *channel = (UsbChannel){.host = host};
-}
-
-static void copy_text(char *target, const char *source)
-{
-    for (uint32_t index = 0; index + 1 < USB_CHANNEL_TEXT_BYTES && source[index] != '\0'; index++) {
-        target[index] = source[index];
-    }
 }
 
 static UsbChannelStatus set_clock(const UsbChannel *channel, const UsbChannelMessage *request)
@@ -28,7 +22,7 @@ static UsbChannelStatus set_clock(const UsbChannel *channel, const UsbChannelMes
 static UsbChannelStatus change(const UsbChannel *channel, const UsbChannelMessage *request)
 {
     char text[USB_CHANNEL_TEXT_BYTES] = {0};
-    copy_text(text, request->text);
+    memcpy(text, request->text, sizeof text - 1);
     if (!channel->host.app_free) {
         return USB_CHANNEL_BUSY;
     }
@@ -114,7 +108,7 @@ static UsbChannelStatus carry_out(UsbChannel *channel, const UsbChannelMessage *
     case USB_CHANNEL_HELLO:
         channel->reply.a = USB_CHANNEL_VERSION | (uint32_t)channel->host.mode << MODE_SHIFT;
         channel->reply.b = channel->host.files.blocks;
-        copy_text(channel->reply.text, channel->host.version);
+        strlcpy(channel->reply.text, channel->host.version, sizeof channel->reply.text);
         return USB_CHANNEL_OK;
     case USB_CHANNEL_CLOCK:
         return set_clock(channel, request);

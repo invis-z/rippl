@@ -1,6 +1,8 @@
 #include "library/track_tags.h"
 
 #include <stddef.h>
+#include <string.h>
+#include <strings.h>
 
 #include "core/text.h"
 #include "core/utf8.h"
@@ -18,16 +20,6 @@ static const FormatName FORMATS[] = {
     {"dsf", TAG_FORMAT_DSF},   {"dff", TAG_FORMAT_DFF}, {"qoa", TAG_FORMAT_QOA},
 };
 
-static bool same_folded(const char *text, const char *wanted)
-{
-    for (; *wanted != '\0'; text++, wanted++) {
-        if (text_lower(*text) != *wanted) {
-            return false;
-        }
-    }
-    return *text == '\0';
-}
-
 TagFormat track_tags_format_for_name(const char *name)
 {
     const char *dot = NULL;
@@ -38,7 +30,7 @@ TagFormat track_tags_format_for_name(const char *name)
         return TAG_FORMAT_UNKNOWN;
     }
     for (size_t index = 0; index < sizeof FORMATS / sizeof FORMATS[0]; index++) {
-        if (same_folded(dot + 1, FORMATS[index].extension)) {
+        if (strcasecmp(dot + 1, FORMATS[index].extension) == 0) {
             return FORMATS[index].format;
         }
     }
@@ -225,11 +217,7 @@ void tag_offer_decoded(TagReader *reader, TagField field, const char *text)
     if (target[0] != '\0') {
         return;
     }
-    uint32_t index = 0;
-    for (; text[index] != '\0' && index + 1 < TRACK_TAG_TEXT_CAPACITY; index++) {
-        target[index] = text[index];
-    }
-    target[index] = '\0';
+    strlcpy(target, text, TRACK_TAG_TEXT_CAPACITY);
 }
 
 void tag_offer(TagReader *reader, TagField field, const uint8_t *text, uint32_t length,
