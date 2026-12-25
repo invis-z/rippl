@@ -2,6 +2,7 @@
 
 #include "core/text.h"
 #include <stddef.h>
+#include <string.h>
 
 enum {
     MAX_TOKENS = 16,
@@ -518,9 +519,7 @@ bool equalizer_text_parse_from(EqualizerTextSource source, uint32_t length, Equa
 static bool read_memory(void *context, uint32_t offset, char *buffer, uint32_t length)
 {
     const char *text = context;
-    for (uint32_t index = 0; index < length; index++) {
-        buffer[index] = text[offset + index];
-    }
+    memcpy(buffer, text + offset, length);
     return true;
 }
 

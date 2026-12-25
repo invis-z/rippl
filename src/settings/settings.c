@@ -156,9 +156,8 @@ static void read_string(char *dst, const uint8_t *src, uint32_t capacity)
 
 void settings_encode_slot(const Settings *settings, uint32_t sequence, uint8_t *slot)
 {
-    for (uint32_t index = 0; index < SETTINGS_SLOT_SIZE; index++) {
-        slot[index] = index < MAGIC_SIZE ? MAGIC[index] : 0;
-    }
+    memset(slot, 0, SETTINGS_SLOT_SIZE);
+    memcpy(slot, MAGIC, MAGIC_SIZE);
     slot[VERSION_FIELD] = VERSION;
     slot[FLAGS_FIELD] = 0;
     bytes_put16_at(slot, EXTRA_FIELD, 0);
@@ -179,9 +178,7 @@ void settings_encode_slot(const Settings *settings, uint32_t sequence, uint8_t *
     slot[CORE_FIELD + 13] = settings->filter;
     slot[CORE_FIELD + 14] = settings->balance;
     slot[CORE_FIELD + 15] = 0;
-    for (int option = 0; option < SETTINGS_OPTION_COUNT; option++) {
-        slot[OPTIONS_FIELD + option] = settings->options[option];
-    }
+    memcpy(slot + OPTIONS_FIELD, settings->options, SETTINGS_OPTION_COUNT);
     strlcpy((char *)(slot + THEME_NAME_FIELD), settings->theme_name, SETTINGS_THEME_NAME_CAPACITY);
     slot[EQ_PRESET_FIELD] = settings->eq_preset;
     strlcpy((char *)(slot + EQ_NAME_FIELD), settings->eq_name, SETTINGS_EQ_NAME_CAPACITY);
@@ -191,9 +188,7 @@ void settings_encode_slot(const Settings *settings, uint32_t sequence, uint8_t *
     slot[BT_COUNT_FIELD] = bt_count;
     for (uint8_t index = 0; index < bt_count; index++) {
         uint32_t base = BT_DEVICES_FIELD + (uint32_t)index * BT_DEVICE_BYTES;
-        for (uint32_t byte = 0; byte < SETTINGS_BT_ADDRESS_SIZE; byte++) {
-            slot[base + byte] = settings->bt_devices[index].address[byte];
-        }
+        memcpy(slot + base, settings->bt_devices[index].address, SETTINGS_BT_ADDRESS_SIZE);
         strlcpy((char *)(slot + base + SETTINGS_BT_ADDRESS_SIZE), settings->bt_devices[index].name,
                 SETTINGS_BT_NAME_CAPACITY);
     }
@@ -292,16 +287,12 @@ bool settings_decode_slot(const uint8_t *slot, uint32_t length, Settings *settin
         .folder_roles = {.music_all_other = slot[MUSIC_ALL_OTHER_FIELD] != 0,
                          .count = slot[FOLDER_ROLE_COUNT_FIELD]},
     };
-    for (int option = 0; option < SETTINGS_OPTION_COUNT; option++) {
-        settings->options[option] = slot[OPTIONS_FIELD + option];
-    }
+    memcpy(settings->options, slot + OPTIONS_FIELD, SETTINGS_OPTION_COUNT);
     read_string(settings->theme_name, slot + THEME_NAME_FIELD, SETTINGS_THEME_NAME_CAPACITY);
     read_string(settings->eq_name, slot + EQ_NAME_FIELD, SETTINGS_EQ_NAME_CAPACITY);
     for (uint8_t index = 0; index < settings->bt_count; index++) {
         uint32_t base = BT_DEVICES_FIELD + (uint32_t)index * BT_DEVICE_BYTES;
-        for (uint32_t byte = 0; byte < SETTINGS_BT_ADDRESS_SIZE; byte++) {
-            settings->bt_devices[index].address[byte] = slot[base + byte];
-        }
+        memcpy(settings->bt_devices[index].address, slot + base, SETTINGS_BT_ADDRESS_SIZE);
         read_string(settings->bt_devices[index].name, slot + base + SETTINGS_BT_ADDRESS_SIZE,
                     SETTINGS_BT_NAME_CAPACITY);
     }
@@ -352,9 +343,7 @@ bool settings_decode_ab(const uint8_t *bytes, uint32_t length, Settings *setting
 void settings_encode(const Settings *settings, uint8_t *bytes)
 {
     settings_encode_slot(settings, 1, bytes);
-    for (uint32_t index = SETTINGS_SLOT_SIZE; index < SETTINGS_FILE_SIZE; index++) {
-        bytes[index] = 0;
-    }
+    memset(bytes + SETTINGS_SLOT_SIZE, 0, SETTINGS_FILE_SIZE - SETTINGS_SLOT_SIZE);
 }
 
 bool settings_decode(const uint8_t *bytes, uint32_t length, Settings *settings)

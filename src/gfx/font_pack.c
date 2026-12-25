@@ -1,5 +1,7 @@
-#include "gfx/font_pack.h"
+#include <string.h>
+
 #include "core/bytes.h"
+#include "gfx/font_pack.h"
 
 enum {
     FACE_UNKNOWN = 0,
@@ -231,10 +233,8 @@ static bool open_face(uint32_t index, PackFace *face)
     if (!read_face(index, 0, header, sizeof header)) {
         return false;
     }
-    for (int byte = 0; byte < 4; byte++) {
-        if (header[byte] != MAGIC[byte]) {
-            return false;
-        }
+    if (memcmp(header, MAGIC, 4) != 0) {
+        return false;
     }
     uint32_t count = bytes_get32(header + 8);
     uint32_t sectors = (count + FONT_PACK_ENTRIES_PER_SECTOR - 1) / FONT_PACK_ENTRIES_PER_SECTOR;

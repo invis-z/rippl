@@ -102,9 +102,7 @@ static void clear_slot(int slot, uint8_t *bytes)
 {
     char path[PATH_CAPACITY];
     equalizer_fits_slot_path(path, slot);
-    for (uint32_t index = 0; index < SLOT_BYTES; index++) {
-        bytes[index] = 0;
-    }
+    memset(bytes, 0, SLOT_BYTES);
     hal_file_write(path, bytes, SLOT_BYTES);
 }
 
@@ -409,16 +407,6 @@ static void fit_wanted(const Preset *presets, int listed, Slot *slots, const Ste
     hal_dir_close(&dir);
 }
 
-static bool same_bytes(const uint8_t *first, const uint8_t *second, uint32_t length)
-{
-    for (uint32_t index = 0; index < length; index++) {
-        if (first[index] != second[index]) {
-            return false;
-        }
-    }
-    return true;
-}
-
 static void write_map(const Slot *slots)
 {
     uint8_t map[EQUALIZER_MAP_SIZE];
@@ -447,7 +435,7 @@ static void write_map(const Slot *slots)
     }
     bool room = file.size >= EQUALIZER_MAP_SIZE;
     bool same = room && hal_file_read(file, 0, stored, sizeof stored) &&
-                same_bytes(map, stored, sizeof map);
+                memcmp(map, stored, sizeof map) == 0;
     hal_file_close(&file);
     if (room && !same) {
         (void)hal_file_write_at(EQUALIZER_MAP_PATH, 0, map, sizeof map);

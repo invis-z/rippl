@@ -107,9 +107,7 @@ bool equalizer_files_stem(const EqualizerFileList *list, int index, char *stem)
         return false;
     }
     uint32_t length = equalizer_files_stem_length(name);
-    for (uint32_t at = 0; at < length; at++) {
-        stem[at] = name[at];
-    }
+    memcpy(stem, name, length);
     stem[length] = '\0';
     return true;
 }

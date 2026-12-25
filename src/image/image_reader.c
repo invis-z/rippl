@@ -1,6 +1,7 @@
 #include "image/image_reader.h"
 
 #include <stddef.h>
+#include <string.h>
 
 bool image_reader_init(ImageReader *reader, ImageSource source, ImageArena *arena)
 {
@@ -18,9 +19,7 @@ static uint32_t remaining_in_source(const ImageReader *reader)
 static bool refill(ImageReader *reader)
 {
     uint32_t kept = reader->filled - reader->cursor;
-    for (uint32_t index = 0; index < kept; index++) {
-        reader->buffer[index] = reader->buffer[reader->cursor + index];
-    }
+    memmove(reader->buffer, reader->buffer + reader->cursor, kept);
     reader->position += reader->cursor;
     reader->cursor = 0;
     reader->filled = kept;

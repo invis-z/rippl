@@ -151,9 +151,7 @@ bool equalizer_store_save(EqualizerStore *store)
         return true;
     }
     store->settings->settings.eq_preset = (uint8_t)store->choice.preset;
-    for (uint32_t index = 0; index < SETTINGS_EQ_NAME_CAPACITY; index++) {
-        store->settings->settings.eq_name[index] = '\0';
-    }
+    memset(store->settings->settings.eq_name, 0, sizeof store->settings->settings.eq_name);
     if (store->choice.preset == EQUALIZER_PRESET_FILE) {
         strlcpy(store->settings->settings.eq_name, store->choice.preset_name,
                 EQUALIZER_PRESET_NAME_CAPACITY);

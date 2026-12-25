@@ -1,5 +1,7 @@
 #include "jpeg_internal.h"
 
+#include <string.h>
+
 enum {
     BYTE_FF = 0xFF,
     RESTART_FIRST = 0xD0,
@@ -31,12 +33,8 @@ bool jpeg_build_huffman(JpegHuffman *table, const uint8_t *counts, const uint8_t
 {
     uint32_t code = 0;
     uint32_t index = 0;
-    for (uint32_t entry = 0; entry < (1u << JPEG_FAST_BITS); entry++) {
-        table->fast[entry] = 0;
-    }
-    for (uint32_t value = 0; value < total; value++) {
-        table->values[value] = values[value];
-    }
+    memset(table->fast, 0, sizeof table->fast);
+    memcpy(table->values, values, total);
     for (uint32_t length = 1; length <= JPEG_MAX_CODE_BITS; length++) {
         table->offset[length] = (int32_t)index - (int32_t)code;
         for (uint32_t count = 0; count < counts[length - 1]; count++) {

@@ -1,5 +1,7 @@
 #include "device/mp3_probe.h"
 
+#include <string.h>
+
 #include "core/bytes.h"
 
 enum {
@@ -59,16 +61,6 @@ static uint32_t little_endian(const uint8_t *bytes)
            (uint32_t)bytes[3] << 24;
 }
 
-static bool same_tag(const uint8_t *bytes, const char *tag, uint32_t length)
-{
-    for (uint32_t index = 0; index < length; index++) {
-        if (bytes[index] != (uint8_t)tag[index]) {
-            return false;
-        }
-    }
-    return true;
-}
-
 static uint16_t samples_per_frame(uint32_t version, uint32_t layer)
 {
     if (layer == 1) {
@@ -112,7 +104,7 @@ static bool parse_header(const uint8_t *bytes, Header *header)
 bool mp3_signature(const uint8_t bytes[MP3_SIGNATURE_BYTES])
 {
     Header header;
-    return same_tag(bytes, "ID3", 3) || parse_header(bytes, &header);
+    return memcmp(bytes, "ID3", 3) == 0 || parse_header(bytes, &header);
 }
 
 static uint32_t syncsafe(const uint8_t *bytes)
@@ -125,7 +117,7 @@ uint32_t mp3_tag_bytes(FlacInput input)
 {
     uint8_t bytes[TAG_HEADER_BYTES];
     if (input.size < TAG_HEADER_BYTES || !input.read(input.context, 0, bytes, sizeof bytes) ||
-        !same_tag(bytes, "ID3", 3)) {
+        memcmp(bytes, "ID3", 3) != 0) {
         return 0;
     }
     uint32_t footer = (bytes[5] & TAG_FOOTER_FLAG) != 0 ? TAG_FOOTER_BYTES : 0;
@@ -137,12 +129,12 @@ static uint32_t audio_end(FlacInput input, uint32_t start)
     uint32_t end = input.size;
     uint8_t bytes[APE_FOOTER_BYTES];
     if (end - start >= ID3V1_BYTES && input.read(input.context, end - ID3V1_BYTES, bytes, 3) &&
-        same_tag(bytes, "TAG", 3)) {
+        memcmp(bytes, "TAG", 3) == 0) {
         end -= ID3V1_BYTES;
     }
     if (end - start >= APE_FOOTER_BYTES &&
         input.read(input.context, end - APE_FOOTER_BYTES, bytes, sizeof bytes) &&
-        same_tag(bytes, "APETAGEX", 8)) {
+        memcmp(bytes, "APETAGEX", 8) == 0) {
         uint32_t size = little_endian(bytes + 12);
         uint32_t whole = size + ((bytes[23] & APE_HEADER_FLAG) != 0 ? APE_FOOTER_BYTES : 0);
         if (whole <= end - start) {
@@ -196,7 +188,8 @@ static uint32_t side_info_bytes(const Header *header)
 
 static bool encoder_tagged(const uint8_t *bytes)
 {
-    return same_tag(bytes, "LAME", 4) || same_tag(bytes, "Lavc", 4) || same_tag(bytes, "Lavf", 4);
+    return memcmp(bytes, "LAME", 4) == 0 || memcmp(bytes, "Lavc", 4) == 0 ||
+           memcmp(bytes, "Lavf", 4) == 0;
 }
 
 static void read_gapless(const uint8_t *bytes, uint32_t field, uint32_t length, Mp3Stream *stream)
@@ -224,7 +217,7 @@ static bool read_info(FlacInput input, uint32_t frame, const Header *header, uin
         return false;
     }
     uint32_t at = HEADER_BYTES + side_info_bytes(header);
-    if (same_tag(bytes + at, "Xing", 4) || same_tag(bytes + at, "Info", 4)) {
+    if (memcmp(bytes + at, "Xing", 4) == 0 || memcmp(bytes + at, "Info", 4) == 0) {
         uint32_t flags = bytes_get32_be(bytes + at + 4);
         uint32_t field = at + 8;
         if ((flags & XING_FRAMES_FLAG) == 0) {
@@ -236,9 +229,7 @@ static bool read_info(FlacInput input, uint32_t frame, const Header *header, uin
             field += 4;
         }
         if ((flags & XING_TOC_FLAG) != 0 && field + MP3_TOC_ENTRIES <= length) {
-            for (uint32_t index = 0; index < MP3_TOC_ENTRIES; index++) {
-                stream->toc[index] = bytes[field + index];
-            }
+            memcpy(stream->toc, bytes + field, MP3_TOC_ENTRIES);
             stream->has_toc = true;
         }
         if ((flags & XING_TOC_FLAG) != 0) {
@@ -250,7 +241,7 @@ static bool read_info(FlacInput input, uint32_t frame, const Header *header, uin
         read_gapless(bytes, field, length, stream);
         return true;
     }
-    if (same_tag(bytes + VBRI_OFFSET, "VBRI", 4)) {
+    if (memcmp(bytes + VBRI_OFFSET, "VBRI", 4) == 0) {
         stream->total_samples = bytes_get32_be(bytes + VBRI_OFFSET + 14) * header->samples;
         return true;
     }

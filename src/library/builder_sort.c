@@ -1,4 +1,5 @@
 #include <stddef.h>
+#include <string.h>
 
 #include "builder_internal.h"
 #include "core/borrowed.h"
@@ -37,9 +38,7 @@ static bool fits(const Chunk *chunk, uint32_t length)
 static void add_record(Chunk *chunk, const uint8_t *record, uint32_t length)
 {
     uint8_t *to = chunk->memory + chunk->used;
-    for (uint32_t index = 0; index < length; index++) {
-        to[index] = record[index];
-    }
+    memcpy(to, record, length);
     chunk->count++;
     chunk_offsets(chunk)[0] = chunk->used;
     chunk->used += length;
@@ -262,9 +261,7 @@ bool builder_put_entry(Out *out, uint32_t index, const uint8_t *values, uint32_t
     uint8_t entry[BUILDER_ENTRY_HEADER + BUILDER_ENTRY_VALUES];
     bytes_put16(entry, BUILDER_ENTRY_HEADER + size);
     bytes_put32(entry + 2, index);
-    for (uint32_t byte = 0; byte < size; byte++) {
-        entry[BUILDER_ENTRY_HEADER + byte] = values[byte];
-    }
+    memcpy(entry + BUILDER_ENTRY_HEADER, values, size);
     return size <= BUILDER_ENTRY_VALUES && out_put(out, entry, BUILDER_ENTRY_HEADER + size);
 }
 

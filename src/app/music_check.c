@@ -2,6 +2,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 #include "core/hash.h"
 #include "hal/storage.h"
@@ -35,9 +36,7 @@ static bool next_entry(void *context, uint32_t level, FingerprintEntry *entry)
     entry->directory = state->entry.directory;
     entry->size = state->entry.size;
     entry->modified = state->entry.modified;
-    for (size_t index = 0; index < sizeof entry->name; index++) {
-        entry->name[index] = state->entry.name[index];
-    }
+    memcpy(entry->name, state->entry.name, sizeof entry->name);
     return true;
 }
 

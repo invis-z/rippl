@@ -1,6 +1,7 @@
 #include "library_rescan.h"
 
 #include <stddef.h>
+#include <string.h>
 
 #include "app/rippl_log.h"
 #include "core/i18n.h"
@@ -76,9 +77,7 @@ static bool next_entry(void *context, ScanEntry *entry)
     entry->directory = files->entry.directory;
     entry->size = files->entry.size;
     entry->modified = files->entry.modified;
-    for (size_t index = 0; index < sizeof entry->name; index++) {
-        entry->name[index] = files->entry.name[index];
-    }
+    memcpy(entry->name, files->entry.name, sizeof entry->name);
     return true;
 }
 
@@ -155,9 +154,7 @@ static bool music_root_exists(void)
 
 static void run_passes(const LibraryScanEntry *entry, const RebuildJob *job, RescanOutcome *outcome)
 {
-    for (uint32_t slot = 0; slot < TIME_SLOTS * 2; slot++) {
-        spent[slot] = 0;
-    }
+    memset(spent, 0, sizeof spent);
     uint32_t since = hal_clock_microseconds();
     RebuildStats stats = {.cover_result = SCAN_OK};
     outcome->result = job->scan.memory != NULL ? entry->rebuild(job, &stats) : SCAN_NO_SCRATCH;

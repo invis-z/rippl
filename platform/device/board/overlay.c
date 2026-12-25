@@ -94,13 +94,7 @@ static bool installed_header_matches(const BoardOverlay *overlay, uint32_t slot)
     if (!emmc_read(NULL, slot + overlay->image_offset / SECTOR_BYTES, 1, sector)) {
         return false;
     }
-    const uint8_t *installed = (const uint8_t *)sector;
-    for (uint32_t index = 0; index < OVERLAY_HEADER_BYTES; index++) {
-        if (installed[index] != overlay->base[index]) {
-            return false;
-        }
-    }
-    return true;
+    return memcmp(sector, overlay->base, OVERLAY_HEADER_BYTES) == 0;
 }
 
 bool board_overlay_load(const BoardOverlay *overlay)
@@ -118,9 +112,7 @@ bool board_overlay_load(const BoardOverlay *overlay)
     if (size == 0) {
         return false;
     }
-    for (uint32_t index = size; index < overlay->capacity; index++) {
-        overlay->base[index] = 0;
-    }
+    memset(overlay->base + size, 0, overlay->capacity - size);
     __asm__ volatile("dsb\n\tisb" ::: "memory");
     return true;
 }

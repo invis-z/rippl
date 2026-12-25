@@ -90,16 +90,6 @@ void library_builder_init(LibraryBuilder *builder, void *memory, uint32_t size,
     write_folder_row(state, 0, 0, BUILDER_NO_INDEX);
 }
 
-static bool same_text(const char *left, const char *right, uint32_t length)
-{
-    for (uint32_t index = 0; index < length; index++) {
-        if (left[index] != right[index]) {
-            return false;
-        }
-    }
-    return true;
-}
-
 static uint32_t heap_put(BuilderState *state, const char *text, uint32_t length)
 {
     uint32_t offset = out_position(&state->scan->heap);
@@ -120,7 +110,7 @@ static bool store_field(BuilderState *state, int field, const char *text, uint32
         return true;
     }
     if (scan->previous_text[field] != BUILDER_UNSET && scan->previous_length[field] == length &&
-        same_text(scan->previous[field], text, length)) {
+        memcmp(scan->previous[field], text, length) == 0) {
         row->text[field] = scan->previous_text[field];
         return true;
     }
@@ -128,9 +118,7 @@ static bool store_field(BuilderState *state, int field, const char *text, uint32
     if (offset == BUILDER_UNSET) {
         return false;
     }
-    for (uint32_t index = 0; index < length; index++) {
-        scan->previous[field][index] = text[index];
-    }
+    memcpy(scan->previous[field], text, length);
     scan->previous_text[field] = offset;
     scan->previous_length[field] = (uint16_t)length;
     row->text[field] = offset;
@@ -140,7 +128,7 @@ static bool store_field(BuilderState *state, int field, const char *text, uint32
 static bool chain_matches(const ScanTime *scan, uint32_t level, const char *name, uint32_t length)
 {
     const ChainLevel *chain = &scan->chain[level];
-    return chain->length == length && same_text(scan->chain_text + chain->start, name, length);
+    return chain->length == length && memcmp(scan->chain_text + chain->start, name, length) == 0;
 }
 
 static bool push_folder(BuilderState *state, const char *name, uint32_t length)
@@ -159,9 +147,7 @@ static bool push_folder(BuilderState *state, const char *name, uint32_t length)
         return false;
     }
     uint32_t node = state->folder_count++;
-    for (uint32_t index = 0; index < length; index++) {
-        scan->chain_text[start + index] = name[index];
-    }
+    memcpy(scan->chain_text + start, name, length);
     scan->chain[scan->chain_depth++] =
         (ChainLevel){.node = node, .start = (uint16_t)start, .length = (uint16_t)length};
     scan->chain_path_length += length + 1;
@@ -334,9 +320,7 @@ BuilderResult library_builder_begin_playlist(LibraryBuilder *builder, const char
     if (!out_put(&prepared->playlist_name_out, name, length)) {
         return outcome(state);
     }
-    for (uint32_t index = 0; index <= folder_length; index++) {
-        prepared->playlist_folder[index] = folder[index];
-    }
+    memcpy(prepared->playlist_folder, folder, folder_length + 1);
     prepared->playlists[prepared->playlist_count++] =
         (PlaylistRow){.name = offset,
                       .length = (uint16_t)length,

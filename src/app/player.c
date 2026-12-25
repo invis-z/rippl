@@ -135,9 +135,7 @@ static void save_up_next(const Player *player)
         return;
     }
     uint8_t bytes[UP_NEXT_FILE_SIZE];
-    for (uint32_t index = 0; index < sizeof bytes; index++) {
-        bytes[index] = 0;
-    }
+    memset(bytes, 0, sizeof bytes);
     up_next_encode(&player->up_next, player->library, bytes);
     if (!hal_file_write_at(PLAYER_UP_NEXT_PATH, 0, bytes, sizeof bytes)) {
         (void)hal_file_write(PLAYER_UP_NEXT_PATH, bytes, sizeof bytes);
@@ -854,9 +852,7 @@ bool player_save(Player *player)
         state.manifest_sequence = player->library->generation ^ 1u;
     }
     uint8_t bytes[RESUME_FILE_SIZE];
-    for (uint32_t index = 0; index < sizeof bytes; index++) {
-        bytes[index] = 0;
-    }
+    memset(bytes, 0, sizeof bytes);
     resume_state_encode(&state, bytes);
     return hal_file_write_at(PLAYER_RESUME_PATH, 0, bytes, sizeof bytes) ||
            hal_file_write(PLAYER_RESUME_PATH, bytes, sizeof bytes);
@@ -1005,9 +1001,7 @@ bool player_folder_title(const Player *player, char *buffer, size_t capacity)
     }
     size_t stem = dot > 0 ? dot : length;
     size_t copy = stem + 1 < capacity ? stem : capacity - 1;
-    for (size_t index = 0; index < copy; index++) {
-        buffer[index] = player->folder_file[index];
-    }
+    memcpy(buffer, player->folder_file, copy);
     buffer[copy] = '\0';
     return true;
 }

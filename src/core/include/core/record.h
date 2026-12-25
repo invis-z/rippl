@@ -2,18 +2,14 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include <string.h>
 
 #include "core/bytes.h"
 #include "core/crc32.h"
 
 static inline bool record_magic_ok(const uint8_t *bytes, const uint8_t *magic, uint32_t size)
 {
-    for (uint32_t index = 0; index < size; index++) {
-        if (bytes[index] != magic[index]) {
-            return false;
-        }
-    }
-    return true;
+    return memcmp(bytes, magic, size) == 0;
 }
 
 static inline bool record_checksum_ok(const uint8_t *bytes, uint32_t field)

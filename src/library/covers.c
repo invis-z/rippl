@@ -1,15 +1,14 @@
 #include "library/covers.h"
 
 #include <stddef.h>
+#include <string.h>
 
 #include "core/bytes.h"
 #include "library/store_layout.h"
 
 static void init_empty_sector(uint8_t *sector)
 {
-    for (uint32_t index = 0; index < ALBUM_TABLE_SECTOR_BYTES; index++) {
-        sector[index] = 0;
-    }
+    memset(sector, 0, ALBUM_TABLE_SECTOR_BYTES);
     for (uint32_t row = 0; row < ALBUM_TABLE_ROWS_PER_SECTOR; row++) {
         bytes_put32(sector + row * ALBUM_TABLE_ROW_BYTES, COVER_NONE);
     }

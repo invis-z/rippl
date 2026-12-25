@@ -1,4 +1,5 @@
 #include <stddef.h>
+#include <string.h>
 
 #include "builder_internal.h"
 #include "core/crc32.h"
@@ -289,9 +290,7 @@ static void plan(Encode *encode, Layout *layout, uint32_t strings)
         layout->offset[section] = offset;
         layout->count[section] = counts[section];
         layout->record_size[section] = sizes[section];
-        for (int type = 0; type < MEDIA_TYPE_COUNT; type++) {
-            layout->counts[section][type] = 0;
-        }
+        memset(layout->counts[section], 0, sizeof layout->counts[section]);
         offset += counts[section] * sizes[section];
     }
     for (int type = 0; type < MEDIA_TYPE_COUNT; type++) {
@@ -309,9 +308,8 @@ static void plan(Encode *encode, Layout *layout, uint32_t strings)
 static void build_header(const Layout *layout, uint8_t *header)
 {
     static const uint8_t MAGIC[4] = {'R', 'P', 'L', 'B'};
-    for (uint32_t index = 0; index < LIBRARY_HEADER_SIZE; index++) {
-        header[index] = index < sizeof MAGIC ? MAGIC[index] : 0;
-    }
+    memset(header, 0, LIBRARY_HEADER_SIZE);
+    memcpy(header, MAGIC, sizeof MAGIC);
     header[4] = LIBRARY_VERSION;
     header[5] = 0;
     bytes_put16(header + 6, LIBRARY_SECTION_COUNT);

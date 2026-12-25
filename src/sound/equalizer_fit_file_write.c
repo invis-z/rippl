@@ -3,14 +3,14 @@
 #include "equalizer_fit_layout.h"
 
 #include <stddef.h>
+#include <string.h>
 
 #include "core/record.h"
 
 void equalizer_fit_file_write_header(uint8_t *bytes, EqualizerFitHeader header)
 {
-    for (int index = 0; index < EQUALIZER_FIT_FILE_HEADER; index++) {
-        bytes[index] = index < FIT_MAGIC_SIZE ? FIT_MAGIC[index] : 0;
-    }
+    memset(bytes, 0, EQUALIZER_FIT_FILE_HEADER);
+    memcpy(bytes, FIT_MAGIC, FIT_MAGIC_SIZE);
     bytes[VERSION_FIELD] = FIT_VERSION;
     bytes[FLAGS_FIELD] = 0;
     bytes_put16(bytes + EXTRA_FIELD, (uint16_t)header.entries);
@@ -20,9 +20,7 @@ void equalizer_fit_file_write_header(uint8_t *bytes, EqualizerFitHeader header)
 
 void equalizer_fit_file_write_entry(uint8_t *bytes, const EqualizerFit *fit)
 {
-    for (int index = 0; index < EQUALIZER_FIT_FILE_ENTRY; index++) {
-        bytes[index] = 0;
-    }
+    memset(bytes, 0, EQUALIZER_FIT_FILE_ENTRY);
     bytes_put32(bytes + RATE_FIELD, fit->rate);
     bytes_put16(bytes + WORST_FIELD, fit->worst_hundredths);
     bytes[COUNT_FIELD] = fit->stage_count;
@@ -45,9 +43,8 @@ void equalizer_fit_file_seal(uint8_t *bytes, uint32_t entries)
 
 void equalizer_map_clear(uint8_t *bytes)
 {
-    for (int index = 0; index < EQUALIZER_MAP_SIZE; index++) {
-        bytes[index] = index < FIT_MAGIC_SIZE ? MAP_MAGIC[index] : 0;
-    }
+    memset(bytes, 0, EQUALIZER_MAP_SIZE);
+    memcpy(bytes, MAP_MAGIC, FIT_MAGIC_SIZE);
     bytes[VERSION_FIELD] = FIT_VERSION;
     bytes[FLAGS_FIELD] = 0;
     bytes_put16(bytes + EXTRA_FIELD, EQUALIZER_MAP_SLOTS);

@@ -316,9 +316,8 @@ static bool stamp_segment_header(CoverState *state, SegmentStore *store, uint32_
     uint16_t segment_number = segment_store_working_segment(store, state->stream, segment_index);
     uint8_t header[COVER_HEADER_BYTES];
     static const uint8_t MAGIC[4] = {'R', 'P', 'C', 'V'};
-    for (uint32_t index = 0; index < sizeof header; index++) {
-        header[index] = index < sizeof MAGIC ? MAGIC[index] : 0;
-    }
+    memset(header, 0, sizeof header);
+    memcpy(header, MAGIC, sizeof MAGIC);
     header[4] = RPCV_VERSION;
     header[5] = 0;
     bytes_put16(header + 6, segment_number);

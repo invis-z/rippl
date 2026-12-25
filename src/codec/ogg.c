@@ -2,6 +2,7 @@
 
 #include "core/bytes.h"
 #include <stddef.h>
+#include <string.h>
 
 enum {
     VERSION_AT = 4,
@@ -157,10 +158,8 @@ static bool read_head(FlacInput file, const Page *page, const uint8_t *lacing, O
         lacing[0] == LAST_SEGMENT || !read_at(file, page->body, head, sizeof head)) {
         return false;
     }
-    for (int index = 0; index < 8; index++) {
-        if (head[index] != (uint8_t)MAGIC[index]) {
-            return false;
-        }
+    if (memcmp(head, MAGIC, 8) != 0) {
+        return false;
     }
     *info = (OggOpusInfo){
         .serial = page->serial,

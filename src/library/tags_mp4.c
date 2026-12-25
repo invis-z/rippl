@@ -1,4 +1,5 @@
 #include <stddef.h>
+#include <string.h>
 
 #include "library/mp4_chapters.h"
 #include "tags_internal.h"
@@ -64,9 +65,7 @@ static bool read_atom(const TagReader *reader, uint32_t offset, uint32_t limit, 
         return false;
     }
     *atom = (Atom){.offset = offset, .body = body, .end = offset + (uint32_t)size};
-    for (int index = 0; index < 4; index++) {
-        atom->type[index] = (char)header[4 + index];
-    }
+    memcpy(atom->type, header + 4, 4);
     return true;
 }
 

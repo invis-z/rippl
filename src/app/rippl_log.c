@@ -169,9 +169,7 @@ static void format_timestamp(StringBuilder *builder, bool include_seconds)
 static void encode_banner(uint8_t *banner)
 {
     char top[BANNER_LINE_BYTES];
-    for (int col = 0; col < BANNER_LINE_CHARS; col++) {
-        top[col] = '#';
-    }
+    memset(top, '#', BANNER_LINE_CHARS);
     top[3] = ' ';
     put_hex_u32(top + BANNER_FLAGS_AT, banner_flags);
     top[12] = ' ';
@@ -228,9 +226,7 @@ static void encode_banner(uint8_t *banner)
     fill_line(banner, 5, NULL);
     fill_line(banner, 6, NULL);
     char bottom[BANNER_LINE_BYTES];
-    for (int col = 0; col < BANNER_LINE_CHARS; col++) {
-        bottom[col] = '#';
-    }
+    memset(bottom, '#', BANNER_LINE_CHARS);
     bottom[BANNER_LINE_CHARS] = '\0';
     fill_line(banner, 7, bottom);
 }

@@ -1,6 +1,7 @@
 #include "bluetooth_screen.h"
 
 #include <stddef.h>
+#include <string.h>
 
 #include "core/i18n.h"
 #include "core/string_builder.h"
@@ -26,12 +27,7 @@ static const char SEPARATOR[] = " · ";
 
 static bool same_address(const HalBluetoothDevice *first, const HalBluetoothDevice *second)
 {
-    for (int index = 0; index < HAL_BLUETOOTH_ADDRESS_SIZE; index++) {
-        if (first->address[index] != second->address[index]) {
-            return false;
-        }
-    }
-    return true;
+    return memcmp(first->address, second->address, HAL_BLUETOOTH_ADDRESS_SIZE) == 0;
 }
 
 static bool enabled(const BluetoothScreen *bluetooth)

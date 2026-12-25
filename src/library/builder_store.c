@@ -1,13 +1,7 @@
 #include <stddef.h>
+#include <string.h>
 
 #include "builder_internal.h"
-
-static void copy_bytes(uint8_t *to, const uint8_t *from, uint32_t length)
-{
-    for (uint32_t index = 0; index < length; index++) {
-        to[index] = from[index];
-    }
-}
 
 void arena_init(Arena *arena, void *memory, uint32_t size)
 {
@@ -102,7 +96,7 @@ bool out_put(Out *out, const void *bytes, uint32_t length)
     while (length > 0) {
         uint32_t room = out->capacity - out->used;
         uint32_t step = length < room ? length : room;
-        copy_bytes(out->buffer + out->used, from, step);
+        memcpy(out->buffer + out->used, from, step);
         out->used += step;
         out->written += step;
         from += step;
@@ -138,9 +132,7 @@ void in_open(In *in, Store *store, uint32_t start, uint32_t end, uint8_t *buffer
 static bool in_refill(In *in)
 {
     uint32_t left = in->filled - in->taken;
-    for (uint32_t index = 0; index < left; index++) {
-        in->buffer[index] = in->buffer[in->taken + index];
-    }
+    memmove(in->buffer, in->buffer + in->taken, left);
     in->filled = left;
     in->taken = 0;
     uint32_t room = in->capacity - in->filled;
@@ -161,7 +153,7 @@ bool in_get(In *in, void *bytes, uint32_t length)
             return false;
         }
     }
-    copy_bytes(bytes, in->buffer + in->taken, length);
+    memcpy(bytes, in->buffer + in->taken, length);
     in->taken += length;
     return true;
 }
@@ -236,7 +228,7 @@ bool cache_read(Cache *cache, uint32_t offset, void *bytes, uint32_t length)
         if (block == NULL) {
             return false;
         }
-        copy_bytes(to, block + within, step);
+        memcpy(to, block + within, step);
         to += step;
         offset += step;
         length -= step;

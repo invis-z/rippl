@@ -1,5 +1,7 @@
 #include "playback/up_next.h"
 
+#include <string.h>
+
 #include "core/bytes.h"
 #include "core/record.h"
 
@@ -35,9 +37,7 @@ bool up_next_play_next(UpNext *up_next, uint32_t track)
     if (up_next->count == UP_NEXT_CAPACITY) {
         return false;
     }
-    for (uint32_t index = up_next->count; index > 0; index--) {
-        up_next->tracks[index] = up_next->tracks[index - 1];
-    }
+    memmove(up_next->tracks + 1, up_next->tracks, up_next->count * sizeof up_next->tracks[0]);
     up_next->tracks[0] = track;
     up_next->count++;
     return true;
@@ -58,17 +58,14 @@ void up_next_drop(UpNext *up_next, uint32_t count)
         up_next->count = 0;
         return;
     }
-    for (uint32_t index = count; index < up_next->count; index++) {
-        up_next->tracks[index - count] = up_next->tracks[index];
-    }
-    up_next->count = up_next->count - count;
+    up_next->count -= count;
+    memmove(up_next->tracks, up_next->tracks + count, up_next->count * sizeof up_next->tracks[0]);
 }
 
 void up_next_encode(const UpNext *up_next, const Library *library, uint8_t *bytes)
 {
-    for (int index = 0; index < UP_NEXT_STATE_SIZE; index++) {
-        bytes[index] = index < MAGIC_SIZE ? MAGIC[index] : 0;
-    }
+    memset(bytes, 0, UP_NEXT_STATE_SIZE);
+    memcpy(bytes, MAGIC, MAGIC_SIZE);
     bytes[VERSION_FIELD] = VERSION;
     bytes[FLAGS_FIELD] = 0;
     uint32_t count = 0;

@@ -132,9 +132,7 @@ static bool store_entry(ScanState *state, const ScanEntry *entry)
     record[0] = entry->directory ? 1 : 0;
     bytes_put32(record + 1, entry->size);
     bytes_put32(record + 5, entry->modified);
-    for (uint32_t index = 0; index <= length; index++) {
-        record[ENTRY_HEAD + index] = (uint8_t)entry->name[index];
-    }
+    memcpy(record + ENTRY_HEAD, entry->name, length + 1);
     state->listing_used += length + ENTRY_HEAD + 1;
     return true;
 }
@@ -220,16 +218,12 @@ static void keep_smaller_half(ScanState *state, Batch *batch)
     uint32_t keep = batch->count / 2;
     const char *first_dropped = entry_name(state, offsets[keep]);
     uint32_t length = (uint32_t)strlen(first_dropped);
-    for (uint32_t index = 0; index <= length; index++) {
-        state->cutoff[index] = first_dropped[index];
-    }
+    memcpy(state->cutoff, first_dropped, length + 1);
     uint32_t write = batch->start;
     for (uint32_t read = batch->start; read < state->listing_used;) {
         uint32_t size = ENTRY_HEAD + 1 + (uint32_t)strlen(entry_name(state, read));
         if (strcmp(entry_name(state, read), state->cutoff) < 0) {
-            for (uint32_t index = 0; index < size; index++) {
-                state->listing[write + index] = state->listing[read + index];
-            }
+            memmove(state->listing + write, state->listing + read, size);
             write += size;
         }
         read += size;
@@ -315,9 +309,7 @@ static ScanResult read_next_batch(ScanState *state, const ScanFileSystem *files,
     const char *last = entry_name(state, offsets[level->count - 1]);
     uint32_t length = (uint32_t)strlen(last);
     char *resume = (char *)state->listing + level->start + 2;
-    for (uint32_t index = 0; index <= length; index++) {
-        resume[index] = last[index];
-    }
+    memmove(resume, last, length + 1);
     state->listing[level->start] = (uint8_t)length;
     state->listing[level->start + 1] = (uint8_t)(length >> 8);
     return read_batch(state, files, level, level->start, true);
@@ -329,9 +321,7 @@ static bool append_path(ScanState *state, const char *name, bool directory)
     if (state->path_length + length + 2 > SCAN_PATH_CAPACITY) {
         return false;
     }
-    for (uint32_t index = 0; index < length; index++) {
-        state->path[state->path_length + index] = name[index];
-    }
+    memcpy(state->path + state->path_length, name, length);
     state->path_length += length;
     if (directory) {
         state->path[state->path_length++] = '/';
@@ -389,9 +379,7 @@ static bool cache_fill(ScanState *state, const ScanCache *cache, uint32_t need)
     if (left >= need) {
         return true;
     }
-    for (uint32_t index = 0; index < left; index++) {
-        state->cache_in[index] = state->cache_in[state->cache_in_taken + index];
-    }
+    memmove(state->cache_in, state->cache_in + state->cache_in_taken, left);
     state->cache_in_filled = left;
     state->cache_in_taken = 0;
     uint32_t room = CACHE_BUFFER - left;
@@ -471,10 +459,10 @@ static void cache_keep(ScanState *state, const ScanCache *cache, const uint8_t *
 {
     uint8_t *to = cache_room(state, cache);
     uint32_t length = bytes_get16(record);
-    for (uint32_t index = 0; to != NULL && index < length; index++) {
-        to[index] = record[index];
+    if (to != NULL) {
+        memcpy(to, record, length);
+        state->cache_out_used += length;
     }
-    state->cache_out_used += to != NULL ? length : 0;
 }
 
 static uint32_t put_text(uint8_t *record, uint32_t offset, const char *text)
@@ -483,9 +471,7 @@ static uint32_t put_text(uint8_t *record, uint32_t offset, const char *text)
     if (offset + length + 1 > CACHE_RECORD_MAX) {
         return CACHE_RECORD_MAX + 1;
     }
-    for (uint32_t index = 0; index <= length; index++) {
-        record[offset + index] = (uint8_t)text[index];
-    }
+    memcpy(record + offset, text, length + 1);
     return offset + length + 1;
 }
 
@@ -653,12 +639,8 @@ static ScanResult note_playlist(ScanState *state, const char *name)
     record[1] = (uint8_t)(length >> 8);
     record[2] = (uint8_t)(parent & 0xFF);
     record[3] = (uint8_t)(parent >> 8);
-    for (uint32_t index = 0; index < parent; index++) {
-        record[4 + index] = (uint8_t)state->path[index];
-    }
-    for (uint32_t index = parent; index < length; index++) {
-        record[4 + index] = (uint8_t)name[index - parent];
-    }
+    memcpy(record + 4, state->path, parent);
+    memcpy(record + 4 + parent, name, length - parent);
     record[4 + length] = 0;
     state->playlist_count++;
     return SCAN_OK;
@@ -802,9 +784,7 @@ static void name_and_folder(ScanState *state, const uint8_t *record, char *folde
     uint32_t parent = (uint32_t)record[2] | (uint32_t)record[3] << 8;
     const char *path = (const char *)record + 4;
     uint32_t folder_length = parent > 1 ? parent - 2 : 0;
-    for (uint32_t index = 0; index < folder_length; index++) {
-        folder[index] = path[index + 1];
-    }
+    memcpy(folder, path + 1, folder_length);
     folder[folder_length] = '\0';
     uint32_t stem_end = length;
     for (uint32_t index = parent + 1; index < length; index++) {

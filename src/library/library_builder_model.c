@@ -1,4 +1,5 @@
 #include <stddef.h>
+#include <string.h>
 
 #include "builder_internal.h"
 
@@ -154,9 +155,7 @@ static bool album_genres(BuilderState *state, Region sorted, Region genres, uint
     out_open(&out, &state->store, genres, buffer, STREAM_BUFFER);
     uint32_t album = 0;
     while (stream.live) {
-        for (uint32_t index = 0; index < ALBUM_TUPLE; index++) {
-            previous[index] = stream.record[index];
-        }
+        memcpy(previous, stream.record, ALBUM_TUPLE);
         uint32_t best_genre = bytes_get32(previous + 26);
         uint32_t best_count = 0;
         uint32_t best_first = BUILDER_UNSET;
@@ -210,9 +209,7 @@ static bool write_album_rows(BuilderState *state, Region sorted, Region genres, 
             STREAM_BUFFER);
     uint32_t member_start = 0;
     while (stream.live) {
-        for (uint32_t index = 0; index < ALBUM_TUPLE; index++) {
-            previous[index] = stream.record[index];
-        }
+        memcpy(previous, stream.record, ALBUM_TUPLE);
         uint32_t members = 0;
         uint32_t year = 0;
         while (stream.live && by_album_key(previous, stream.record, NULL) == 0) {

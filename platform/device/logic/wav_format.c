@@ -2,6 +2,7 @@
 
 #include "core/bytes.h"
 #include <stddef.h>
+#include <string.h>
 
 enum {
     RIFF_HEADER_BYTES = 12,
@@ -15,12 +16,6 @@ enum {
     BITS_PER_BYTE = 8,
     EIGHT_BIT_CENTRE = 128
 };
-
-static bool same_tag(const uint8_t *bytes, const char *tag)
-{
-    return bytes[0] == (uint8_t)tag[0] && bytes[1] == (uint8_t)tag[1] &&
-           bytes[2] == (uint8_t)tag[2] && bytes[3] == (uint8_t)tag[3];
-}
 
 static bool supported_bits(uint32_t bits)
 {
@@ -61,7 +56,7 @@ bool wav_parse(FlacInput input, WavFormat *format)
 {
     uint8_t header[RIFF_HEADER_BYTES];
     if (input.size < RIFF_HEADER_BYTES || !input.read(input.context, 0, header, sizeof header) ||
-        !same_tag(header, "RIFF") || !same_tag(header + 8, "WAVE")) {
+        memcmp(header, "RIFF", 4) != 0 || memcmp(header + 8, "WAVE", 4) != 0) {
         return false;
     }
     bool have_format = false;
@@ -73,12 +68,12 @@ bool wav_parse(FlacInput input, WavFormat *format)
         }
         uint32_t size = bytes_get32(bytes + 4);
         uint32_t body = offset + CHUNK_HEADER_BYTES;
-        if (same_tag(bytes, "fmt ")) {
+        if (memcmp(bytes, "fmt ", 4) == 0) {
             if (!read_format(input, body, size, format)) {
                 return false;
             }
             have_format = true;
-        } else if (same_tag(bytes, "data")) {
+        } else if (memcmp(bytes, "data", 4) == 0) {
             if (!have_format) {
                 return false;
             }

@@ -58,12 +58,7 @@ typedef struct Attribute {
 
 static bool same_guid(const uint8_t *bytes, const uint8_t *guid)
 {
-    for (int index = 0; index < GUID_SIZE; index++) {
-        if (bytes[index] != guid[index]) {
-            return false;
-        }
-    }
-    return true;
+    return memcmp(bytes, guid, GUID_SIZE) == 0;
 }
 
 static void read_name(const TagReader *reader, uint32_t offset, uint32_t length, char *name)

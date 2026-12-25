@@ -1,6 +1,7 @@
 #include "now_playing_screen.h"
 
 #include <stddef.h>
+#include <string.h>
 
 #include "core/format.h"
 #include "core/i18n.h"
@@ -400,9 +401,7 @@ static bool open_lyrics(char *path, size_t dot, HalFile *file)
 {
     static const char *const EXTENSIONS[] = {".lrc", ".LRC"};
     for (size_t index = 0; index < sizeof EXTENSIONS / sizeof EXTENSIONS[0]; index++) {
-        for (size_t at = 0; at < EXTENSION_ROOM; at++) {
-            path[dot + at] = EXTENSIONS[index][at];
-        }
+        memcpy(path + dot, EXTENSIONS[index], EXTENSION_ROOM);
         if (hal_file_open(file, path)) {
             return true;
         }

@@ -1,4 +1,5 @@
 #include <stddef.h>
+#include <string.h>
 
 #include "builder_internal.h"
 #include "core/hash.h"
@@ -128,12 +129,7 @@ static bool same_folded_path(BuilderState *state, Prepared *prepared, uint32_t p
     if (found != length) {
         return false;
     }
-    for (uint32_t index = 0; index < length; index++) {
-        if (folded[index] != wanted[index]) {
-            return false;
-        }
-    }
-    return true;
+    return memcmp(folded, wanted, length) == 0;
 }
 
 static int by_hash_then_position(const uint8_t *left, const uint8_t *right, const void *context)
@@ -413,12 +409,7 @@ static bool same_span(const Parts *left, Span a, const Parts *right, Span b)
     if (a.length != b.length) {
         return false;
     }
-    for (uint32_t index = 0; index < a.length; index++) {
-        if (left->text[a.start + index] != right->text[b.start + index]) {
-            return false;
-        }
-    }
-    return true;
+    return memcmp(left->text + a.start, right->text + b.start, a.length) == 0;
 }
 
 static uint32_t common_suffix(const Parts *left, const Parts *right)

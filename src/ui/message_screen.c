@@ -1,6 +1,7 @@
 #include "ui/message_screen.h"
 
 #include <stddef.h>
+#include <string.h>
 
 #include "text_wrap.h"
 #include "ui/backdrop.h"
@@ -31,9 +32,7 @@ static void update(void *context, uint32_t now_ms)
 static void copy_span(char *line, const char *text, size_t count)
 {
     size_t length = count < LINE_CAPACITY - 1 ? count : LINE_CAPACITY - 1;
-    for (size_t index = 0; index < length; index++) {
-        line[index] = text[index];
-    }
+    memcpy(line, text, length);
     while (length > 0 && line[length - 1] == ' ') {
         length--;
     }

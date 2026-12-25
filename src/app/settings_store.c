@@ -70,9 +70,7 @@ static void seed_fresh_folder_roles(FolderRoles *roles)
 void settings_store_load(SettingsStore *store)
 {
     uint8_t bytes[SETTINGS_FILE_SIZE];
-    for (uint32_t index = 0; index < sizeof bytes; index++) {
-        bytes[index] = 0;
-    }
+    memset(bytes, 0, sizeof bytes);
     store->has_saved = false;
     store->sequence = 0;
     store->active_slot = 1;
@@ -93,12 +91,8 @@ void settings_store_load(SettingsStore *store)
 static bool create_settings_file(const uint8_t *slot, uint32_t offset)
 {
     uint8_t file[SETTINGS_FILE_SIZE];
-    for (uint32_t index = 0; index < sizeof file; index++) {
-        file[index] = 0;
-    }
-    for (uint32_t index = 0; index < SETTINGS_SLOT_SIZE; index++) {
-        file[offset + index] = slot[index];
-    }
+    memset(file, 0, sizeof file);
+    memcpy(file + offset, slot, SETTINGS_SLOT_SIZE);
     return hal_file_write(SETTINGS_STORE_PATH, file, sizeof file);
 }
 

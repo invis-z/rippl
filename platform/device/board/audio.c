@@ -1,6 +1,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 #include "board.h"
 #include "codec/mp4.h"
@@ -1128,9 +1129,7 @@ uint8_t board_audio_stream_attenuation(void)
 
 static void clear_ring(void)
 {
-    for (uint32_t index = 0; index < RING_WORDS; index++) {
-        music_ring[index] = 0;
-    }
+    memset(music_ring, 0, sizeof music_ring);
 }
 
 bool board_audio_stream_open(uint32_t rate, void (*service)(void))

@@ -1,6 +1,7 @@
 #include "image/cover_grid.h"
 
 #include <stddef.h>
+#include <string.h>
 
 enum {
     CELLS = COVER_GRID_SIZE,
@@ -41,9 +42,7 @@ bool cover_grid_init(CoverGrid *grid, uint32_t width, uint32_t height)
     for (uint32_t channel = 0; channel < COVER_GRID_CHANNELS; channel++) {
         grid->sample_width[channel] = 1;
         grid->sample_height[channel] = 1;
-        for (uint32_t cell = 0; cell < COVER_GRID_CELLS; cell++) {
-            grid->sums[channel][cell] = 0;
-        }
+        memset(grid->sums[channel], 0, sizeof grid->sums[channel]);
     }
     return true;
 }
@@ -160,9 +159,7 @@ void cover_grid_row_start(CoverGrid *grid)
     grid->row_cell = 0;
     grid->row_rem = 0;
     for (uint32_t channel = 0; channel < COVER_GRID_CHANNELS; channel++) {
-        for (uint32_t cell = 0; cell < CELLS; cell++) {
-            grid->row[channel][cell] = 0;
-        }
+        memset(grid->row[channel], 0, sizeof grid->row[channel]);
     }
 }
 
@@ -244,9 +241,7 @@ void cover_grid_row_finish(CoverGrid *grid, uint32_t y, uint32_t channels)
 static void axis_totals(uint32_t start, uint32_t span, uint32_t sample, uint32_t *totals)
 {
     CoverSpan cells;
-    for (uint32_t cell = 0; cell < CELLS; cell++) {
-        totals[cell] = 0;
-    }
+    memset(totals, 0, CELLS * sizeof totals[0]);
     for (uint32_t index = start / sample; index * sample < start + span; index++) {
         axis_span(start, span, index * sample, sample, &cells);
         for (uint32_t cell = 0; cell < cells.count; cell++) {

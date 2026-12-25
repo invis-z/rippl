@@ -1,6 +1,7 @@
 #include "library/bookmarks.h"
 
 #include <stddef.h>
+#include <string.h>
 
 #include "core/crc32.h"
 #include "library/store_layout.h"
@@ -75,9 +76,8 @@ void bookmark_shard_path(uint16_t shard, char *path)
 
 void bookmark_header_encode(uint16_t shard, uint8_t *sector_512)
 {
-    for (uint32_t index = 0; index < BOOKMARK_HEADER_BYTES; index++) {
-        sector_512[index] = index < sizeof MAGIC ? MAGIC[index] : 0;
-    }
+    memset(sector_512, 0, BOOKMARK_HEADER_BYTES);
+    memcpy(sector_512, MAGIC, sizeof MAGIC);
     sector_512[4] = RPBK_VERSION;
     sector_512[5] = 0;
     put_u16(sector_512 + 6, shard);
@@ -86,10 +86,8 @@ void bookmark_header_encode(uint16_t shard, uint8_t *sector_512)
 
 bool bookmark_header_valid(const uint8_t *sector_512, uint16_t shard)
 {
-    for (uint32_t index = 0; index < sizeof MAGIC; index++) {
-        if (sector_512[index] != MAGIC[index]) {
-            return false;
-        }
+    if (memcmp(sector_512, MAGIC, sizeof MAGIC) != 0) {
+        return false;
     }
     return sector_512[4] == RPBK_VERSION && sector_512[5] == 0 &&
            get_u16(sector_512 + 6) == shard &&
@@ -98,9 +96,7 @@ bool bookmark_header_valid(const uint8_t *sector_512, uint16_t shard)
 
 void bookmark_record_encode(Bookmark bookmark, uint8_t *record_32)
 {
-    for (uint32_t index = 0; index < BOOKMARK_RECORD_BYTES; index++) {
-        record_32[index] = 0;
-    }
+    memset(record_32, 0, BOOKMARK_RECORD_BYTES);
     put_u64(record_32, bookmark.item_id);
     put_u64(record_32 + 8, bookmark.chapter_id);
     put_u32(record_32 + 16, bookmark.position_ms);
@@ -164,9 +160,7 @@ static bool init_shard(SegmentFiles files, uint16_t shard, const char *path)
     if (!files.write(files.context, path, 0, sector, sizeof sector)) {
         return false;
     }
-    for (uint32_t index = 0; index < sizeof sector; index++) {
-        sector[index] = 0;
-    }
+    memset(sector, 0, sizeof sector);
     for (uint32_t sec = 1; sec < SHARD_SECTORS; sec++) {
         if (!files.write(files.context, path, sec * SEGMENT_SECTOR_SIZE, sector, sizeof sector)) {
             return false;

@@ -169,9 +169,7 @@ static void refresh_window(LiveFoldersScreen *folders)
     if (top < folders->total_dirs) {
         int dir_want = min_of(want, folders->total_dirs - top);
         int got = fill_kind_slice(folders->path, true, top, dir_want, folders->names);
-        for (int index = 0; index < got; index++) {
-            folders->is_dir[index] = true;
-        }
+        memset(folders->is_dir, true, (size_t)got);
         filled = got;
     }
     if (filled < want) {
@@ -179,9 +177,7 @@ static void refresh_window(LiveFoldersScreen *folders)
         int file_want = want - filled;
         int got =
             fill_kind_slice(folders->path, false, file_first, file_want, folders->names + filled);
-        for (int index = 0; index < got; index++) {
-            folders->is_dir[filled + index] = false;
-        }
+        memset(folders->is_dir + filled, false, (size_t)got);
         filled += got;
     }
     folders->window_first = top;

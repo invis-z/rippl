@@ -1,6 +1,7 @@
 #include "bluetooth_link.h"
 
 #include <stddef.h>
+#include <string.h>
 
 #include "core/i18n.h"
 #include "core/string_builder.h"
@@ -8,12 +9,7 @@
 
 static bool same_address(const HalBluetoothDevice *first, const HalBluetoothDevice *second)
 {
-    for (size_t index = 0; index < HAL_BLUETOOTH_ADDRESS_SIZE; index++) {
-        if (first->address[index] != second->address[index]) {
-            return false;
-        }
-    }
-    return true;
+    return memcmp(first->address, second->address, HAL_BLUETOOTH_ADDRESS_SIZE) == 0;
 }
 
 static bool same_name(const HalBluetoothDevice *first, const HalBluetoothDevice *second)
@@ -85,12 +81,10 @@ static void load_saved(BluetoothLink *link)
                                                                   : BLUETOOTH_STORE_DEVICES;
     link->saved.count = count;
     for (uint8_t index = 0; index < count; index++) {
-        for (size_t byte = 0; byte < HAL_BLUETOOTH_ADDRESS_SIZE; byte++) {
-            link->saved.devices[index].address[byte] = settings->bt_devices[index].address[byte];
-        }
-        for (size_t ch = 0; ch < HAL_BLUETOOTH_NAME_CAPACITY; ch++) {
-            link->saved.devices[index].name[ch] = settings->bt_devices[index].name[ch];
-        }
+        memcpy(link->saved.devices[index].address, settings->bt_devices[index].address,
+               HAL_BLUETOOTH_ADDRESS_SIZE);
+        memcpy(link->saved.devices[index].name, settings->bt_devices[index].name,
+               HAL_BLUETOOTH_NAME_CAPACITY);
         link->saved.devices[index].name[HAL_BLUETOOTH_NAME_CAPACITY - 1] = '\0';
     }
 }
@@ -106,12 +100,10 @@ static void save_saved(BluetoothLink *link)
         link->saved.count <= SETTINGS_BT_DEVICES_MAX ? link->saved.count : SETTINGS_BT_DEVICES_MAX;
     settings->bt_count = count;
     for (uint8_t index = 0; index < count; index++) {
-        for (size_t byte = 0; byte < SETTINGS_BT_ADDRESS_SIZE; byte++) {
-            settings->bt_devices[index].address[byte] = link->saved.devices[index].address[byte];
-        }
-        for (size_t ch = 0; ch < SETTINGS_BT_NAME_CAPACITY; ch++) {
-            settings->bt_devices[index].name[ch] = link->saved.devices[index].name[ch];
-        }
+        memcpy(settings->bt_devices[index].address, link->saved.devices[index].address,
+               SETTINGS_BT_ADDRESS_SIZE);
+        memcpy(settings->bt_devices[index].name, link->saved.devices[index].name,
+               SETTINGS_BT_NAME_CAPACITY);
         settings->bt_devices[index].name[SETTINGS_BT_NAME_CAPACITY - 1] = '\0';
     }
     (void)settings_store_save(link->settings);
@@ -226,10 +218,9 @@ void bluetooth_link_forget(BluetoothLink *link, int index)
     if (linked) {
         link->connected = false;
     }
-    for (int next = index + 1; next < link->saved.count; next++) {
-        link->saved.devices[next - 1] = link->saved.devices[next];
-    }
     link->saved.count--;
+    memmove(link->saved.devices + index, link->saved.devices + index + 1,
+            (size_t)(link->saved.count - index) * sizeof link->saved.devices[0]);
     save_saved(link);
 }
 
@@ -256,9 +247,8 @@ static void remember(BluetoothLink *link, const HalBluetoothDevice *device)
     if (last >= BLUETOOTH_STORE_DEVICES) {
         last = BLUETOOTH_STORE_DEVICES - 1;
     }
-    for (int index = last; index > 0; index--) {
-        link->saved.devices[index] = link->saved.devices[index - 1];
-    }
+    memmove(link->saved.devices + 1, link->saved.devices,
+            (size_t)last * sizeof link->saved.devices[0]);
     link->saved.devices[0] = *device;
     if (known < 0 && link->saved.count < BLUETOOTH_STORE_DEVICES) {
         link->saved.count++;

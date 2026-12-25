@@ -1,5 +1,7 @@
 #include "playback/resume_state.h"
 
+#include <string.h>
+
 #include "core/bytes.h"
 #include "core/record.h"
 
@@ -29,9 +31,8 @@ static const uint8_t MAGIC[MAGIC_SIZE] = {'R', 'P', 'R', 'S'};
 
 void resume_state_encode(const ResumeState *state, uint8_t *bytes)
 {
-    for (int index = 0; index < RESUME_STATE_SIZE; index++) {
-        bytes[index] = index < MAGIC_SIZE ? MAGIC[index] : 0;
-    }
+    memset(bytes, 0, RESUME_STATE_SIZE);
+    memcpy(bytes, MAGIC, MAGIC_SIZE);
     bytes[VERSION_FIELD] = VERSION;
     bytes[FLAGS_FIELD] = state->from_up_next ? FLAG_FROM_UP_NEXT : 0;
     bytes_put16_at(bytes, EXTRA_FIELD, 0);

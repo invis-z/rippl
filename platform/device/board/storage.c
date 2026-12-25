@@ -221,12 +221,8 @@ HalReserveResult hal_file_grow(const char *path, uint32_t size)
 void storage_reset(void)
 {
     mount_state = MOUNT_NOT_TRIED;
-    for (int slot = 0; slot < OPEN_FILE_CAPACITY; slot++) {
-        in_use[slot] = false;
-    }
-    for (int slot = 0; slot < OPEN_DIR_CAPACITY; slot++) {
-        dir_in_use[slot] = false;
-    }
+    memset(in_use, 0, sizeof in_use);
+    memset(dir_in_use, 0, sizeof dir_in_use);
 }
 
 static int free_dir_slot(void)
@@ -303,9 +299,7 @@ bool hal_dir_next(HalDir *dir, HalDirEntry *entry)
     entry->hidden = listed.hidden;
     entry->size = listed.file.directory ? 0 : listed.listed_size;
     entry->modified = listed.modified;
-    for (size_t index = 0; index < sizeof entry->name; index++) {
-        entry->name[index] = listed.name[index];
-    }
+    memcpy(entry->name, listed.name, sizeof entry->name);
     return true;
 }
 

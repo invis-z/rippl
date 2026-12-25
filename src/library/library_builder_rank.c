@@ -1,4 +1,5 @@
 #include <stddef.h>
+#include <string.h>
 
 #include "builder_internal.h"
 #include "library/sort_key.h"
@@ -195,9 +196,7 @@ static bool assign_ranks(BuilderState *state, Region sorted, RankTarget *target)
         if (new_spelling) {
             spellings++;
             uint32_t length = (uint16_t)bytes_get16(record);
-            for (uint32_t index = 0; index < length; index++) {
-                previous[index] = record[index];
-            }
+            memcpy(previous, record, length);
             have_previous = true;
         }
         if (!builder_put_pair(&target->rank_pairs, run, ranks - 1) ||
@@ -330,9 +329,7 @@ static bool rank_field(BuilderState *state, Prepared *prepared, int field)
         return false;
     }
     prepared->rank_count[field] = target.ranks;
-    for (int type = 0; type < MEDIA_TYPE_COUNT; type++) {
-        prepared->type_ranks[field][type] = target.type_ranks[type];
-    }
+    memcpy(prepared->type_ranks[field], target.type_ranks, sizeof prepared->type_ranks[field]);
     if (group != NULL) {
         group->count = target.ranks;
     }

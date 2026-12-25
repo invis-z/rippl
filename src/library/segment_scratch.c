@@ -1,10 +1,10 @@
 #include "library/segment_scratch.h"
 
+#include <string.h>
+
 static uint8_t *zero_fill(uint8_t *to, uint32_t length)
 {
-    for (uint32_t index = 0; index < length; index++) {
-        to[index] = 0;
-    }
+    memset(to, 0, length);
     return to + length;
 }
 

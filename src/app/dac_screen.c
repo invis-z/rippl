@@ -1,5 +1,7 @@
 #include "dac_screen.h"
 
+#include <string.h>
+
 #include "core/i18n.h"
 #include "core/string_builder.h"
 #include "fonts/fonts.h"
@@ -159,9 +161,7 @@ static int wrap_message(const Font *font, const char *message, int width,
             }
             char probe[MESSAGE_CAPACITY];
             size_t length = next < sizeof probe - 1 ? next : sizeof probe - 1;
-            for (size_t index = 0; index < length; index++) {
-                probe[index] = rest[index];
-            }
+            memcpy(probe, rest, length);
             probe[length] = '\0';
             if (text_width(font, probe) > width) {
                 break;
@@ -174,9 +174,7 @@ static int wrap_message(const Font *font, const char *message, int width,
             }
         }
         size_t length = taken < MESSAGE_CAPACITY - 1 ? taken : MESSAGE_CAPACITY - 1;
-        for (size_t index = 0; index < length; index++) {
-            lines[count][index] = rest[index];
-        }
+        memcpy(lines[count], rest, length);
         lines[count][length] = '\0';
         count++;
         rest += taken;

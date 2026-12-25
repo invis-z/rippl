@@ -117,9 +117,7 @@ static FilePrefix prefix_of(const char *stem)
 static void copy_text(char *out, const char *text, size_t length)
 {
     size_t limit = length < TRACK_FIELD_TEXT_CAPACITY - 1 ? length : TRACK_FIELD_TEXT_CAPACITY - 1;
-    for (size_t index = 0; index < limit; index++) {
-        out[index] = text[index];
-    }
+    memcpy(out, text, limit);
     out[limit] = '\0';
 }
 

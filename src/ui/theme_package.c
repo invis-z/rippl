@@ -1,5 +1,7 @@
 #include "ui/theme_package.h"
 
+#include <string.h>
+
 #include "core/bytes.h"
 #include "core/crc32.h"
 
@@ -118,9 +120,7 @@ static void take_box(const uint8_t *bytes, uint32_t box_bytes, BoxStyle *box)
     BoxStyle taken = *box;
     uint8_t *fields = (uint8_t *)&taken;
     uint32_t known = box_bytes < sizeof taken ? box_bytes : sizeof taken;
-    for (uint32_t index = 0; index < known; index++) {
-        fields[index] = bytes[index];
-    }
+    memcpy(fields, bytes, known);
     if (box_usable(&taken)) {
         *box = taken;
     }

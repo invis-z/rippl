@@ -1,4 +1,5 @@
 #include <stddef.h>
+#include <string.h>
 
 #include "builder_internal.h"
 #include "library/sort_key.h"
@@ -181,17 +182,13 @@ static bool decide(BuilderState *state, Region sorted, uint32_t various_offset, 
         return false;
     }
     while (stream.live) {
-        for (uint32_t index = 0; index < (uint16_t)bytes_get16(stream.record); index++) {
-            album[index] = stream.record[index];
-        }
+        memcpy(album, stream.record, (uint16_t)bytes_get16(stream.record));
         uint32_t total_count = 0;
         uint32_t distinct_artists = 0;
         uint32_t best_count = 0;
         uint8_t best[DECISION_SIZE] = {0};
         while (stream.live && same_album(album, stream.record) == 0) {
-            for (uint32_t index = 0; index < (uint16_t)bytes_get16(stream.record); index++) {
-                artist[index] = stream.record[index];
-            }
+            memcpy(artist, stream.record, (uint16_t)bytes_get16(stream.record));
             uint32_t count = 0;
             while (stream.live && same_album(album, stream.record) == 0 &&
                    same_artist(artist, stream.record) == 0) {
@@ -245,16 +242,12 @@ static bool assign(BuilderState *state, Region sorted, Region decisions, Region 
         if (!in_get(&chosen, decision, sizeof decision)) {
             return false;
         }
-        for (uint32_t index = 0; index < (uint16_t)bytes_get16(stream.record); index++) {
-            album[index] = stream.record[index];
-        }
+        memcpy(album, stream.record, (uint16_t)bytes_get16(stream.record));
         while (stream.live && same_album(album, stream.record) == 0) {
             uint8_t tuple[ASSIGNMENT_SIZE];
             bytes_put16(tuple, ASSIGNMENT_SIZE);
             bytes_put32(tuple + 2, bytes_get32(stream.record + 6));
-            for (uint32_t index = 0; index < DECISION_SIZE; index++) {
-                tuple[6 + index] = decision[index];
-            }
+            memcpy(tuple + 6, decision, DECISION_SIZE);
             if (!out_put(&tail.out, tuple, sizeof tuple) || !builder_pull(&stream)) {
                 return false;
             }

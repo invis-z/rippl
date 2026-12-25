@@ -2,6 +2,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <string.h>
 
 #include "app/app.h"
 #include "core/i18n.h"
@@ -276,15 +277,13 @@ void app_screens_sync_home(AppScreens *screens, bool now_playing_first)
     MenuItem playing;
     if (now_playing_first) {
         playing = screens->home_items[HOME_ITEM_COUNT - 1];
-        for (int index = HOME_ITEM_COUNT - 1; index > 0; index--) {
-            screens->home_items[index] = screens->home_items[index - 1];
-        }
+        memmove(screens->home_items + 1, screens->home_items,
+                (HOME_ITEM_COUNT - 1) * sizeof screens->home_items[0]);
         screens->home_items[0] = playing;
     } else {
         playing = screens->home_items[0];
-        for (int index = 0; index < HOME_ITEM_COUNT - 1; index++) {
-            screens->home_items[index] = screens->home_items[index + 1];
-        }
+        memmove(screens->home_items, screens->home_items + 1,
+                (HOME_ITEM_COUNT - 1) * sizeof screens->home_items[0]);
         screens->home_items[HOME_ITEM_COUNT - 1] = playing;
     }
     if (screens->home.config.items == NULL || playing.shown == NULL ||

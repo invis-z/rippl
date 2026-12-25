@@ -1,6 +1,7 @@
 #include "cover_flow_screen.h"
 
 #include <stddef.h>
+#include <string.h>
 
 #include "core/draw_profile.h"
 #include "core/i18n.h"
@@ -376,9 +377,7 @@ static void stroke_segment(const ShuffleSegment *segment)
 
 static void draw_shuffle_mark(void)
 {
-    for (int index = 0; index < SHUFFLE_PIXELS; index++) {
-        shuffle_pixels[index] = 0;
-    }
+    memset(shuffle_pixels, 0, SHUFFLE_PIXELS * sizeof shuffle_pixels[0]);
     for (size_t index = 0; index < sizeof SHUFFLE_LINES / sizeof SHUFFLE_LINES[0]; index++) {
         ShuffleSegment segment = shuffle_segment(SHUFFLE_LINES[index]);
         stroke_segment(&segment);
@@ -387,9 +386,7 @@ static void draw_shuffle_mark(void)
         shuffle_pixels[index] =
             color_blend(SHUFFLE_BACKGROUND, SHUFFLE_MARK, (uint8_t)shuffle_pixels[index]);
     }
-    for (int index = 0; index < SHUFFLE_SEAL_PIXELS; index++) {
-        shuffle_pixels[SHUFFLE_PIXELS + index] = SHUFFLE_SEAL[index];
-    }
+    memcpy(shuffle_pixels + SHUFFLE_PIXELS, SHUFFLE_SEAL, sizeof SHUFFLE_SEAL);
 }
 
 static bool shuffle_memory(void)
@@ -404,12 +401,7 @@ static bool shuffle_memory(void)
 
 static bool shuffle_sealed(void)
 {
-    for (int index = 0; index < SHUFFLE_SEAL_PIXELS; index++) {
-        if (shuffle_pixels[SHUFFLE_PIXELS + index] != SHUFFLE_SEAL[index]) {
-            return false;
-        }
-    }
-    return true;
+    return memcmp(shuffle_pixels + SHUFFLE_PIXELS, SHUFFLE_SEAL, sizeof SHUFFLE_SEAL) == 0;
 }
 
 static Image shuffle_image(void)

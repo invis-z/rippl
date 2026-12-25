@@ -1,6 +1,7 @@
 #include "library/segment_store.h"
 
 #include <stddef.h>
+#include <string.h>
 
 #include "core/bytes.h"
 #include "core/crc32.h"
@@ -37,9 +38,7 @@ void segment_store_path(uint8_t pool, uint16_t number, char *path)
     }
     length += PATH_DIGITS;
     const char suffix[] = ".BIN";
-    for (uint32_t index = 0; index < sizeof suffix; index++) {
-        path[length + index] = suffix[index];
-    }
+    memcpy(path + length, suffix, sizeof suffix);
 }
 
 static uint16_t *next_of(SegmentStore *store, uint8_t pool, uint16_t number)
@@ -96,9 +95,7 @@ static void set_used(SegmentStore *store, uint32_t index)
 
 static void clear_used(SegmentStore *store)
 {
-    for (uint32_t index = 0; index < sizeof store->used; index++) {
-        store->used[index] = 0;
-    }
+    memset(store->used, 0, sizeof store->used);
 }
 
 static bool mark_chain(SegmentStore *store, const SegmentStream *stream, const uint16_t *reserved,
@@ -446,9 +443,7 @@ static bool newer(uint32_t left, uint32_t right)
 
 static void share_all(SegmentStore *store)
 {
-    for (int index = 0; index < SEGMENT_STREAM_COUNT; index++) {
-        store->shared[index] = true;
-    }
+    memset(store->shared, true, sizeof store->shared);
 }
 
 static bool load_slot(SegmentStore *store, uint8_t slot)

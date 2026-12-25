@@ -1,4 +1,5 @@
 #include <stddef.h>
+#include <string.h>
 
 #include "image/cover_image.h"
 #include "image/inflate.h"
@@ -142,9 +143,7 @@ static uint32_t pass_extent(uint32_t size, uint32_t start, uint32_t step)
 
 static void clear_row(uint8_t *row, uint32_t length)
 {
-    for (uint32_t index = 0; index < length; index++) {
-        row[index] = 0;
-    }
+    memset(row, 0, length);
 }
 
 static void start_pass(PngRows *rows)

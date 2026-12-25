@@ -370,9 +370,7 @@ const char *equalizer_screen_summary(const void *context)
         length++;
     }
     length = utf8_complete_length(choice->preset_name, length);
-    for (size_t index = 0; index < length; index++) {
-        summary[index] = choice->preset_name[index];
-    }
+    memcpy(summary, choice->preset_name, length);
     summary[length] = '\0';
     return summary;
 }

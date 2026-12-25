@@ -1,5 +1,7 @@
 #include "device/bt_module.h"
 
+#include <string.h>
+
 enum {
     ADDRESS_SIZE = HAL_BLUETOOTH_ADDRESS_SIZE,
     SCAN_HEADER_SIZE = 4,
@@ -46,13 +48,9 @@ static void restart(BtModule *module, HalBluetoothState state, uint32_t now_ms)
     HalBluetoothDevice devices[HAL_BLUETOOTH_DEVICE_CAPACITY];
     uint8_t count = status->device_count;
     uint32_t last_event_ms = module->last_event_ms;
-    for (uint8_t index = 0; index < count; index++) {
-        devices[index] = status->devices[index];
-    }
+    memcpy(devices, status->devices, count * sizeof devices[0]);
     *module = (BtModule){.status = {.state = state, .link = link, .device_count = count}};
-    for (uint8_t index = 0; index < count; index++) {
-        status->devices[index] = devices[index];
-    }
+    memcpy(status->devices, devices, count * sizeof status->devices[0]);
     module->last_event_ms = last_event_ms;
     module->state_since_ms = now_ms;
     module->last_query_ms = now_ms;
@@ -157,16 +155,12 @@ static void copy_device(HalBluetoothDevice *device, const uint8_t *payload, uint
     if (length < ADDRESS_SIZE) {
         return;
     }
-    for (uint32_t index = 0; index < ADDRESS_SIZE; index++) {
-        device->address[index] = payload[index];
-    }
+    memcpy(device->address, payload, ADDRESS_SIZE);
     uint32_t name_length = length - ADDRESS_SIZE;
     if (name_length > HAL_BLUETOOTH_NAME_CAPACITY - 1) {
         name_length = HAL_BLUETOOTH_NAME_CAPACITY - 1;
     }
-    for (uint32_t index = 0; index < name_length; index++) {
-        device->name[index] = (char)payload[ADDRESS_SIZE + index];
-    }
+    memcpy(device->name, payload + ADDRESS_SIZE, name_length);
 }
 
 static void add_device(HalBluetoothStatus *status, const uint8_t *payload, uint32_t length)
@@ -180,9 +174,8 @@ static void add_device(HalBluetoothStatus *status, const uint8_t *payload, uint3
         return;
     }
     if (status->device_count == HAL_BLUETOOTH_DEVICE_CAPACITY) {
-        for (uint32_t index = 1; index < HAL_BLUETOOTH_DEVICE_CAPACITY; index++) {
-            status->devices[index - 1] = status->devices[index];
-        }
+        memmove(status->devices, status->devices + 1,
+                sizeof status->devices - sizeof status->devices[0]);
         status->device_count--;
         status->found_now = (uint8_t)(status->found_now >> 1);
     }
@@ -330,11 +323,8 @@ static void add_event(BtModule *module, char first, char second, uint32_t now_ms
 {
     HalBluetoothLink *link = &module->status.link;
     if (link->event_count == HAL_BLUETOOTH_EVENT_CAPACITY) {
-        for (uint32_t index = 1; index < HAL_BLUETOOTH_EVENT_CAPACITY; index++) {
-            link->events[index - 1][0] = link->events[index][0];
-            link->events[index - 1][1] = link->events[index][1];
-            link->gaps[index - 1] = link->gaps[index];
-        }
+        memmove(link->events, link->events + 1, sizeof link->events - sizeof link->events[0]);
+        memmove(link->gaps, link->gaps + 1, sizeof link->gaps - sizeof link->gaps[0]);
         link->event_count--;
     }
     uint32_t gap = (now_ms - module->last_event_ms) / 1000u;
@@ -423,9 +413,7 @@ static uint32_t parse_at(BtModule *module, uint32_t start, bool silent, uint32_t
 static void drop_front(BtModule *module, uint32_t count)
 {
     uint32_t kept = module->chunk_length - count;
-    for (uint32_t index = 0; index < kept; index++) {
-        module->chunk[index] = module->chunk[count + index];
-    }
+    memmove(module->chunk, module->chunk + count, kept);
     module->chunk_length = (uint8_t)kept;
 }
 
@@ -449,9 +437,7 @@ static void remember(HalBluetoothLink *link, uint8_t byte)
         link->recent[link->recent_length++] = byte;
         return;
     }
-    for (uint32_t index = 1; index < HAL_BLUETOOTH_RECENT_CAPACITY; index++) {
-        link->recent[index - 1] = link->recent[index];
-    }
+    memmove(link->recent, link->recent + 1, sizeof link->recent - sizeof link->recent[0]);
     link->recent[HAL_BLUETOOTH_RECENT_CAPACITY - 1] = byte;
 }
 
@@ -481,9 +467,7 @@ static bool address_command(BtModule *module, char letter, uint32_t now_ms, BtMo
     add_event(module, '>', letter, now_ms);
     *frame =
         (BtModuleFrame){.bytes = {'C', (uint8_t)letter, '0', '6'}, .length = ADDRESS_COMMAND_SIZE};
-    for (uint32_t index = 0; index < ADDRESS_SIZE; index++) {
-        frame->bytes[WORD_FRAME_SIZE + index] = module->target.address[index];
-    }
+    memcpy(frame->bytes + WORD_FRAME_SIZE, module->target.address, ADDRESS_SIZE);
     return true;
 }
 
