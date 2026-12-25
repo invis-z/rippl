@@ -8,6 +8,7 @@
 enum {
     ALAC_CONFIG_BYTES = 24,
     ALAC_MAX_COEFFICIENTS = 32,
+    ALAC_FRAME_HEAD_BYTES = 80,
     ALAC_READER_BYTES = 4096,
     ALAC_READER_PADDING = 8,
     ALAC_MAX_FRAME = 4608
@@ -48,6 +49,7 @@ typedef struct AlacDecoder {
 } AlacDecoder;
 
 bool alac_parse_config(const uint8_t *bytes, uint32_t length, AlacConfig *config);
+uint32_t alac_frame_order(const uint8_t *bytes, uint32_t length);
 void alac_start(AlacDecoder *decoder, AlacConfig config);
 AlacResult alac_decode_frame(AlacDecoder *decoder, FlacInput input, uint32_t offset,
                              uint32_t length);

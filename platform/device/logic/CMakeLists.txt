@@ -88,6 +88,7 @@ endif()
 
 set(RIPPL_DEVICE_LOGIC_SOURCES
     audio_engine.c
+    track_limits.c
     audio_math.c
     backlight.c
     battery_gauge.c

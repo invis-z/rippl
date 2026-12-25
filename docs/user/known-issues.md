@@ -28,7 +28,7 @@ Rippl is early firmware made by one person and tested on one player. Read this b
 - **Characters:** Latin (with Latin Extended-A, Romanian and Vietnamese), Greek, Cyrillic, Korean (the 2,350 common syllables), Simplified Chinese (GB 2312), common Traditional Chinese (Big5 level 1) and Japanese (JIS X 0208) draw. Rarer characters, emoji and other scripts show as `?`. Han characters shared with Japanese use their Chinese style.
 - **Covers:** a full card leaves new albums without art.
 - **Chapters** come from the `chpl` list only (up to 255 per file, to the second, without names).
-- **Equaliser load** has been measured only at 96 kHz 24-bit, with a 10-filter preset on white noise, the hardest case for FLAC: the second core was 82 % busy (16 % with the equaliser off).
+- **AAC above 48 kHz** hasn't been measured on the player.
 - **Gapless MP3** needs a LAME tag. After a seek, that track's silent end isn't trimmed.
 
 ## Display
@@ -54,4 +54,4 @@ Rippl is early firmware made by one person and tested on one player. Read this b
 
 - ReplayGain, playback speed, HE-AAC, APE and DSD.
 - Bluetooth pairing with a PIN or code; LDAC.
-- The equaliser for tracks at 176.4 kHz and above and in the DAC modes.
+- The equaliser [above the rates the second processor keeps up with](playback.md#where-it-works) and in the DAC modes.

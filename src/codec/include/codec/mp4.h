@@ -75,5 +75,6 @@ bool mp4_signature(const uint8_t *bytes);
 bool mp4_probe(FlacInput file, Mp4Track *track);
 bool mp4_stream_open(Mp4Stream *stream, FlacInput file, const Mp4Track *track, uint32_t sample,
                      uint32_t *first_sample);
+uint32_t mp4_alac_order(FlacInput file, const Mp4Track *track);
 FlacInput mp4_stream_input(Mp4Stream *stream);
 uint32_t mp4_record_length(const uint8_t *bytes);

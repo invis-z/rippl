@@ -231,7 +231,8 @@ static void follow_playback(uint32_t elapsed_ms)
                                                    .sample_rate = SAMPLE_RATE,
                                                    .bits_per_sample = SAMPLE_BITS,
                                                    .channels = 2,
-                                                   .bitrate_kbps = BITRATE_KBPS});
+                                                   .bitrate_kbps = BITRATE_KBPS,
+                                                   .equalized_rate = SAMPLE_RATE});
     }
     if (fake_hal_audio_seek_count() != seeks_seen) {
         seeks_seen = fake_hal_audio_seek_count();

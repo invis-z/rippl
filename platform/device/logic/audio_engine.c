@@ -2,6 +2,8 @@
 
 #include <stddef.h>
 
+#include "device/track_limits.h"
+
 enum {
     GAIN_SHIFT = 16,
     OUTPUT_BITS = 24,
@@ -12,27 +14,7 @@ enum {
     MILLISECONDS_PER_SECOND = 1000,
     CHUNK_FRAMES = 32,
     WORD_RUN = 4,
-    COMPRESSED_MAX_RATE = 384000,
-    COMPRESSED_WIDE_MAX_RATE = 96000,
-    NARROW_SAMPLE_BITS = 24,
     FRAMES_PER_PUMP = 4
-};
-
-#define ANY_RATE UINT32_MAX
-
-typedef struct DecodeLimit {
-    uint32_t highest_rate;
-    uint32_t highest_wide_rate;
-} DecodeLimit;
-
-static const DecodeLimit DECODE_LIMITS[] = {
-    [AUDIO_CODEC_FLAC] = {COMPRESSED_MAX_RATE, COMPRESSED_WIDE_MAX_RATE},
-    [AUDIO_CODEC_WAV] = {ANY_RATE, ANY_RATE},
-    [AUDIO_CODEC_MP3] = {ANY_RATE, ANY_RATE},
-    [AUDIO_CODEC_ALAC] = {COMPRESSED_MAX_RATE, COMPRESSED_WIDE_MAX_RATE},
-    [AUDIO_CODEC_AAC] = {ANY_RATE, ANY_RATE},
-    [AUDIO_CODEC_OPUS] = {ANY_RATE, ANY_RATE},
-    [AUDIO_CODEC_QOA] = {ANY_RATE, ANY_RATE},
 };
 
 static const uint32_t SUPPORTED_RATES[] = {32000,  44100,  48000,  88200, 96000,
@@ -96,14 +78,15 @@ static bool open_track(AudioEngine *engine, const char *path, uint32_t start_ms)
     FlacInfo info = track.stream;
     engine->decoding = true;
     uint32_t rate = track.play_rate != 0 ? track.play_rate : info.sample_rate;
-    DecodeLimit limit = DECODE_LIMITS[track.codec];
-    if (!rate_supported(rate) || rate > limit.highest_rate) {
+    TrackKind kind = {track.codec, info.bits_per_sample, track.long_prediction};
+    TrackKind narrow = {track.codec, 0, track.long_prediction};
+    if (!rate_supported(rate) || rate > track_highest_rate(narrow)) {
         close_file(engine);
         engine->refusal =
             (AudioRefusal){.problem = AUDIO_REFUSAL_RATE, .sample_rate = info.sample_rate};
         return false;
     }
-    if (info.bits_per_sample > NARROW_SAMPLE_BITS && rate > limit.highest_wide_rate) {
+    if (rate > track_highest_rate(kind)) {
         close_file(engine);
         engine->refusal = (AudioRefusal){.problem = AUDIO_REFUSAL_DEPTH,
                                          .sample_rate = info.sample_rate,

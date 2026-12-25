@@ -2,6 +2,7 @@
 #include <string.h>
 
 #include "check.h"
+#include "core/i18n.h"
 #include "default_theme.h"
 #include "equalizer_store.h"
 #include "fake_hal.h"
@@ -130,6 +131,31 @@ static void a_rejected_file_says_why(void)
     }
     CHECK(toast.visible);
     CHECK(strcmp("Line 1: gain over 12 dB", equalizer.notice) == 0);
+}
+
+static bool hint_is(HalAudioFormat format, bool wide, StringId hint)
+{
+    Screen *picker = open_files();
+    toast = (Toast){0};
+    equalizer.config.toast = &toast;
+    fake_hal_audio_set_format(format);
+    hal_audio_set_wide_equalizer(wide);
+    picker->enter(picker->context, START_MS);
+    return hint == STRING_COUNT ? !toast.visible
+                                : toast.visible && strcmp(toast.text, i18n_text(hint)) == 0;
+}
+
+static void the_picker_says_when_the_track_plays_without_it(void)
+{
+    HalAudioFormat format = {.sample_rate = 96000, .bits_per_sample = 24, .equalized_rate = 96000};
+    CHECK(hint_is(format, false, STRING_COUNT));
+    format.equalized_rate = 48000;
+    CHECK(hint_is(format, false, STR_SETTINGS_EQ_BYPASS_HINT));
+    format = (HalAudioFormat){.sample_rate = 48000, .bits_per_sample = 32, .equalized_rate = 48000};
+    CHECK(hint_is(format, false, STR_SETTINGS_EQ_WIDE_HINT));
+    CHECK(hint_is(format, true, STRING_COUNT));
+    format.equalized_rate = 0;
+    CHECK(hint_is(format, true, STR_SETTINGS_EQ_BYPASS_HINT));
 }
 
 static void entering_the_picker_does_not_rescan_the_card(void)
@@ -390,6 +416,7 @@ int main(void)
         TEST_CASE(the_settings_summary_uses_seven_characters_and_the_list_the_whole_name),
         TEST_CASE(opening_the_picker_finds_files_added_since_the_last_time),
         TEST_CASE(a_rejected_file_says_why),
+        TEST_CASE(the_picker_says_when_the_track_plays_without_it),
         TEST_CASE(entering_the_picker_does_not_rescan_the_card),
         TEST_CASE(choosing_a_valid_file_applies_and_saves_it),
         TEST_CASE(highlighting_a_file_previews_it),

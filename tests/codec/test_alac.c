@@ -448,6 +448,57 @@ static void unsupported_configs_are_refused(void)
     CHECK(!alac_parse_config(bytes, sizeof bytes, &config));
 }
 
+static void put_bits(uint8_t *bytes, uint32_t *at, uint32_t value, uint32_t count)
+{
+    for (uint32_t bit = count; bit-- > 0; (*at)++) {
+        bytes[*at / 8] = (uint8_t)(bytes[*at / 8] | (value >> bit & 1u) << (7 - *at % 8));
+    }
+}
+
+static uint32_t order_of_head(uint32_t tag, uint32_t header, uint32_t left, uint32_t right)
+{
+    uint8_t head[ALAC_FRAME_HEAD_BYTES] = {0};
+    uint32_t at = 0;
+    put_bits(head, &at, tag, 3);
+    put_bits(head, &at, 0, 16);
+    put_bits(head, &at, header, 4);
+    if ((header & 8u) != 0) {
+        put_bits(head, &at, 4000, 32);
+    }
+    put_bits(head, &at, 0x0201, 16);
+    put_bits(head, &at, 9, 8);
+    put_bits(head, &at, 4u << 5 | left, 8);
+    at += 16 * left;
+    if (tag == 1) {
+        put_bits(head, &at, 9, 8);
+        put_bits(head, &at, 4u << 5 | right, 8);
+    }
+    return alac_frame_order(head, sizeof head);
+}
+
+static void a_frame_tells_its_longest_prediction(void)
+{
+    CHECK_EQUAL(8u, order_of_head(1, 0, 8, 4));
+    CHECK_EQUAL(30u, order_of_head(1, 2, 4, 30));
+    CHECK_EQUAL(30u, order_of_head(1, 8, 30, 30));
+    CHECK_EQUAL(12u, order_of_head(0, 0, 12, 0));
+    CHECK_EQUAL(4u, order_of_head(1, 0, 31, 4));
+    CHECK_EQUAL(0u, order_of_head(1, 1, 30, 30));
+    CHECK_EQUAL(0u, order_of_head(7, 0, 30, 30));
+    uint8_t none = 0;
+    CHECK_EQUAL(0u, alac_frame_order(&none, 0));
+}
+
+static void an_ordinary_file_has_no_long_prediction(void)
+{
+    Buffer file = load("alac", "stereo_24_96k", "m4a");
+    Mp4Track track;
+    CHECK(mp4_probe(input_of(&file), &track));
+    uint32_t order = mp4_alac_order(input_of(&file), &track);
+    CHECK(order > 0 && order <= 8);
+    free(file.bytes);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -465,6 +516,8 @@ int main(void)
         TEST_CASE(unsupported_configs_are_refused),
         TEST_CASE(thirty_two_bit_stereo_decodes_exactly),
         TEST_CASE(a_32_bit_frame_without_shifted_bytes_is_refused),
+        TEST_CASE(a_frame_tells_its_longest_prediction),
+        TEST_CASE(an_ordinary_file_has_no_long_prediction),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

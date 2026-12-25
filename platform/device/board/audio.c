@@ -15,6 +15,7 @@
 #include "device/dma_loop.h"
 #include "device/flac_source.h"
 #include "device/mp3_probe.h"
+#include "device/track_limits.h"
 #include "device/wav_format.h"
 #include "dmac.h"
 #include "gfx/pool.h"
@@ -70,6 +71,7 @@ typedef struct TrackProbe {
     SourceKind kind;
     uint32_t rate;
     uint8_t bits;
+    bool long_prediction;
 } TrackProbe;
 
 static uint32_t music_ring[RING_WORDS] __attribute__((section(".buffer_ram")));
@@ -211,20 +213,21 @@ static TrackProbe probe_mp4(FlacInput input)
 {
     Mp4Track track;
     if (!mp4_probe(input, &track)) {
-        return (TrackProbe){SOURCE_UNKNOWN, 0, 0};
+        return (TrackProbe){SOURCE_UNKNOWN, 0, 0, false};
     }
     if (track.codec == MP4_CODEC_ALAC) {
-        return (TrackProbe){SOURCE_ALAC, track.sample_rate, track.bits_per_sample};
+        return (TrackProbe){SOURCE_ALAC, track.sample_rate, track.bits_per_sample,
+                            mp4_alac_order(input, &track) > ALAC_USUAL_ORDER};
     }
     bool aac = track.object_type == MP4_OBJECT_AAC_LC;
-    return (TrackProbe){aac ? SOURCE_AAC : SOURCE_UNKNOWN, aac ? track.sample_rate : 0, 0};
+    return (TrackProbe){aac ? SOURCE_AAC : SOURCE_UNKNOWN, aac ? track.sample_rate : 0, 0, false};
 }
 
 static TrackProbe probe_ogg(FlacInput input)
 {
     OggOpusInfo opus;
     bool found = ogg_opus_probe(input, &opus);
-    return (TrackProbe){found ? SOURCE_OPUS : SOURCE_UNKNOWN, found ? OGG_OPUS_RATE : 0, 0};
+    return (TrackProbe){found ? SOURCE_OPUS : SOURCE_UNKNOWN, found ? OGG_OPUS_RATE : 0, 0, false};
 }
 
 static TrackProbe probe_header(const uint8_t *magic, bool read)
@@ -234,18 +237,19 @@ static TrackProbe probe_header(const uint8_t *magic, bool read)
         uint32_t bits = ((uint32_t)(rate[2] & 1u) << 4 | (uint32_t)rate[3] >> 4) + 1u;
         return (TrackProbe){
             SOURCE_FLAC, (uint32_t)rate[0] << 12 | (uint32_t)rate[1] << 4 | (uint32_t)rate[2] >> 4,
-            (uint8_t)bits};
+            (uint8_t)bits, false};
     }
     if (tag_is(magic, "qoaf")) {
         return (TrackProbe){
             SOURCE_QOA, (uint32_t)magic[9] << 16 | (uint32_t)magic[10] << 8 | (uint32_t)magic[11],
-            0};
+            0, false};
     }
     if (tag_is(magic, "RIFF") && tag_is(magic + 8, "WAVE")) {
         bool format_first = tag_is(magic + WAV_FORMAT_OFFSET, "fmt ");
-        return (TrackProbe){SOURCE_WAV, format_first ? le32_at(magic + WAV_RATE_OFFSET) : 0, 0};
+        return (TrackProbe){SOURCE_WAV, format_first ? le32_at(magic + WAV_RATE_OFFSET) : 0, 0,
+                            false};
     }
-    return (TrackProbe){mp3_signature(magic) ? SOURCE_MP3 : SOURCE_UNKNOWN, 0, 0};
+    return (TrackProbe){mp3_signature(magic) ? SOURCE_MP3 : SOURCE_UNKNOWN, 0, 0, false};
 }
 
 static TrackProbe probe_input(FlacInput input)
@@ -284,7 +288,7 @@ static TrackProbe probe_path(const char *path)
 {
     HalFile open;
     if (path == NULL || !hal_file_open(&open, path)) {
-        return (TrackProbe){SOURCE_FLAC, 0, 0};
+        return (TrackProbe){SOURCE_FLAC, 0, 0, false};
     }
     TrackProbe probe =
         probe_input((FlacInput){.read = read_file, .context = &open, .size = open.size});
@@ -303,10 +307,30 @@ static Core1Program program_for(SourceKind kind)
     return kind == SOURCE_AAC ? CORE1_PROGRAM_AAC : CORE1_PROGRAM_FLAC;
 }
 
+static AudioCodec probed_codec(SourceKind kind)
+{
+    static const AudioCodec CODECS[] = {
+        [SOURCE_FLAC] = AUDIO_CODEC_FLAC, [SOURCE_WAV] = AUDIO_CODEC_WAV,
+        [SOURCE_MP3] = AUDIO_CODEC_MP3,   [SOURCE_ALAC] = AUDIO_CODEC_ALAC,
+        [SOURCE_AAC] = AUDIO_CODEC_AAC,   [SOURCE_OPUS] = AUDIO_CODEC_OPUS,
+        [SOURCE_QOA] = AUDIO_CODEC_QOA,   [SOURCE_UNKNOWN] = AUDIO_CODEC_FLAC,
+    };
+    return CODECS[kind];
+}
+
 static bool full_speed_probe(TrackProbe probe)
 {
     return probe.kind == SOURCE_ALAC ||
            (probe.kind == SOURCE_FLAC && probe.bits > WIDEST_LIGHT_BITS);
+}
+
+static Core1Track core1_track(TrackProbe probe)
+{
+    TrackKind kind = {probed_codec(probe.kind), probe.bits, probe.long_prediction};
+    return (Core1Track){.program = program_for(probe.kind),
+                        .rate = probe.rate,
+                        .equalized_rate = track_highest_equalized_rate(kind),
+                        .full_speed = full_speed_probe(probe)};
 }
 
 static AudioSource chosen_source(void)
@@ -348,14 +372,15 @@ static bool open_chosen(void *context, const char *path, uint32_t start_ms, Audi
     if (unknown_format) {
         return false;
     }
-    using_core1 =
-        board_core1_start_stream(program_for(source_kind), probe.rate, full_speed_probe(probe));
+    using_core1 = board_core1_start_stream(core1_track(probe));
     if (!using_core1) {
         return false;
     }
     AudioSource source = chosen_source();
     if (source_kind != SOURCE_FLAC) {
-        return source.open(source.context, path, start_ms, track);
+        bool opened = source.open(source.context, path, start_ms, track);
+        track->long_prediction = probe.long_prediction;
+        return opened;
     }
     core1_source.flac.decoder = pool_borrow(sizeof(FlacDecoder));
     bool opened =
@@ -610,7 +635,7 @@ static bool core1_restart_for(TrackProbe probe)
     if (probe.kind == SOURCE_UNKNOWN) {
         return false;
     }
-    return board_core1_needs_restart(program_for(probe.kind), probe.rate, full_speed_probe(probe));
+    return board_core1_needs_restart(core1_track(probe));
 }
 
 static void follow_queue(void)
@@ -943,6 +968,8 @@ static HalAudioFormat format_of(AudioTrackInfo track)
         .sample_rate = stream.sample_rate,
         .bits_per_sample = stream.bits_per_sample,
         .channels = stream.channels,
+        .equalized_rate = track_highest_equalized_rate(
+            (TrackKind){track.codec, stream.bits_per_sample, track.long_prediction}),
         .bitrate_kbps = average_kbps(track.audio_bytes, stream.total_samples, stream.sample_rate),
     };
 }

@@ -36,14 +36,17 @@ static bool too_wide(void)
            !hal_audio_wide_equalizer();
 }
 
-static bool above_equalizer_rate(void)
+static bool bypassed(void)
 {
-    return hal_audio_status().format.sample_rate > EQUALIZER_MAX_RATE || too_wide();
+    HalAudioFormat format = hal_audio_status().format;
+    return format.sample_rate > format.equalized_rate || too_wide();
 }
 
 static StringId bypass_hint(void)
 {
-    return too_wide() ? STR_SETTINGS_EQ_WIDE_HINT : STR_SETTINGS_EQ_BYPASS_HINT;
+    HalAudioFormat format = hal_audio_status().format;
+    return format.sample_rate <= format.equalized_rate ? STR_SETTINGS_EQ_WIDE_HINT
+                                                       : STR_SETTINGS_EQ_BYPASS_HINT;
 }
 
 static ScreenAction leave(const EqualizerConfig *config, ScreenAction action)
@@ -264,7 +267,7 @@ static void enter_picker(void *context, uint32_t now_ms)
     }
     list_view_select(&equalizer->list, selected, now_ms);
     equalizer->file_preview = selected >= EQUALIZER_PRESET_FILE ? selected : -1;
-    if (above_equalizer_rate()) {
+    if (bypassed()) {
         toast_show(equalizer->config.toast, i18n_text(bypass_hint()), now_ms);
     }
 }

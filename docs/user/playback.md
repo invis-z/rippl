@@ -7,17 +7,18 @@ Now Playing, the queue, lyrics, the equaliser and the formats Rippl plays.
 | Format | Extension | Sample rates | Bit depth | Notes |
 |---|---|---|---|---|
 | FLAC | `.flac` | 8–384 kHz | up to 24-bit; 32-bit up to 96 kHz | Blocks up to 16,384 samples |
-| ALAC | `.m4a` | 8–384 kHz | up to 24-bit; 32-bit up to 96 kHz | Mono and stereo |
+| ALAC | `.m4a` | 8–96 kHz | up to 32-bit | Mono and stereo; files made with more than 8 prediction steps, which few encoders use, up to 48 kHz |
 | WAV | `.wav` | 8–384 kHz | up to 32-bit | 32-bit goes to the DAC whole |
 | MP3 | `.mp3` | 8–48 kHz | — | Gapless with a LAME tag |
-| AAC | `.m4a` | 8–48 kHz | — | AAC-LC, mono and stereo; HE-AAC is refused |
+| AAC | `.m4a` | 8–96 kHz | — | AAC-LC, mono and stereo; HE-AAC is refused |
 | Opus | `.opus` | 48 kHz | — | Mono and stereo, packets up to 60 ms |
 | QOA | `.qoa` | 8–48 kHz | 16-bit | Names come from the path; QOA has no tags |
 
 - Files at 8–24 kHz are raised with a 64-tap filter: 8 and 16 kHz to 32 kHz, 11.025, 12, 22.05 and 24 kHz to 44.1 or 48 kHz, each 2 or 4 times. 32 kHz plays natively.
 - `.m4b` audiobooks play as AAC or ALAC, with chapters ([audiobooks and podcasts](audiobooks-podcasts.md)).
 - APE, WMA, DSF, DFF and Ogg Vorbis appear in the library but don't play; Rippl says so. WebM isn't supported: `ffmpeg -i in.webm -c copy out.opus` turns WebM with Opus audio into a file Rippl plays.
-- AAC, Opus, 32-bit FLAC and ALAC, and FLAC and ALAC above 96 kHz run the second processor at full speed, which may cost some battery.
+- The limits are what the second processor can decode of the heaviest files at each rate; Rippl says so when it can't play a file.
+- ALAC, AAC, Opus, 32-bit FLAC and FLAC above 96 kHz run the second processor at full speed, which may cost some battery.
 
 Playback is gapless. MP3 needs the LAME tag that LAME and ffmpeg write; without one a short gap remains.
 
@@ -66,4 +67,15 @@ A preset's filters are designed for one sample rate. Played at another rate, the
 - Tracks at 8–24 kHz are equalised at their own rate before they're raised.
 - Fits are kept in `/.rippl/equaliser`; deleting the folder only means the presets are fitted again. [Tide](tide.md) fits them on a computer when it syncs the card.
 
-The player remembers the preset by file name. It applies to Bluetooth too. It's off for 176.4 kHz and above and in USB DAC mode, and for 32-bit tracks unless **EQ on 32-bit tracks** in Settings → Sound is on. Then a 32-bit track is rounded to 24 bits while a preset plays; with the equaliser off it keeps all 32. Turning it on mid-track restarts the second processor, so the music pauses for a moment.
+### Where it works
+
+With ten filters of the heaviest kind, the second processor keeps up to these rates. Above them a track plays without the equaliser, and the equaliser screen says so.
+
+| Tracks | Equaliser up to |
+|---|---|
+| FLAC up to 24-bit, WAV | 96 kHz |
+| MP3, Opus, QOA | every rate |
+| 32-bit FLAC, ALAC, AAC | 48 kHz |
+| ALAC with more than 8 prediction steps | off |
+
+The player remembers the preset by file name. It applies to Bluetooth too. It's off in USB DAC mode, and for 32-bit tracks unless **EQ on 32-bit tracks** in Settings → Sound is on. Then a 32-bit track is rounded to 24 bits while a preset plays; with the equaliser off it keeps all 32. Turning it on mid-track restarts the second processor, so the music pauses for a moment.

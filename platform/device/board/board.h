@@ -61,10 +61,17 @@ typedef enum Core1Program {
     CORE1_PROGRAM_FIT
 } Core1Program;
 
-bool board_core1_needs_restart(Core1Program program, uint32_t rate, bool full_speed);
+typedef struct Core1Track {
+    Core1Program program;
+    uint32_t rate;
+    uint32_t equalized_rate;
+    bool full_speed;
+} Core1Track;
+
+bool board_core1_needs_restart(Core1Track track);
 bool board_core1_equalizer_waits(void);
 bool board_core1_equalizer_shapes(void);
-bool board_core1_start_stream(Core1Program program, uint32_t rate, bool full_speed);
+bool board_core1_start_stream(Core1Track track);
 void board_core1_set_equalizer(const EqualizerCurve *curve);
 void board_core1_set_wide_equalizer(bool wide);
 bool board_core1_wide_equalizer(void);

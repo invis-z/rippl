@@ -48,6 +48,7 @@ typedef struct AudioTrackInfo {
     uint32_t play_rate;
     uint32_t audio_bytes;
     AudioCodec codec;
+    bool long_prediction;
 } AudioTrackInfo;
 
 typedef struct AudioSource {

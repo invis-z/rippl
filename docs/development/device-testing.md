@@ -76,15 +76,25 @@ A time too long for its digits shows as all nines.
 
 The core 1 load, the second number after `L`, is a share of core 1's current clock. Core 1 runs at 200 MHz for ALAC, AAC and Opus, for FLAC above 96 kHz or above 24 bits, for rates it raises (8–24 kHz) and while the equaliser is on; otherwise at 100 MHz.
 
-Measured on 60 s of stereo white noise encoded with 32nd-order prediction, the heaviest FLAC decoding:
+Measured with the [load test](#load-test) on the heaviest files it has, as the highest load of 200 MHz without the equaliser and with ten of the heaviest filters:
 
-| Track | Equaliser | Core 1 load | Core 1 clock |
-|---|---|---|---|
-| 96 kHz 24-bit | Off | 16 % | 100 MHz |
-| 96 kHz 24-bit | 10 filters | 82 % | 200 MHz |
-| 192 kHz 24-bit | Off | 33 % | 200 MHz |
+| Track | Off | On |
+|---|---|---|
+| FLAC 24-bit, 48 kHz | 9 % | 44 % |
+| FLAC 24-bit, 96 kHz | 16 % | 75 % |
+| FLAC 24-bit, 384 kHz | 88 % | — |
+| FLAC 32-bit, 24 kHz | 83 % | 91 % |
+| FLAC 32-bit, 48 kHz | 55 % | 82 % |
+| FLAC 32-bit, 96 kHz | 97 % | too much |
+| ALAC, 48 kHz | 46 % | 75 % |
+| ALAC, 96 kHz | 83 % | too much |
+| ALAC with 30 steps, 48 kHz | 88 % | too much |
+| WAV 32-bit, 96 kHz | 7 % | 65 % |
+| MP3, 24 kHz | 67 % | 82 % |
+| AAC, 24 kHz | 58 % | 72 % |
+| Opus, 2.5 ms packets | 73 % | 99 % |
 
-The equaliser is off above 96 kHz: at 192 kHz a 10-filter preset didn't keep up.
+`track_limits.c` sets how far each format plays, and with the equaliser, from these. AAC above 48 kHz wasn't measured; its limit with the equaliser is worked out from 48 kHz.
 
 ### Load test
 
@@ -93,6 +103,8 @@ The load test page, a [web build](building.md#tide-for-the-web) of its own, play
 1. Put the files in one folder on the card, named as `load-test/load_test.js` lists them, and the three `Worst … kHz.txt` presets in `EQ`.
 2. Connect the player and leave it on its own screens, not in Storage or DAC. Open `build/web/load-test/index.html` in Chrome or Edge.
 3. Press **Test** and choose the player. **Save results** writes a CSV.
+
+Above the limits in `track_limits.c` a file won't play, or plays without the equaliser and passes; raise them there to test further.
 
 The EQ preset and **EQ on 32-bit tracks** go back to their settings at the end. What was playing before doesn't. If the cable comes out during a test, restart the player to get its own EQ back.
 

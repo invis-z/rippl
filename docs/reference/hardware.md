@@ -21,7 +21,7 @@ A map of the Echo Mini hardware Rippl drives, for reading `platform/device`. Mos
 |---|---|---|
 | `0x03000000`–`0x03004000` | 16 KB | Core 0 stack |
 | `0x03004000`–`0x03050000` | 304 KB | `DATA_RAM`: state (`.bss` and `.noinit`), DMA and UI buffers (audio ring, display strips, cover scratch, theme assets), the active language pack (16 KB) and every constant (`.rodata`: tables, strings, small fonts). One pool: each part takes what it needs and the rest is free |
-| `0x03050000`–`0x030A0000` | 320 KB | All permanent Core 0 code, then the shared pool in what is left (259 blocks of 512 bytes) |
+| `0x03050000`–`0x030A0000` | 320 KB | All permanent Core 0 code, then the shared pool in what is left (258 blocks of 512 bytes) |
 | `0x01000000`–`0x0105FFFF` | 384 KB | Core 1 RAM; rescan scratch while playback is stopped |
 
 ### Two banks of Core 0 RAM

@@ -6,6 +6,7 @@
 #include "core/bytes.h"
 
 enum {
+    ORDER_LOOKS = 8,
     TYPE_FTYP = 0x66747970,
     TYPE_MOOV = 0x6D6F6F76,
     TYPE_TRAK = 0x7472616B,
@@ -749,6 +750,29 @@ bool mp4_stream_open(Mp4Stream *stream, FlacInput file, const Mp4Track *track, u
     }
     stream->size = (uint32_t)size;
     return seek_frame(stream, frame);
+}
+
+uint32_t mp4_alac_order(FlacInput file, const Mp4Track *track)
+{
+    Mp4Stream stream = {.track = *track, .file = file};
+    cache_start(&stream.sizes, track->sizes);
+    cache_start(&stream.chunks, track->chunks);
+    cache_start(&stream.offsets, track->offsets);
+    uint32_t highest = 0;
+    for (uint32_t look = 0; look < ORDER_LOOKS && look < track->frames; look++) {
+        uint8_t head[ALAC_FRAME_HEAD_BYTES];
+        uint32_t frame = (uint32_t)((uint64_t)track->frames * look / ORDER_LOOKS);
+        if (!seek_frame(&stream, frame)) {
+            return highest;
+        }
+        uint32_t length = smaller(stream.frame_bytes, sizeof head);
+        if (!read_at(file, stream.file_offset, head, length)) {
+            return highest;
+        }
+        uint32_t order = alac_frame_order(head, length);
+        highest = order > highest ? order : highest;
+    }
+    return highest;
 }
 
 static void length_bytes(uint32_t value, uint32_t from, uint8_t *out, uint32_t count)

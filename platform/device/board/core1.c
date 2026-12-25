@@ -31,6 +31,7 @@ enum {
     OPUS_PROGRAM_OFFSET = 0x0D8000,
     FIT_PROGRAM_OFFSET = 0x0F9000,
     FIT_TIMEOUT_MS = 600000,
+    LIGHT_MAX_RATE = 96000,
     PROGRAM_MAGIC = 0x4D314352,
     STAGING_SECTORS = STAGING_WORDS * WORD_BYTES / SECTOR_BYTES
 };
@@ -40,9 +41,8 @@ static bool accel_known;
 static uint32_t accel_classes;
 
 static HalCore1Accel run_accel_test(void);
-static Core1Program streaming_program;
+static Core1Track streaming_track;
 static uint32_t streaming_divider;
-static uint32_t streaming_rate;
 static EqualizerCurve equalizer_curve;
 static bool wide_equalizer;
 static uint32_t equalizer_version;
@@ -154,22 +154,21 @@ bool board_core1_equalizer_shapes(void)
     return equalizer_curve_shapes(&equalizer_curve);
 }
 
-static bool equalizing(uint32_t rate)
+static bool equalizing(Core1Track track)
 {
-    return rate <= EQUALIZER_MAX_RATE && board_core1_equalizer_shapes();
+    return track.rate <= track.equalized_rate && board_core1_equalizer_shapes();
 }
 
-static bool hi_res(Core1Program program, uint32_t rate)
+static bool hi_res(Core1Track track)
 {
-    return program == CORE1_PROGRAM_FLAC && rate > EQUALIZER_MAX_RATE;
+    return track.program == CORE1_PROGRAM_FLAC && track.rate > LIGHT_MAX_RATE;
 }
 
-static uint32_t stream_divider(Core1Program program, uint32_t rate, bool full_speed,
-                               uint32_t pll_mhz)
+static uint32_t stream_divider(Core1Track track, uint32_t pll_mhz)
 {
-    bool heavy = program == CORE1_PROGRAM_AAC || program == CORE1_PROGRAM_OPUS ||
-                 equalizing(rate) || hi_res(program, rate) || upsampler_factor(rate) > 1 ||
-                 full_speed;
+    bool heavy = track.program == CORE1_PROGRAM_AAC || track.program == CORE1_PROGRAM_OPUS ||
+                 equalizing(track) || hi_res(track) || upsampler_factor(track.rate) > 1 ||
+                 track.full_speed;
     return heavy && pll_mhz <= FULL_SPEED_MHZ ? 1 : core1_divider_for(pll_mhz);
 }
 
@@ -202,7 +201,8 @@ static void share_equalizer(uint32_t rate, bool enabled)
 static void share_again(void)
 {
     if (streaming) {
-        share_equalizer(streaming_rate, equalizing(streaming_rate) && streaming_divider == 1);
+        share_equalizer(streaming_track.rate,
+                        equalizing(streaming_track) && streaming_divider == 1);
     }
 }
 
@@ -244,31 +244,31 @@ void board_core1_follow_savings(void)
     }
 }
 
-bool board_core1_needs_restart(Core1Program program, uint32_t rate, bool full_speed)
+bool board_core1_needs_restart(Core1Track track)
 {
-    return streaming &&
-           (streaming_program != program ||
-            streaming_divider != stream_divider(program, rate, full_speed, hal_system_clock_mhz()));
+    return streaming && (streaming_track.program != track.program ||
+                         streaming_divider != stream_divider(track, hal_system_clock_mhz()));
 }
 
 bool board_core1_equalizer_waits(void)
 {
     volatile Core1EqualizerShare *share =
         (volatile Core1EqualizerShare *)(uintptr_t)CORE1_SHARED_EQUALIZER;
-    return streaming && equalizing(streaming_rate) && share->enabled == 0 &&
+    return streaming && equalizing(streaming_track) && share->enabled == 0 &&
            (wide_equalizer || core1_region().control->bits_per_sample <= EQUALIZER_MAX_BITS);
 }
 
-bool board_core1_start_stream(Core1Program program, uint32_t rate, bool full_speed)
+bool board_core1_start_stream(Core1Track track)
 {
-    if (streaming && !board_core1_needs_restart(program, rate, full_speed)) {
-        streaming_rate = rate;
-        share_equalizer(rate, equalizing(rate) && streaming_divider == 1);
+    if (streaming && !board_core1_needs_restart(track)) {
+        streaming_track = track;
+        share_equalizer(track.rate, equalizing(track) && streaming_divider == 1);
         return true;
     }
     board_core1_stop();
     core1_region().control->generation = 0;
-    if (program == CORE1_PROGRAM_FLAC && !accel_known && hal_system_clock_mhz() >= LOWEST_PLL_MHZ) {
+    if (track.program == CORE1_PROGRAM_FLAC && !accel_known &&
+        hal_system_clock_mhz() >= LOWEST_PLL_MHZ) {
         (void)run_accel_test();
     }
     uint32_t pll_mhz = hal_system_clock_mhz();
@@ -276,15 +276,15 @@ bool board_core1_start_stream(Core1Program program, uint32_t rate, bool full_spe
         return false;
     }
     board_start_record_step(HAL_START_STEP_CORE1_START);
-    uint32_t divider = stream_divider(program, rate, full_speed, pll_mhz);
+    uint32_t divider = stream_divider(track, pll_mhz);
     Core1Result result = core1_power_up(&BUS, pll_mhz, divider);
     if (result == CORE1_OK) {
-        result = place_program(program);
+        result = place_program(track.program);
     }
     if (result == CORE1_OK) {
         register_write(CORE1_SHARED_COMMAND, CORE1_COMMAND_STREAM);
         register_write(CORE1_SHARED_ACCEL_CLASSES, accel_classes);
-        share_equalizer(rate, equalizing(rate) && divider == 1);
+        share_equalizer(track.rate, equalizing(track) && divider == 1);
         share_sleep();
         result = core1_run(&BUS, REPLY_TIMEOUT_MS);
     }
@@ -294,9 +294,8 @@ bool board_core1_start_stream(Core1Program program, uint32_t rate, bool full_spe
         return false;
     }
     streaming = true;
-    streaming_program = program;
+    streaming_track = track;
     streaming_divider = divider;
-    streaming_rate = rate;
     return true;
 }
 

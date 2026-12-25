@@ -69,6 +69,7 @@ typedef struct HalAudioFormat {
     uint8_t bits_per_sample;
     uint8_t channels;
     uint32_t bitrate_kbps;
+    uint32_t equalized_rate;
 } HalAudioFormat;
 
 typedef struct HalAudioStatus {

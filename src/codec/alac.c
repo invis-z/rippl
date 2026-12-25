@@ -76,6 +76,35 @@ bool alac_parse_config(const uint8_t *bytes, uint32_t length, AlacConfig *config
            config->sample_rate > 0 && config->kb <= MAX_KB;
 }
 
+static uint32_t bits_from(const uint8_t *bytes, uint32_t length, uint32_t at, uint32_t count)
+{
+    uint32_t value = 0;
+    for (uint32_t bit = at; bit < at + count; bit++) {
+        uint32_t byte = bit / BYTE_BITS < length ? bytes[bit / BYTE_BITS] : 0;
+        value = value << 1 | (byte >> (BYTE_BITS - 1 - bit % BYTE_BITS) & 1u);
+    }
+    return value;
+}
+
+uint32_t alac_frame_order(const uint8_t *bytes, uint32_t length)
+{
+    uint32_t tag = bits_from(bytes, length, 0, ELEMENT_TAG_BITS);
+    uint32_t at = ELEMENT_TAG_BITS + INSTANCE_BITS + UNUSED_BITS;
+    uint32_t header = bits_from(bytes, length, at, HEADER_BITS);
+    if (tag > ELEMENT_PAIR || (header & ESCAPE_FLAG) != 0) {
+        return 0;
+    }
+    at += HEADER_BITS + 2 * BYTE_BITS;
+    at += (header & PARTIAL_FLAG) != 0 ? WORD_BITS : 0;
+    uint32_t highest = 0;
+    for (uint32_t channel = 0; channel <= tag; channel++) {
+        uint32_t order = bits_from(bytes, length, at + BYTE_BITS, BYTE_BITS) & ORDER_MASK;
+        highest = order != SHORTCUT_ORDER && order > highest ? order : highest;
+        at += 2 * BYTE_BITS + order * COEFFICIENT_BITS;
+    }
+    return highest;
+}
+
 void alac_start(AlacDecoder *decoder, AlacConfig config)
 {
     decoder->config = config;

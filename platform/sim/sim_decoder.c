@@ -1,5 +1,7 @@
 #include "sim_decoder.h"
 
+#include "dsp/equalizer.h"
+
 #include <stddef.h>
 #include <string.h>
 #include <strings.h>
@@ -359,6 +361,7 @@ HalAudioFormat sim_decoder_format(const SimDecoder *decoder)
         .sample_rate = decoder->sample_rate,
         .bits_per_sample = (uint8_t)decoder->bits_per_sample,
         .channels = (uint8_t)decoder->channels,
+        .equalized_rate = EQUALIZER_MAX_RATE,
         .bitrate_kbps = average_kbps((uint32_t)decoder->audio_bytes,
                                      (uint32_t)decoder->total_frames, decoder->sample_rate),
     };

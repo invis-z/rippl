@@ -5,6 +5,7 @@
 #include "check.h"
 #include "device/audio_engine.h"
 #include "device/flac_source.h"
+#include "device/track_limits.h"
 
 enum {
     RING_FRAMES = 8192,
@@ -148,6 +149,7 @@ typedef struct ScriptedSource {
     uint32_t play_rate;
     uint8_t bits;
     AudioCodec codec;
+    bool long_prediction;
 } ScriptedSource;
 
 static ScriptedSource scripted;
@@ -162,7 +164,8 @@ static bool scripted_open(void *context, const char *path, uint32_t start_ms, Au
     *track = (AudioTrackInfo){
         .stream = {.sample_rate = rate, .channels = 2, .bits_per_sample = bits, .max_block = 16},
         .play_rate = source_state->play_rate,
-        .codec = source_state->codec};
+        .codec = source_state->codec,
+        .long_prediction = source_state->long_prediction};
     return true;
 }
 
@@ -590,18 +593,43 @@ static bool scripted_depth_plays(AudioCodec codec, uint32_t rate, uint8_t bits)
     return audio_engine_play(&engine, "scripted", 0, 1);
 }
 
-static void compressed_samples_wider_than_24_bits_are_refused_above_96_khz(void)
+static void a_32_bit_flac_plays_up_to_96_khz(void)
 {
-    CHECK(scripted_depth_plays(AUDIO_CODEC_FLAC, 88200, 32));
-    CHECK(scripted_depth_plays(AUDIO_CODEC_ALAC, 96000, 32));
+    CHECK(scripted_depth_plays(AUDIO_CODEC_FLAC, 96000, 32));
     CHECK(scripted_depth_plays(AUDIO_CODEC_FLAC, 192000, 24));
-    CHECK(scripted_depth_plays(AUDIO_CODEC_WAV, 192000, 32));
-    CHECK(!scripted_depth_plays(AUDIO_CODEC_ALAC, 176400, 32));
-    CHECK(!scripted_depth_plays(AUDIO_CODEC_FLAC, 192000, 32));
+    CHECK(!scripted_depth_plays(AUDIO_CODEC_FLAC, 176400, 32));
     AudioRefusal refusal = audio_engine_refusal(&engine);
     CHECK_EQUAL(AUDIO_REFUSAL_DEPTH, refusal.problem);
-    CHECK_EQUAL(192000u, refusal.sample_rate);
+    CHECK_EQUAL(176400u, refusal.sample_rate);
     CHECK_EQUAL(32u, refusal.bits);
+}
+
+static void alac_plays_up_to_96_khz_or_48_with_long_prediction(void)
+{
+    CHECK(scripted_depth_plays(AUDIO_CODEC_ALAC, 96000, 24));
+    CHECK(scripted_depth_plays(AUDIO_CODEC_ALAC, 96000, 32));
+    CHECK(!scripted_depth_plays(AUDIO_CODEC_ALAC, 176400, 16));
+    CHECK_EQUAL(AUDIO_REFUSAL_RATE, audio_engine_refusal(&engine).problem);
+    start_scripted_engine(0, 1);
+    scripted.codec = AUDIO_CODEC_ALAC;
+    scripted.bits = 24;
+    scripted.long_prediction = true;
+    scripted.rate = 48000;
+    CHECK(audio_engine_play(&engine, "scripted", 0, 1));
+    scripted.rate = 88200;
+    CHECK(!audio_engine_play(&engine, "scripted", 0, 1));
+    CHECK_EQUAL(AUDIO_REFUSAL_RATE, audio_engine_refusal(&engine).problem);
+}
+
+static void the_equalizer_reaches_as_far_as_each_format_keeps_up(void)
+{
+    CHECK_EQUAL(96000u, track_highest_equalized_rate((TrackKind){AUDIO_CODEC_FLAC, 24, false}));
+    CHECK_EQUAL(48000u, track_highest_equalized_rate((TrackKind){AUDIO_CODEC_FLAC, 32, false}));
+    CHECK_EQUAL(96000u, track_highest_equalized_rate((TrackKind){AUDIO_CODEC_WAV, 32, false}));
+    CHECK_EQUAL(48000u, track_highest_equalized_rate((TrackKind){AUDIO_CODEC_ALAC, 24, false}));
+    CHECK_EQUAL(0u, track_highest_equalized_rate((TrackKind){AUDIO_CODEC_ALAC, 24, true}));
+    CHECK_EQUAL(48000u, track_highest_equalized_rate((TrackKind){AUDIO_CODEC_AAC, 0, false}));
+    CHECK_EQUAL(96000u, track_highest_equalized_rate((TrackKind){AUDIO_CODEC_QOA, 16, false}));
 }
 
 static void wav_plays_at_352_8_and_384_khz(void)
@@ -613,17 +641,12 @@ static void wav_plays_at_352_8_and_384_khz(void)
     CHECK(scripted_depth_plays(AUDIO_CODEC_WAV, 384000, 24));
 }
 
-static void flac_and_alac_play_up_to_384_khz_with_24_bits(void)
+static void flac_plays_up_to_384_khz_with_24_bits(void)
 {
     CHECK(scripted_depth_plays(AUDIO_CODEC_FLAC, 352800, 24));
     CHECK_EQUAL(352800u, audio_engine_rate(&engine));
-    CHECK(scripted_depth_plays(AUDIO_CODEC_ALAC, 352800, 24));
     CHECK(scripted_depth_plays(AUDIO_CODEC_FLAC, 384000, 24));
     CHECK_EQUAL(384000u, audio_engine_rate(&engine));
-    CHECK(scripted_depth_plays(AUDIO_CODEC_ALAC, 384000, 16));
-    CHECK(!scripted_depth_plays(AUDIO_CODEC_FLAC, 384000, 32));
-    CHECK_EQUAL(AUDIO_REFUSAL_DEPTH, audio_engine_refusal(&engine).problem);
-    CHECK_EQUAL(32u, audio_engine_refusal(&engine).bits);
 }
 
 static void a_missing_file_is_refused(void)
@@ -860,9 +883,11 @@ int main(void)
         TEST_CASE(an_unsupported_rate_is_refused),
         TEST_CASE(rates_up_to_384_khz_play_and_higher_ones_are_refused),
         TEST_CASE(a_queued_track_at_an_unsupported_rate_is_refused_with_its_rate),
-        TEST_CASE(compressed_samples_wider_than_24_bits_are_refused_above_96_khz),
+        TEST_CASE(a_32_bit_flac_plays_up_to_96_khz),
+        TEST_CASE(alac_plays_up_to_96_khz_or_48_with_long_prediction),
+        TEST_CASE(the_equalizer_reaches_as_far_as_each_format_keeps_up),
         TEST_CASE(wav_plays_at_352_8_and_384_khz),
-        TEST_CASE(flac_and_alac_play_up_to_384_khz_with_24_bits),
+        TEST_CASE(flac_plays_up_to_384_khz_with_24_bits),
         TEST_CASE(a_missing_file_is_refused),
         TEST_CASE(the_ring_never_runs_ahead_of_the_dma_by_more_than_its_size),
     };
