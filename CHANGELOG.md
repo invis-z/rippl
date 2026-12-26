@@ -72,5 +72,6 @@ The first Rippl release.
 
 - USB connects cleanly after a restart that left the USB controller running: the player disconnects it first.
 - FLAC files starting with an ID3 tag play.
+- Jumping in a damaged FLAC file no longer reads it to the end, which could freeze the player. From EchoPod 0.16.0.
 - Corrupt FLAC and library files can no longer overflow the decoder or reader.
 - The big scroll letter is drawn sharp from a 64 px font.
