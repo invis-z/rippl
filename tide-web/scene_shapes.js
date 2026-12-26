@@ -212,6 +212,15 @@
     { title: "Words", icon: "text_fields", code: 'text("Words", body, x + 20, y + 20, 130, 22, left, #ffffff)' },
     { title: "Progress bar", icon: "linear_scale", code: "bar(x + 10, y + 130, 150, 3, #404048, #ffffff, #ffaa40)" },
     { title: "Times", icon: "timer", code: "times(small, x + 10, y + 136, 150, 16, #c0c0c8, #c0c0c8)" },
+    {
+      title: "Loudness bars",
+      icon: "graphic_eq",
+      code:
+        "repeat stick from 0 to 6 {\n" +
+        "    let tall = playing ? 4 + loudness(5 - stick) * 28 / 255 : 4\n" +
+        "    rounded(x + 40 + stick * 9, y + 60 - tall / 2, 5, tall, 2, #ff6a3d)\n" +
+        "}",
+    },
     { title: "Icon", icon: "play_arrow", code: "icon(play, x + 60, y + 60, 18, 18, #ffffff)" },
   ];
 

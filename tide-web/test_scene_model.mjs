@@ -8,6 +8,7 @@ const require = createRequire(import.meta.url);
 const root = new URL("../", import.meta.url).pathname;
 const { Preview } = require("./preview_host.js");
 const Scene = require("./scene_model.js");
+const { following, followIn, started, stopped, pausedIn } = require("./scene_follow.js");
 const { insertAfter } = require("./scene_edit.js");
 const { TEMPLATES } = require("./scene_shapes.js");
 const factory = require(process.env.RIPPL_PREVIEW_JS);
@@ -201,6 +202,36 @@ test("pasted shapes bring what they need, and a group of their own", () => {
   assert.equal(again.scene.groupOf(1).name, "Head 2");
 });
 
+test("following the music is written as a script would, and read back", () => {
+  const cases = [
+    ["30", "loudness", 26, "30 + loudness(0) * 26 / 255"],
+    ["x + 20", "position", 30, "x + 20 + progress(30)"],
+    ["a ? 1 : 2", "volume", 9, "(a ? 1 : 2) + volume_width(9)"],
+    ["0", "turning", 3, "tick * 3"],
+    ["4 + loudness(0) * 26 / 255", "playing", 5, "playing ? 9 : 4"],
+    ["x + 4", "playing", 5, "x + 4 + (playing ? 5 : 0)"],
+  ];
+  for (const [code, key, amount, wanted] of cases) {
+    assert.equal(following(code, key, amount), wanted);
+    const { key: found, amount: much } = followIn(wanted);
+    assert.deepEqual([found, much], [key, amount]);
+  }
+  const plain = ["x + 20 + progress(30)", "tick * 3", "4 + loudness(0) * 26 / 255", "playing ? 30 : 4"];
+  assert.deepEqual(plain.map(stopped), ["x + 20", "0", "30", "30"]);
+  assert.equal(started("30", "loudness"), "4 + loudness(0) * 26 / 255");
+  assert.deepEqual(["progress(w)", "loudness(1) * 9 / 255", "12", "a +"].map(followIn), [null, null, null, null]);
+  assert.deepEqual([pausedIn("playing ? #ff0000 : INK"), pausedIn("INK")], [{ playing: "#ff0000" }, null]);
+});
+
+test("a shape that follows the music still moves and tells its numbers", () => {
+  const [first] = packed("now_playing_scene", ["rect(x + 20, y + 30, 40, 4 + progress(100), #ffffff)\n"]);
+  const [shape] = shapesOf(first, "now_playing_scene", false);
+  assert.ok(near(shape.rect.height, 34));
+  const control = first.scene.controls(shape).find(({ title }) => title === "height");
+  assert.deepEqual([control.kind, control.key, control.amount, control.value], ["follow", "position", 100, 4]);
+  assert.ok(first.scene.moved(shape, { ...shape.rect, x: 25 }).startsWith("rect(x + 25, y + 30, 40, 4 + progress(100)"));
+});
+
 test("every shape in the Add menu can be drawn, inside a loop too", () => {
   const start = "repeat step from 0 to 1 {\n    rect(x, y, 9, 9, #000000) // @A\n}\n";
   const at = start.indexOf(")", start.indexOf("rect")) + 1;
@@ -208,4 +239,7 @@ test("every shape in the Add menu can be drawn, inside a loop too", () => {
   packed("now_playing_scene", scripts).forEach((made, index) => {
     assert.ok(shapesOf(made, "now_playing_scene", false).length > 0, scripts[index]);
   });
+  const bars = TEMPLATES.find(({ title }) => title === "Loudness bars").code;
+  const { source, end } = insertAfter(start, at, bars);
+  assert.ok(source.slice(0, end).endsWith("\n    }"));
 });

@@ -3,7 +3,8 @@
 
   const { EDITOR, sections, parts } = root.RipplPage;
   const { OPERATIONS, TEMPLATES } = root.RipplSceneShapes;
-  const { insertAfter, patch, evaluate, parse } = root.RipplSceneEdit;
+  const { insertAfter, patch, shift, evaluate, parse } = root.RipplSceneEdit;
+  const { FOLLOWS, followIn, following, started, stopped, pausedIn } = root.RipplSceneFollow;
   const { around } = root.RipplPlacing;
   const { ColourPick, useTheme } = root.RipplFields;
   const EVERY_MS = 100;
@@ -529,7 +530,7 @@ menu(x + 4, y, width - 4, height)
         const upright = shape.value.turn === 0;
         return scene.value
           .anchors(shape.value)
-          .filter(({ anchor }) => anchor !== null)
+          .filter(({ anchor, text }) => anchor !== null && !followIn(text))
           .map((entry) => {
             const { axis, unit } = entry;
             const items = [
@@ -580,6 +581,32 @@ menu(x + 4, y, width - 4, height)
           return found && found.calls.length > 1 ? found : null;
         }),
         wholeGroup: (group) => choose(chosen.call, chosen.copy, chosen.side, "canvas", group.calls.filter((call) => call !== chosen.call)),
+        largest: ({ value, amount }) => Math.round(value + amount),
+        followed: (control) =>
+          Object.entries(FOLLOWS)
+            .filter(([key]) => key !== "turning" || control.turns)
+            .map(([value, { title }]) => ({ value, title }))
+            .concat({ value: "", title: "Nothing" }),
+        setFollowed: (control, key) =>
+          edits((current, target) => {
+            const plain = control.kind === "follow" ? stopped(control.code) : control.code;
+            return current.replaced(target.call, control.index, key ? started(plain, key) : plain);
+          }),
+        setRange: (control, smallest, amount) =>
+          edits(
+            (current, target) => {
+              const base = shift(control.base || "0", (smallest - Math.round(control.value)) * control.unit);
+              const scale = control.key === "turning" ? 1 : control.unit;
+              return current.replaced(target.call, control.index, following(base, control.key, amount * scale));
+            },
+            `follow ${chosen.call} ${control.index}`,
+          ),
+        setPaused: (control, on) =>
+          edits((current, target) => {
+            const { code, colours } = control;
+            const other = colours.length === 1 ? colours[0].hex : code;
+            return current.replaced(target.call, control.index, on ? `playing ? ${code} : ${other}` : pausedIn(code).playing);
+          }),
         words: (value) => JSON.stringify(value.replace(/["\\]/g, "")),
       };
     },
@@ -617,13 +644,39 @@ menu(x + 4, y, width - 4, height)
           <div class="controls">
             <template v-for="control in controls" :key="shape.call + control.title">
               <v-number-input v-if="control.kind === 'number'" :model-value="Math.round(control.value)"
-                :label="control.title" :title="control.code" @update:model-value="$event !== null && setNumber(control, $event)"></v-number-input>
+                :label="control.title" :title="control.code" @update:model-value="$event !== null && setNumber(control, $event)">
+                <template #append-inner><v-menu><template #activator="{ props }">
+                  <v-btn v-bind="props" icon variant="text" size="28" title="Follows"
+                    :aria-label="'What the ' + control.title + ' follows'"><v-icon icon="graphic_eq" size="18"></v-icon></v-btn></template>
+                  <v-list><v-list-subheader>Follows</v-list-subheader>
+                    <v-list-item v-for="item in followed(control)" :key="item.value" :title="item.title"
+                      @click="item.value && setFollowed(control, item.value)"></v-list-item></v-list></v-menu></template></v-number-input>
+              <div v-else-if="control.kind === 'follow'" class="wide followed">
+                <v-select class="wide" :model-value="control.key" :items="followed(control)" :label="control.title + ' follows'"
+                  @update:model-value="setFollowed(control, $event)"></v-select>
+                <template v-if="control.key === 'turning'">
+                  <v-number-input :model-value="control.value" label="Start"
+                    @update:model-value="$event !== null && setRange(control, $event, control.amount)"></v-number-input>
+                  <v-number-input :model-value="control.amount" label="Speed"
+                    @update:model-value="$event !== null && setRange(control, control.value, $event)"></v-number-input>
+                </template>
+                <template v-else>
+                  <v-number-input :model-value="Math.round(control.value)" label="Smallest"
+                    @update:model-value="$event !== null && setRange(control, $event, largest(control) - $event)"></v-number-input>
+                  <v-number-input :model-value="largest(control)" label="Largest"
+                    @update:model-value="$event !== null && setRange(control, Math.round(control.value), $event - Math.round(control.value))"></v-number-input>
+                </template>
+              </div>
               <v-select v-else-if="control.kind === 'choice'" class="wide" :model-value="control.code" :items="control.choices"
                 :label="control.title" @update:model-value="setCode(control, $event)"></v-select>
               <v-text-field v-else-if="control.kind === 'words'" class="wide" :model-value="control.words"
                 :label="control.title" @update:model-value="setCode(control, words($event), 'words')"></v-text-field>
               <div v-else-if="control.kind === 'colour' && control.colours.length" class="wide scene-colours">
                 <span class="grow">{{ control.title }}</span>
+                <v-btn icon variant="text" density="compact" :color="control.paused ? 'primary' : undefined"
+                  :title="control.paused ? 'The same colour when paused' : 'Another colour when paused'"
+                  :aria-label="control.paused ? 'The same colour when paused' : 'Another colour when paused'"
+                  @click="setPaused(control, !control.paused)"><v-icon icon="pause_circle" size="20"></v-icon></v-btn>
                 <span v-for="colour in control.colours" :key="colour.span[0]" class="shade">
                   <small v-if="colour.name">{{ colour.name }}</small>
                   <colour-pick :model-value="colour.hex" :label="control.title" @update:model-value="setColour(colour, $event)"></colour-pick></span>

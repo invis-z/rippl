@@ -986,7 +986,17 @@ p {
   gap: 16px 12px;
 }
 
-.controls .wide {
+.followed {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px 12px;
+  padding: 16px 12px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+
+.controls .wide,
+.followed .wide {
   grid-column: 1 / -1;
 }
 

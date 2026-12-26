@@ -94,6 +94,8 @@ A scene is a script that draws the whole screen ([language](../reference/theme-f
 - **Add** puts a new shape after the selected one.
 - **Several shapes:** Shift and click adds a shape to the selection or takes it away. Drag one, or use the arrow keys, to move them all. **Group** (Ctrl+G) keeps them together: a click then selects them all, and another click one of them. The group is a note behind each shape in the script, `// @Name`. Ctrl+Shift+G ungroups.
 - **Copy, cut and paste** with Ctrl+C, Ctrl+X and Ctrl+V, also into the other scene or another theme, with the colours and values the shapes need. Ctrl+D duplicates and Delete removes. On a Mac, use ⌘.
+- **Loudness bars** in **Add** are six sticks that show how loud the music was in the last half second.
+- **Follows**, the button in a number, makes it follow the song's position, the loudness, the volume, or whether the music plays, between a smallest and a largest value. A turning cover's or a spoke's angle can turn while the music plays. **Nothing** makes it a plain number again. A colour can be another one when paused. The script gets the sum for it; one you wrote differently stays as it is.
 - **The header's colours** can be set for a scene that isn't on the whole screen.
 - **Measured from** says what a shape's position counts from: an edge, the middle, or a name in the script. The shape stays where it is when you change it. Shapes measured from the right or bottom edge keep their distance to it in both orientations.
 - **Move together** moves what the shape is measured from, and with it everything else measured from the same place.

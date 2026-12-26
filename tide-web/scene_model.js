@@ -3,6 +3,7 @@
 
   const node = typeof require === "function" && typeof module !== "undefined";
   const edit = node ? require("./scene_edit.js") : root.RipplSceneEdit;
+  const follow = node ? require("./scene_follow.js") : root.RipplSceneFollow;
   const { OPERATIONS, CHOICES, place, flatRect, turned, unturned, anchorsFor, deltas } = node
     ? require("./scene_shapes.js")
     : root.RipplSceneShapes;
@@ -320,7 +321,8 @@
         const code = this.argument(shape.call, index);
         const base = { title, index, code };
         if (title.endsWith("colour")) {
-          return { ...base, kind: "colour", colours: this.colours(shape.call, index) };
+          const colours = this.colours(shape.call, index);
+          return { ...base, kind: "colour", colours, paused: follow.pausedIn(code) !== null };
         }
         if (CHOICES[title] && (CHOICES[title].includes(code) || /^"/.test(code))) {
           return /^"/.test(code)
@@ -330,8 +332,14 @@
         const { unit = 1 } = OPERATIONS[shape.name];
         const scale = unit > 1 && ["x", "y", "radius", "hole"].includes(title) ? unit : 1;
         const shifts = !CHOICES[title] && edit.shift(code, 1, shape.look) !== null;
+        const follows = shifts && title !== "segments" ? follow.followIn(code) : null;
+        if (follows) {
+          const value = (edit.split(follows.base)?.offset ?? 0) / scale;
+          const amount = follows.amount / (follows.key === "turning" ? 1 : scale);
+          return { ...base, kind: "follow", key: follows.key, base: follows.base, amount, value, unit: scale, turns: title === "angle" };
+        }
         return shifts
-          ? { ...base, kind: "number", value: shape.values[index] / scale, unit: scale }
+          ? { ...base, kind: "number", value: shape.values[index] / scale, unit: scale, turns: title === "angle" }
           : { ...base, kind: "code" };
       });
     }
