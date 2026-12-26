@@ -8,6 +8,8 @@ const require = createRequire(import.meta.url);
 const root = new URL("../", import.meta.url).pathname;
 const { Preview } = require("./preview_host.js");
 const Scene = require("./scene_model.js");
+const { insertAfter } = require("./scene_edit.js");
+const { TEMPLATES } = require("./scene_shapes.js");
 const factory = require(process.env.RIPPL_PREVIEW_JS);
 
 const PACK = `
@@ -136,4 +138,74 @@ test("a colour changes where it is named", () => {
   const colours = first.scene.colours(0, 4);
   assert.deepEqual(colours.map(({ hex, name }) => [hex, name]), [["#ff0000", null], ["#102030", "INK"]]);
   assert.equal(first.scene.text(colours[1].span), "#102030");
+});
+
+const PAIR = `const INK = #102030
+let cx = width > height ? 80 : 60
+rect(cx, y + 20, 30, 10, INK) // @Head
+if playing {
+    ring(cx * 16 + 8, (y + 60) * 16 + 8, 320, 0, #ff0000)  // @Head
+}
+rect(x + 5, y + 5, 9, 9, #00ff00) // a note
+`;
+
+test("several shapes move at once, also when they share what they're measured from", () => {
+  const [first] = packed("now_playing_scene", [PAIR]);
+  const shapes = shapesOf(first, "now_playing_scene", false).filter(({ call }) => call !== 1);
+  const apart = packed("now_playing_scene", [
+    first.scene.movedAll(shapes, 7, 3),
+    first.scene.movedAll(shapes, 7, 3, true),
+  ]);
+  for (const made of apart) {
+    const after = shapesOf(made, "now_playing_scene", false).filter(({ call }) => call !== 1);
+    after.forEach(({ rect }, index) => {
+      assert.ok(near(rect.x, shapes[index].rect.x + 7) && near(rect.y, shapes[index].rect.y + 3));
+    });
+  }
+});
+
+test("a group is a note behind its shapes, and goes with them", () => {
+  const [{ scene }] = packed("now_playing_scene", [PAIR]);
+  assert.deepEqual([scene.groupOf(0), scene.groupOf(2)], [{ name: "Head", calls: [0, 1] }, null]);
+  assert.equal(scene.freeName(), "Group 1");
+  const plain = scene.groupedAs([0, 1], null);
+  assert.ok(!plain.includes("@"));
+  const [{ scene: bare }] = packed("now_playing_scene", [plain]);
+  assert.deepEqual(bare.groupedAs([0, 1], "Head").match(/@Head/g).length, 2);
+  const noted = scene.groupedAs([2], "Other");
+  assert.equal(noted, PAIR.replace("// a note", "// a note @Other"));
+  const [{ scene: other }] = packed("now_playing_scene", [noted]);
+  assert.deepEqual([other.groupOf(2).name, other.groupedAs([2], null)], ["Other", PAIR]);
+  const [{ scene: tight }] = packed("now_playing_scene", ["if playing { rect(x, y, 9, 9, #000000) }\n"]);
+  const [{ scene: open }] = packed("now_playing_scene", [tight.groupedAs([0], "One")]);
+  assert.equal(open.groupOf(0).name, "One");
+  assert.equal(scene.without([0, 2]), PAIR.replace("rect(cx, y + 20, 30, 10, INK) // @Head\n", "").replace("rect(x + 5, y + 5, 9, 9, #00ff00) // a note\n", ""));
+});
+
+test("pasted shapes bring what they need, and a group of their own", () => {
+  const other = "rect(x, y, width, height, #000000)\nrepeat step from 0 to 2 {\n    let cx = step\n    rect(cx, 0, 4, 4, #ffffff)\n}\n";
+  const [first, second] = packed("now_playing_scene", [PAIR, other]);
+  const { look } = shapesOf(first, "now_playing_scene", false)[0];
+  const clip = { scene: first.scene, calls: [1, 0], look };
+  const here = first.scene.pasted(first.scene.outline.calls[0].span[1], clip, 8);
+  assert.equal(
+    here.source.slice(here.start, here.end),
+    "rect(cx + 8, y + 28, 30, 10, INK) // @Head 2\nring(cx * 16 + 136, (y + 60) * 16 + 136, 320, 0, #ff0000) // @Head 2",
+  );
+  assert.ok(here.source.includes("INK) // @Head\nrect(cx + 8"));
+  const there = second.scene.pasted(null, clip, 0);
+  const wanted = "const INK = #102030\nlet cx = width > height ? 80 : 60\nrect(cx, y + 20, 30, 10, INK) // @Head\n";
+  assert.ok(there.source.startsWith(other + wanted), there.source);
+  const [made, again] = packed("now_playing_scene", [there.source, here.source]);
+  assert.equal(shapesOf(made, "now_playing_scene", false).filter(({ name }) => name === "ring").length, 1);
+  assert.equal(again.scene.groupOf(1).name, "Head 2");
+});
+
+test("every shape in the Add menu can be drawn, inside a loop too", () => {
+  const start = "repeat step from 0 to 1 {\n    rect(x, y, 9, 9, #000000) // @A\n}\n";
+  const at = start.indexOf(")", start.indexOf("rect")) + 1;
+  const scripts = TEMPLATES.flatMap(({ code }) => [`${code}\n`, insertAfter(start, at, code).source]);
+  packed("now_playing_scene", scripts).forEach((made, index) => {
+    assert.ok(shapesOf(made, "now_playing_scene", false).length > 0, scripts[index]);
+  });
 });

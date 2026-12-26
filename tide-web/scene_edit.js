@@ -318,17 +318,52 @@
     return /^[ \t]*/.exec(source.slice(line))[0];
   }
 
-  function insertAfter(source, at, statement) {
-    if (at === null) {
-      const gap = source === "" || source.endsWith("\n") ? "" : "\n";
-      const start = source.length + gap.length;
-      return { source: `${source}${gap}${statement}\n`, start };
-    }
-    const indent = indentAt(source, at);
-    return { source: `${source.slice(0, at)}\n${indent}${statement}${source.slice(at)}`, start: at + 1 + indent.length };
+  function commentAfter(source, at) {
+    return /^[ \t]*\/\/[^\n]*/.exec(source.slice(at))?.[0] ?? "";
   }
 
-  function removeStatement(source, [start, end]) {
+  function insertAfter(source, place, statement) {
+    if (place === null) {
+      const gap = source === "" || source.endsWith("\n") ? "" : "\n";
+      const start = source.length + gap.length;
+      return { source: `${source}${gap}${statement}\n`, start, end: start + statement.length };
+    }
+    const at = place + commentAfter(source, place).length;
+    const indent = indentAt(source, at);
+    const lines = statement.replaceAll("\n", `\n${indent}`);
+    const start = at + 1 + indent.length;
+    return { source: `${source.slice(0, at)}\n${indent}${lines}${source.slice(at)}`, start, end: start + lines.length };
+  }
+
+  function noteAt(source, at) {
+    const comment = commentAfter(source, at);
+    const [, note, group = null] = /^[ \t]*(?:\/\/)?[ \t]*(.*?)(?:(?<=^|\s|\/)@(.*?))?[ \t]*$/.exec(comment);
+    return { comment, note: note.trim(), group };
+  }
+
+  const groupAt = (source, at) => noteAt(source, at).group;
+
+  function grouped(source, at, name) {
+    const { comment, note } = noteAt(source, at);
+    const end = at + comment.length;
+    const text = [note, name === null ? "" : `@${name}`].filter(Boolean).join(" ");
+    const more = text && !comment && /^[ \t]*\S/.test(source.slice(end));
+    return { span: [at, end], put: (text ? ` // ${text}` : "") + (more ? `\n${indentAt(source, at)}` : "") };
+  }
+
+  function inScope(source, from, at) {
+    let depth = 0;
+    for (const { text } of tokensOf(source.slice(from, at))) {
+      depth += text === "{" ? 1 : text === "}" ? -1 : 0;
+      if (depth < 0) {
+        return false;
+      }
+    }
+    return from < at;
+  }
+
+  function removeStatement(source, [start, finish]) {
+    const end = finish + commentAfter(source, finish).length;
     const line = source.lastIndexOf("\n", start - 1) + 1;
     const next = source.indexOf("\n", end);
     const after = next < 0 ? source.length : next;
@@ -344,6 +379,9 @@
     anchorOf,
     coloursIn,
     patch,
+    groupAt,
+    grouped,
+    inScope,
     insertAfter,
     removeStatement,
   };

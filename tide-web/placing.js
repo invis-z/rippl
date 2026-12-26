@@ -3,6 +3,14 @@
 
   const REACH = 4;
 
+  function around(rects) {
+    const x = Math.min(...rects.map((rect) => rect.x));
+    const y = Math.min(...rects.map((rect) => rect.y));
+    const right = Math.max(...rects.map((rect) => rect.x + rect.width));
+    const bottom = Math.max(...rects.map((rect) => rect.y + rect.height));
+    return { x, y, width: right - x, height: bottom - y };
+  }
+
   function edges({ x, y, width, height }) {
     return { x: [x, x + width / 2, x + width], y: [y, y + height / 2, y + height] };
   }
@@ -127,7 +135,7 @@
     return again ? found[(at + 1) % found.length].id : chosen;
   }
 
-  const placing = { linesOf, snapMove, snapResize, distances, under, pick };
+  const placing = { around, linesOf, snapMove, snapResize, distances, under, pick };
   root.RipplPlacing = placing;
   if (typeof module !== "undefined" && module.exports) {
     module.exports = placing;

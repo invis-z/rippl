@@ -117,7 +117,7 @@
       return put === null ? null : { span: from, put };
     }
 
-    moved(shape, rect, together = false) {
+    changesFor(shape, rect, together) {
       const after = unturned(rect, shape.turn, shape.area);
       const spots = place(shape.name);
       const changes = [];
@@ -135,7 +135,115 @@
           changes.push(change);
         }
       }
+      return changes;
+    }
+
+    moved(shape, rect, together = false) {
+      return edit.patch(this.source, this.changesFor(shape, rect, together));
+    }
+
+    movedAll(shapes, across, down, together = false) {
+      const changes = new Map();
+      for (const shape of shapes.filter(({ moves }) => moves)) {
+        const rect = { ...shape.rect, x: shape.rect.x + across, y: shape.rect.y + down };
+        for (const change of this.changesFor(shape, rect, together)) {
+          changes.set(change.span[0], change);
+        }
+      }
+      return edit.patch(this.source, changes.values());
+    }
+
+    groupOf(call) {
+      const name = call === null ? null : edit.groupAt(this.source, this.outline.calls[call].span[1]);
+      return name === null ? null : { name, calls: this.callsIn(name) };
+    }
+
+    callsIn(name) {
+      return this.outline.calls.flatMap(({ span }, call) =>
+        edit.groupAt(this.source, span[1]) === name ? [call] : [],
+      );
+    }
+
+    freeName() {
+      const taken = new Set(this.outline.calls.map(({ span }) => edit.groupAt(this.source, span[1])));
+      let number = 1;
+      while (taken.has(`Group ${number}`)) {
+        number++;
+      }
+      return `Group ${number}`;
+    }
+
+    groupedAs(calls, name) {
+      const changes = calls.map((call) => edit.grouped(this.source, this.outline.calls[call].span[1], name));
       return edit.patch(this.source, changes);
+    }
+
+    without(calls) {
+      return calls
+        .map((call) => this.outline.calls[call].span)
+        .sort((first, second) => second[0] - first[0])
+        .reduce(edit.removeStatement, this.source);
+    }
+
+    needs(calls) {
+      const wanted = new Set();
+      const visit = (text, before) => {
+        for (const { value } of edit.coloursIn(text)) {
+          const from = this.declared(value, before);
+          if (from && !wanted.has(from)) {
+            wanted.add(from);
+            visit(this.text(from.value), from.value[0]);
+          }
+        }
+      };
+      for (const { span } of calls.map((call) => this.outline.calls[call])) {
+        visit(this.text(span), span[0]);
+      }
+      return [...wanted]
+        .sort((first, second) => first.value[0] - second.value[0])
+        .map(({ kind, name, value }) => ({ name, code: `${kind} ${name} = ${this.text(value)}` }));
+    }
+
+    statement(call, offset, look) {
+      const { name, span } = this.outline.calls[call];
+      const spots = OPERATIONS[name]?.form ? place(name) : { x: -1, y: -1 };
+      const { unit = 1 } = OPERATIONS[name] ?? {};
+      const changes = [spots.x, spots.y]
+        .filter((index) => index >= 0 && offset !== 0)
+        .map((index) => this.shiftArgument(call, index, offset * unit, look))
+        .filter(Boolean)
+        .map(({ span: [start, end], put }) => ({ span: [start - span[0], end - span[0]], put }));
+      return edit.patch(this.text(span), changes);
+    }
+
+    pasted(at, { scene, calls, look }, offset) {
+      const known = new Set(
+        this.outline.names
+          .filter(({ value }) => edit.inScope(this.source, value[0], at ?? this.source.length))
+          .map(({ name }) => name),
+      );
+      const groups = new Map();
+      const lines = [...calls].sort((first, second) => first - second).map((call) => {
+        const group = scene.groupOf(call)?.name;
+        if (group && !groups.has(group)) {
+          groups.set(group, this.nextName(group, groups));
+        }
+        return scene.statement(call, offset, look) + (group ? ` // @${groups.get(group)}` : "");
+      });
+      const declared = scene.needs(calls).filter(({ name }) => !known.has(name)).map(({ code }) => code);
+      return edit.insertAfter(this.source, at, [...declared, ...lines].join("\n"));
+    }
+
+    nextName(name, given) {
+      const taken = new Set([...given.values(), ...this.outline.calls.map(({ span }) => edit.groupAt(this.source, span[1]))]);
+      const [, stem, last] = /^(.*?)(?: (\d+))?$/.exec(name);
+      let number = Number(last ?? 1);
+      let next = name;
+      while (taken.has(next)) {
+        number++;
+        next = `${stem} ${number}`;
+      }
+      return next;
     }
 
     anchors(shape) {
@@ -220,16 +328,21 @@
             : { ...base, kind: "choice", choices: CHOICES[title] };
         }
         const { unit = 1 } = OPERATIONS[shape.name];
-        const scaled = unit > 1 && ["x", "y", "radius", "hole"].includes(title);
+        const scale = unit > 1 && ["x", "y", "radius", "hole"].includes(title) ? unit : 1;
         const shifts = !CHOICES[title] && edit.shift(code, 1, shape.look) !== null;
         return shifts
-          ? { ...base, kind: "number", value: shape.values[index] / (scaled ? unit : 1), unit: scaled ? unit : 1 }
+          ? { ...base, kind: "number", value: shape.values[index] / scale, unit: scale }
           : { ...base, kind: "code" };
       });
     }
 
     replaced(call, index, put) {
       return edit.patch(this.source, [{ span: this.outline.calls[call].arguments[index], put }]);
+    }
+
+    callFrom(place) {
+      const at = this.outline.calls.findIndex(({ name, span }) => span[0] >= place && OPERATIONS[name]?.form);
+      return at < 0 ? null : at;
     }
 
     callNear(place) {

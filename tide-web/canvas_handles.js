@@ -1,7 +1,7 @@
 (function (root) {
   "use strict";
 
-  const { linesOf, snapMove, snapResize, distances, pick } = root.RipplPlacing;
+  const { around, linesOf, snapMove, snapResize, distances, pick } = root.RipplPlacing;
   const EVERY_SIDE = [
     "top-left",
     "top-center",
@@ -29,6 +29,7 @@
       scale: { type: Number, required: true },
       shapes: { type: Array, required: true },
       selected: { type: [String, Number], default: null },
+      also: { type: Array, default: () => [] },
       guides: { type: Array, default: () => [] },
       distances: { type: Array, default: () => [] },
       twins: { type: Array, default: () => [] },
@@ -47,13 +48,20 @@
       let pressed = null;
 
       const shapeOf = (id) => props.shapes.find((shape) => shape.id === id) ?? null;
-      const chosen = () => shapeOf(props.selected);
+      const chosen = () => {
+        const shapes = [props.selected, ...props.also].map(shapeOf).filter(Boolean);
+        return shapes.length > 1
+          ? { ...shapes[0], rect: around(shapes.map(({ rect }) => rect)), anchors: [], square: false,
+              moves: shapes.some(({ moves }) => moves !== false) }
+          : (shapes[0] ?? null);
+      };
+      const holds = (id) => id === props.selected || props.also.includes(id);
       const area = () => ({ x: 0, y: 0, width: props.size.width, height: props.size.height });
 
       function lines() {
         const whole = props.size.width * props.size.height * 0.9;
         const others = props.shapes.filter(
-          ({ id, rect }) => id !== props.selected && rect.width * rect.height < whole,
+          ({ id, rect }) => !holds(id) && rect.width * rect.height < whole,
         );
         return linesOf(
           others.map(({ rect }) => rect),
@@ -130,11 +138,14 @@
         }
         props.twins.forEach((rect) => addOutline(rect, blue, { dash: [3, 3], opacity: 0.7 }));
         const over = shapeOf(hovered);
-        if (over && over.id !== props.selected) {
+        if (props.also.length > 0) {
+          props.shapes.filter(({ id }) => holds(id)).forEach(({ rect }) => addOutline(rect, blue));
+        }
+        if (over && !holds(over.id)) {
           addOutline(over.rect, blue);
         }
         const from = chosen();
-        if (measuring && from && over && over.id !== from.id) {
+        if (measuring && from && over && !holds(over.id)) {
           distances(from.rect, over.rect).forEach((line) => addDistance(line, red));
         } else if (from) {
           props.distances.forEach((line) => addDistance(line, red));
@@ -230,9 +241,13 @@
           }
           const place = pointer();
           const id = pick(props.shapes, place, props.selected, false);
-          pressed = { id, again: id !== null && id === props.selected, place };
-          emit("select", id);
-          if (id !== null && id !== props.selected) {
+          const adding = event.evt.shiftKey;
+          pressed = { id, again: id !== null && holds(id) && !adding, place };
+          if (pressed.again) {
+            return;
+          }
+          emit("select", id, { adding });
+          if (id !== null && !adding) {
             Vue.nextTick(() => {
               drawBox();
               if (pressed && box.draggable()) {
@@ -243,7 +258,8 @@
         });
         stage.on("pointerup", () => {
           if (pressed?.again && !busy) {
-            emit("select", pick(props.shapes, pressed.place, props.selected, true));
+            const alone = props.also.length > 0;
+            emit("select", alone ? pressed.id : pick(props.shapes, pressed.place, props.selected, true), { alone });
           }
           pressed = null;
         });
@@ -324,7 +340,7 @@
         stage = null;
       });
       Vue.watch(
-        () => [props.scale, props.shapes, props.selected, props.guides, props.distances, props.twins],
+        () => [props.scale, props.shapes, props.selected, props.also, props.guides, props.distances, props.twins],
         draw,
         { flush: "post" },
       );

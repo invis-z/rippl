@@ -92,6 +92,8 @@ In Layout and Scenes, drag a part to move it and its handles to resize it.
 A scene is a script that draws the whole screen ([language](../reference/theme-format.md#scenes)). Start a simple one or take one of Rippl's, then change it on the preview, in the script, or both: selecting a shape selects its line, and the other way round.
 
 - **Add** puts a new shape after the selected one.
+- **Several shapes:** Shift and click adds a shape to the selection or takes it away. Drag one, or use the arrow keys, to move them all. **Group** (Ctrl+G) keeps them together: a click then selects them all, and another click one of them. The group is a note behind each shape in the script, `// @Name`. Ctrl+Shift+G ungroups.
+- **Copy, cut and paste** with Ctrl+C, Ctrl+X and Ctrl+V, also into the other scene or another theme, with the colours and values the shapes need. Ctrl+D duplicates and Delete removes. On a Mac, use ⌘.
 - **The header's colours** can be set for a scene that isn't on the whole screen.
 - **Measured from** says what a shape's position counts from: an edge, the middle, or a name in the script. The shape stays where it is when you change it. Shapes measured from the right or bottom edge keep their distance to it in both orientations.
 - **Move together** moves what the shape is measured from, and with it everything else measured from the same place.

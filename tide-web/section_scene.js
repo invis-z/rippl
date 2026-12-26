@@ -3,9 +3,11 @@
 
   const { EDITOR, sections, parts } = root.RipplPage;
   const { OPERATIONS, TEMPLATES } = root.RipplSceneShapes;
-  const { insertAfter, removeStatement, patch, evaluate, parse } = root.RipplSceneEdit;
+  const { insertAfter, patch, evaluate, parse } = root.RipplSceneEdit;
+  const { around } = root.RipplPlacing;
   const { ColourPick, useTheme } = root.RipplFields;
   const EVERY_MS = 100;
+  const PASTE_STEP = 8;
   const SCENES = [
     { key: "now_playing_scene", title: "Now Playing", screen: "playing" },
     { key: "home_scene", title: "Home", screen: "home" },
@@ -63,13 +65,20 @@ menu(x + 4, y, width - 4, height)
     ],
   };
 
-  const chosen = Vue.shallowReactive({ call: null, copy: 0, side: 0, from: null });
+  const chosen = Vue.shallowReactive({ call: null, copy: 0, side: 0, from: null, others: [] });
+  const clipboard = Vue.shallowReactive({ held: null });
   const options = Vue.shallowReactive({ key: SCENES[0].key, together: false, guides: true });
   const traced = Vue.shallowReactive([[], []]);
   let gesture = 0;
 
-  function choose(call, copy = 0, side = chosen.side, from = "canvas") {
-    Object.assign(chosen, { call, copy, side, from });
+  function choose(call, copy = 0, side = chosen.side, from = "canvas", others = []) {
+    Object.assign(chosen, { call, copy, side, from, others });
+  }
+
+  const allChosen = () => (chosen.call === null ? [] : [chosen.call, ...chosen.others]);
+
+  function shapeFor(call, side = chosen.side) {
+    return traced[side].find((shape) => shape.call === call) ?? null;
   }
 
   function useScene() {
@@ -94,7 +103,102 @@ menu(x + 4, y, width - 4, height)
       }
     }
     const write = (text, step = null) => editor.setScript(options.key, text, step);
-    return { editor, state, scene, shape, write, fresh };
+
+    function insert(made, problem) {
+      write(made.source);
+      editor.flush();
+      if (state.error) {
+        editor.undo();
+        editor.flush();
+        return problem;
+      }
+      const calls = state.scenes[options.key].outline.calls.flatMap(({ span }, call) =>
+        span[0] >= made.start && span[1] <= made.end ? [call] : [],
+      );
+      choose(calls.at(-1) ?? null, 0, chosen.side, "canvas", calls.slice(0, -1));
+      return "";
+    }
+
+    const lookOf = (call) => (shapeFor(call) ?? shapeFor(call, 1 - chosen.side))?.look;
+
+    const many = {
+      copy() {
+        const look = allChosen().map(lookOf).find(Boolean);
+        if (scene.value && look) {
+          clipboard.held = { scene: scene.value, calls: allChosen(), look, key: options.key, name: state.theme.name, times: 0 };
+        }
+      },
+      remove() {
+        const calls = allChosen();
+        if (calls.length > 0) {
+          fresh((current) => write(current.without(calls)));
+          choose(null);
+        }
+      },
+      cut() {
+        many.copy();
+        many.remove();
+        if (clipboard.held) {
+          clipboard.held.times = -1;
+        }
+      },
+      paste() {
+        const { held } = clipboard;
+        if (!held) {
+          return;
+        }
+        fresh((current) => {
+          const here = held.key === options.key && held.name === state.theme.name;
+          held.times++;
+          const span = chosen.call === null ? null : current.outline.calls[Math.max(...allChosen())]?.span;
+          const made = current.pasted(span ? span[1] : null, held, here ? held.times * PASTE_STEP : 0);
+          state.message = insert(
+            made,
+            "That shape needs something from around it, such as a loop. Copy it in the script instead.",
+          );
+        });
+      },
+      duplicate() {
+        const before = clipboard.held;
+        many.copy();
+        many.paste();
+        clipboard.held = before;
+      },
+      group() {
+        const calls = allChosen();
+        if (calls.length > 1) {
+          fresh((current) => write(current.groupedAs(calls, current.freeName())));
+        }
+      },
+      ungroup() {
+        fresh((current) => write(current.groupedAs(allChosen(), null)));
+      },
+      rename(old, name) {
+        const plain = name.replace(/[\n@]/g, "").trim();
+        if (plain) {
+          fresh((current) => write(current.groupedAs(current.callsIn(old), plain), "group name"));
+        }
+      },
+    };
+    return { editor, state, scene, shape, write, fresh, many };
+  }
+
+  function shortcuts(many) {
+    const letters = { c: "copy", x: "cut", v: "paste", d: "duplicate" };
+    return (event) => {
+      if (event.target.closest?.("input, textarea, [contenteditable='true']")) {
+        return;
+      }
+      const key = event.key.toLowerCase();
+      const held = event.ctrlKey || event.metaKey;
+      const action = held && key === "g" ? (event.shiftKey ? "ungroup" : "group") : held ? letters[key] : null;
+      const removes = !held && (key === "delete" || key === "backspace") && chosen.call !== null;
+      if ((action && (action === "paste" ? clipboard.held : chosen.call !== null)) || removes) {
+        event.preventDefault();
+        event.stopPropagation();
+        many[removes ? "remove" : action]();
+      }
+    };
   }
 
   function follow(editor) {
@@ -132,7 +236,9 @@ menu(x + 4, y, width - 4, height)
     setup(props) {
       const { scene, shape, write, fresh } = useScene();
       const side = props.item.index;
-      const shapes = Vue.computed(() => traced[side]);
+      const shapes = Vue.computed(() =>
+        traced[side].filter(({ call, name }) => scene.value?.outline.calls[call]?.name === name),
+      );
       const mine = Vue.computed(() =>
         chosen.call === null
           ? null
@@ -142,8 +248,11 @@ menu(x + 4, y, width - 4, height)
       );
       let grabbed = null;
 
+      const also = Vue.computed(() => chosen.others.map((call) => shapeFor(call, side)?.id).filter(Boolean));
+      const held = () => [mine.value, ...chosen.others.map((call) => shapeFor(call, side))].filter(Boolean);
+
       const anchors = Vue.computed(() =>
-        mine.value && mine.value.turn === 0
+        mine.value && chosen.others.length === 0 && mine.value.turn === 0
           ? scene.value.anchors(mine.value).filter(({ anchor, at }) => anchor !== null && at !== null)
           : [],
       );
@@ -182,14 +291,41 @@ menu(x + 4, y, width - 4, height)
           }),
       );
 
+      function placed(from, targets, rect) {
+        if (targets.length === 1) {
+          return from.moved(targets[0], rect, options.together);
+        }
+        const before = around(targets.map((shape) => shape.rect));
+        return from.movedAll(targets, rect.x - before.x, rect.y - before.y, options.together);
+      }
+
       function placeShape(id, rect) {
         if (grabbed) {
-          const { from, target } = grabbed;
-          write(from.moved(target, rect, options.together), `gesture ${gesture}`);
+          write(placed(grabbed.from, grabbed.targets, rect), `gesture ${gesture}`);
           return;
         }
-        const old = shapes.value.find((other) => other.id === id);
-        fresh((current) => write(current.moved(old, rect, options.together), `nudge ${old.call}`));
+        const targets = held();
+        fresh((current) => write(placed(current, targets, rect), `nudge ${targets.map(({ call }) => call)}`));
+      }
+
+      function select(id, { adding = false, alone = false } = {}) {
+        const found = shapes.value.find((other) => other.id === id);
+        if (!found) {
+          if (!adding) {
+            choose(null, 0, side);
+          }
+          return;
+        }
+        const group = alone ? null : scene.value?.groupOf(found.call);
+        const calls = group?.calls ?? [found.call];
+        if (!adding) {
+          choose(found.call, found.copy, side, "canvas", calls.filter((call) => call !== found.call));
+          return;
+        }
+        const now = allChosen();
+        const next = now.includes(found.call) ? now.filter((call) => !calls.includes(call)) : [...now, ...calls];
+        const [first = null, ...others] = [...next].reverse();
+        choose(first, first === found.call ? found.copy : 0, side, "canvas", others);
       }
 
       function release() {
@@ -204,23 +340,21 @@ menu(x + 4, y, width - 4, height)
         lines,
         twins: Vue.computed(() =>
           shapes.value
-            .filter(({ call, id }) => call === chosen.call && id !== mine.value?.id)
+            .filter(({ call, id }) => allChosen().includes(call) && id !== mine.value?.id && !also.value.includes(id))
             .map(({ rect }) => rect),
         ),
-        select: (id) => {
-          const found = shapes.value.find((other) => other.id === id);
-          choose(found?.call ?? null, found?.copy ?? 0, side);
-        },
-        grab: (id) => {
+        also,
+        select,
+        grab: () => {
           gesture++;
-          grabbed = { from: scene.value, target: shapes.value.find((other) => other.id === id) };
+          grabbed = { from: scene.value, targets: held() };
         },
         placeShape,
         shape,
       };
     },
     template: `
-      <canvas-handles :size="item" :scale="scale" :shapes="shapes" :selected="mine ? mine.id : null"
+      <canvas-handles :size="item" :scale="scale" :shapes="shapes" :selected="mine ? mine.id : null" :also="also"
         :guides="guides" :distances="lines" :twins="twins" @select="select" @grab="grab"
         @place="placeShape"></canvas-handles>
     `,
@@ -229,7 +363,8 @@ menu(x + 4, y, width - 4, height)
   const ScenePanel = {
     components: { CodeEditor: root.RipplCodeEditor, ColourPick },
     setup() {
-      const { editor, state, scene, write } = useScene();
+      const { editor, state, scene, write, many } = useScene();
+      const keys = shortcuts(many);
       const view = Vue.inject("view");
       const { colour } = useTheme();
       const table = Vue.computed(() => state.theme[options.key] ?? null);
@@ -264,7 +399,7 @@ menu(x + 4, y, width - 4, height)
         const { source: text, start: place } = insertAfter(source.value, span ? span[1] : null, code);
         write(text);
         editor.flush();
-        choose(state.scenes[options.key]?.callNear(place) ?? null);
+        choose(state.scenes[options.key]?.callFrom(place) ?? null);
       }
 
       const flag = (key) =>
@@ -282,8 +417,12 @@ menu(x + 4, y, width - 4, height)
       Vue.onActivated(() => {
         switchTo(options.key);
         stop = follow(editor);
+        window.addEventListener("keydown", keys, true);
       });
-      Vue.onDeactivated(() => stop?.());
+      Vue.onDeactivated(() => {
+        stop?.();
+        window.removeEventListener("keydown", keys, true);
+      });
       return {
         options,
         scenes: SCENES,
@@ -377,7 +516,7 @@ menu(x + 4, y, width - 4, height)
   const SceneProperties = {
     components: { ColourPick },
     setup() {
-      const { state, scene, shape, write, fresh } = useScene();
+      const { state, scene, shape, write, fresh, many } = useScene();
       const controls = Vue.computed(() => {
         const known = shape.value && scene.value?.outline.calls[shape.value.call]?.name === shape.value.name;
         return known ? scene.value.controls(shape.value) : [];
@@ -432,25 +571,37 @@ menu(x + 4, y, width - 4, height)
         setColour: ({ span }, hex) =>
           edits((current) => patch(current.source, [{ span, put: hex }]), `colour ${span[0]}`),
         repin: (axis, anchor) => edits((current, target) => current.pinned(target, axis, anchor)),
-        remove: () => {
-          edits((current, target) => removeStatement(current.source, current.outline.calls[target.call].span));
-          choose(null);
-        },
-        copy: () => {
-          edits((current, target) => {
-            const { span } = current.outline.calls[target.call];
-            return insertAfter(current.source, span[1], current.text(span)).source;
-          });
-          choose(chosen.call + 1, 0);
-        },
+        many,
+        clipboard,
+        count: Vue.computed(() => allChosen().length),
+        still: Vue.computed(() => allChosen().filter((call) => shapeFor(call) && !shapeFor(call).moves).length),
+        group: Vue.computed(() => {
+          const found = scene.value?.outline.calls[chosen.call] ? scene.value.groupOf(chosen.call) : null;
+          return found && found.calls.length > 1 ? found : null;
+        }),
+        wholeGroup: (group) => choose(chosen.call, chosen.copy, chosen.side, "canvas", group.calls.filter((call) => call !== chosen.call)),
         words: (value) => JSON.stringify(value.replace(/["\\]/g, "")),
       };
     },
     template: `
-      <template v-if="controls.length">
-        <div class="tile-row"><h2 class="grow">{{ title }}</h2>
-          <v-btn icon variant="text" density="compact" aria-label="Duplicate" @click="copy"><v-icon icon="content_copy" size="20"></v-icon></v-btn>
-          <v-btn icon variant="text" density="compact" aria-label="Delete" @click="remove"><v-icon icon="delete" size="20"></v-icon></v-btn></div>
+      <div v-if="count" class="tile-row"><h2 class="grow">{{ count > 1 ? count + " shapes" : title }}</h2>
+        <v-btn v-for="[icon, label, act] in [['content_copy', 'Copy', 'copy'], ['queue', 'Duplicate', 'duplicate'], ['delete', 'Delete', 'remove']]"
+          :key="act" icon variant="text" density="compact" :aria-label="label" :title="label" @click="many[act]()">
+          <v-icon :icon="icon" size="20"></v-icon></v-btn>
+      </div>
+      <div v-if="group" class="form">
+        <v-text-field :model-value="group.name" label="Group" hide-details
+          @change="many.rename(group.name, $event.target.value)"></v-text-field>
+        <v-btn v-if="count === 1" variant="text" prepend-icon="select_all" class="start" @click="wholeGroup(group)">Select the
+          whole group</v-btn>
+      </div>
+      <template v-if="count > 1">
+        <p class="hint">Drag one to move them all. Shift and click adds or takes away a shape.</p>
+        <p v-if="still" class="hint">{{ still }} of them can't be moved: the script works out where they go.</p>
+        <v-btn v-if="group" color="secondary" prepend-icon="ungroup" @click="many.ungroup()">Ungroup</v-btn>
+        <v-btn v-else color="secondary" prepend-icon="group_work" @click="many.group()">Group</v-btn>
+      </template>
+      <template v-else-if="controls.length">
         <p v-if="copies > 1" class="hint">Drawn {{ copies }} times by a loop. Moving one moves them all.</p>
         <p v-if="!shape.moves" class="hint">Its place is worked out by the script, so it can't be dragged.
           Change it in the script.</p>
@@ -485,7 +636,9 @@ menu(x + 4, y, width - 4, height)
       </template>
       <template v-else>
         <h2>Shape</h2>
-        <p class="hint">Click a shape on the preview, or its line in the script. Click again to reach what's below it.</p>
+        <p class="hint">Click a shape on the preview, or its line in the script. Click again to reach what's below it, and
+          hold Shift to select several.</p>
+        <v-btn v-if="clipboard.held" variant="text" prepend-icon="content_paste" class="start" @click="many.paste()">Paste</v-btn>
       </template>
       <label class="switch lines"><span>Show guides</span>
         <v-switch v-model="options.guides" aria-label="Show guides"></v-switch></label>
@@ -498,7 +651,8 @@ menu(x + 4, y, width - 4, height)
     icon: "animation",
     order: 80,
     finds: ({ source }) => SCENES.some(({ key }) => key === source),
-    help: "Drag shapes, or use the arrow keys. Hold Alt to measure, and Ctrl to place without snapping.",
+    help:
+      "Drag shapes, or use the arrow keys. Hold Shift to select several, Alt to measure, and Ctrl to place without snapping.",
     overlay: SceneHandles,
     properties: SceneProperties,
     component: ScenePanel,
