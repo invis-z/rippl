@@ -4,6 +4,7 @@
 #include <math.h>
 
 #include "dsp/equalizer_fit.h"
+#include "dsp/loudness.h"
 #include "hal/audio.h"
 #include "sim_decoder.h"
 #include "sim_storage.h"
@@ -21,6 +22,7 @@ enum {
 
 static const float DECIBELS_PER_FACTOR_OF_TEN = 20.0f;
 static const float SAMPLE_SCALE = 8388607.0f;
+static const float WORD_PEAK = 2147483520.0f;
 
 typedef struct SimTrack {
     SimDecoder decoder;
@@ -46,6 +48,8 @@ typedef struct SimAudio {
 static SimAudio audio;
 static float chunk[CHUNK_FRAMES * STEREO];
 static int32_t fixed_chunk[CHUNK_FRAMES * STEREO];
+static uint32_t heard_words[CHUNK_FRAMES * STEREO];
+static uint8_t loudness;
 
 static void lock(void)
 {
@@ -180,6 +184,11 @@ static bool decode_chunk(void)
         return switch_to_next();
     }
     equalize_chunk(frames, track->decoder.sample_rate);
+    for (uint64_t sample = 0; sample < frames * STEREO; sample++) {
+        heard_words[sample] =
+            (uint32_t)(int32_t)(SDL_clamp(chunk[sample], -1.0f, 1.0f) * WORD_PEAK);
+    }
+    loudness = loudness_of((LoudnessSpan){heard_words, CHUNK_FRAMES, 0, (uint32_t)frames});
     for (uint64_t sample = 0; sample < frames * STEREO; sample++) {
         chunk[sample] *= audio.gain;
     }
@@ -383,6 +392,11 @@ void hal_audio_set_word_output(bool words)
 bool hal_audio_word_output(void)
 {
     return !core0_output;
+}
+
+uint8_t hal_audio_loudness(void)
+{
+    return loudness;
 }
 
 void hal_audio_set_wide_equalizer(bool wide)

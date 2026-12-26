@@ -6,6 +6,7 @@
 #include "app/app.h"
 #include "app/rippl_log.h"
 #include "app_internal.h"
+#include "app_state.h"
 #include "check.h"
 #include "clock_store.h"
 #include "core/crc32.h"
@@ -671,10 +672,6 @@ static void lists_still_move_as_soon_as_a_volume_key_goes_down(void)
     tap(KEY_PLAY);
     CHECK(!title_is("Back In Black"));
 }
-
-enum {
-    HOME_ART_CYCLE_MS = 5000
-};
 
 static uint16_t home_art_probe(void)
 {
@@ -4466,6 +4463,21 @@ static void a_theme_with_a_scene_draws_now_playing_with_it(void)
     CHECK_EQUAL(worn_colors()->header_top, fake_hal_pixel(2, 0));
 }
 
+static void a_scene_hears_the_last_tenths_of_a_second(void)
+{
+    start_wearing_a_scene();
+    const uint8_t *loudness = app.screens.now_playing.loudness;
+    for (uint32_t tenth = 0; tenth < 3; tenth++) {
+        fake_hal_audio_set_loudness((uint8_t)(50 + tenth));
+        fake_hal_audio_set_position(5000 + 100 * tenth);
+        step();
+        step();
+    }
+    CHECK_EQUAL(52, loudness[0]);
+    CHECK_EQUAL(51, loudness[1]);
+    CHECK_EQUAL(50, loudness[2]);
+}
+
 static void a_theme_chosen_while_a_track_plays_shows_its_text_on_now_playing(void)
 {
     start_app_with_library();
@@ -4724,6 +4736,7 @@ int main(void)
         TEST_CASE(a_remembered_theme_file_colours_the_screen_from_the_first_frame),
         TEST_CASE(a_theme_file_draws_its_own_selection_box),
         TEST_CASE(a_theme_with_a_scene_draws_now_playing_with_it),
+        TEST_CASE(a_scene_hears_the_last_tenths_of_a_second),
         TEST_CASE(a_theme_file_offers_its_accents_and_the_flat_highlight),
         TEST_CASE(without_its_built_in_themes_the_player_still_starts_dark),
         TEST_CASE(a_theme_file_spaces_the_rows_it_draws),

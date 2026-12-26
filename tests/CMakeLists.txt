@@ -76,6 +76,10 @@ rippl_add_unit_test(NAME test_equalizer_fit
     SOURCES dsp/test_equalizer_fit.c
     LIBRARIES rippl_dsp
 )
+rippl_add_unit_test(NAME test_loudness
+    SOURCES dsp/test_loudness.c
+    LIBRARIES rippl_dsp $<$<PLATFORM_ID:Linux>:m>
+)
 rippl_add_unit_test(NAME test_upsampler
     SOURCES dsp/test_upsampler.c
     LIBRARIES rippl_dsp $<$<PLATFORM_ID:Linux>:m>

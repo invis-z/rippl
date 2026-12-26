@@ -483,10 +483,24 @@ static void load_texts(NowPlayingScreen *now_playing, uint32_t track_index)
     }
 }
 
+static void listen(NowPlayingScreen *now_playing)
+{
+    uint32_t tick = now_playing->status.position_ms / NP_FACE_TICK_MS;
+    bool shown =
+        theme_store_has_scene(THEME_SCENE_NOW_PLAYING) || theme_store_has_scene(THEME_SCENE_HOME);
+    if (!shown || tick == now_playing->heard_tick) {
+        return;
+    }
+    now_playing->heard_tick = tick;
+    memmove(now_playing->loudness + 1, now_playing->loudness, NP_FACE_LOUDNESS_COUNT - 1);
+    now_playing->loudness[0] = hal_audio_loudness();
+}
+
 static void refresh(NowPlayingScreen *now_playing, uint32_t now_ms)
 {
     now_playing->now_ms = now_ms;
     now_playing->status = player_status(now_playing->config.player);
+    listen(now_playing);
     uint32_t token = now_playing->config.player->current_token;
     bool changed = !now_playing->has_text || now_playing->text_track != now_playing->status.track ||
                    now_playing->text_token != token;
@@ -1097,6 +1111,7 @@ static void frame_of(const NowPlayingScreen *now_playing, NowPlayingFrame *frame
     frame->menu = NULL;
     frame->scratch = hal_system_cover_scratch(&frame->scratch_size);
     frame->label_logo = load_label_logo;
+    frame->loudness = now_playing->loudness;
     face_texts(now_playing, frame, texts);
 }
 

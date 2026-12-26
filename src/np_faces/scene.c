@@ -103,7 +103,7 @@ typedef enum OpClass {
      (id) == SCENE_OP_ROUND_COVER || (id) == SCENE_OP_REFLECT || (id) == SCENE_OP_TURNED_COVER ||  \
      (id) == SCENE_OP_BAR || (id) == SCENE_OP_TIMES || (id) == SCENE_OP_FORMAT ||                  \
      (id) == SCENE_OP_CODEC || (id) == SCENE_OP_LINE || (id) == SCENE_OP_MENU ||                   \
-     (id) == SCENE_OP_ITEM_ICON)
+     (id) == SCENE_OP_ITEM_ICON || (id) == SCENE_OP_LOUDNESS)
 
 #define OP_IS_SOURCE(id)                                                                           \
     ((id) == SCENE_OP_PRESENT || (id) == SCENE_OP_WIDTH || (id) == SCENE_OP_TEXT ||                \
@@ -391,6 +391,8 @@ static int32_t compute(Machine *machine, SceneOp op)
         return face_volume_width(frame->status->volume, v[1]);
     case SCENE_OP_QUEUE_PROGRESS:
         return face_queue_progress(frame, v[1]);
+    case SCENE_OP_LOUDNESS:
+        return (uint32_t)v[1] < NP_FACE_LOUDNESS_COUNT ? frame->loudness[v[1]] : 0;
     case SCENE_OP_POLAR_X:
         return shape_polar_fine((Point){v[1], 0}, (uint16_t)v[2], v[3]).x;
     case SCENE_OP_POLAR_Y:

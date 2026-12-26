@@ -55,6 +55,8 @@ The theme you're working on is kept in the browser, so it's still there when you
 | Battery | Normal, low or charging. Clicking the Low battery or Charging colour picks it for you |
 | The bar below the screen | Position, song, shuffle, repeat, skipping, pause and volume, on Now Playing and Home. **Nothing playing** in the list of songs shows both without one. A song that plays to its end gives way to the next; dragged to its end, it stays there so you can see how that looks |
 
+The preview has no sound, so `loudness` in a scene shows a made-up beat there.
+
 The strips of buttons are the player's: the volume rocker, play, menu and back. Landscape has its strip below the screen, and portrait to its right, where the top end of the rocker is the louder one. They work as on the player, held down too, and either strip works both screens. Power is left out.
 
 The button at the top says **Ready**, or what's wrong: text that's hard to read, or a theme too big for the player. It also shows how much room is left.

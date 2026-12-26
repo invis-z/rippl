@@ -46,6 +46,10 @@ typedef struct SceneMenu {
     int slide;
 } SceneMenu;
 
+enum {
+    NP_FACE_LOUDNESS_COUNT = 16
+};
+
 typedef struct NowPlayingFrame {
     const Theme *theme;
     const PlayerStatus *status;
@@ -70,6 +74,7 @@ typedef struct NowPlayingFrame {
     void *scratch;
     uint32_t scratch_size;
     const uint8_t *(*label_logo)(void);
+    const uint8_t *loudness;
     bool playing;
     bool scrubbing;
     bool volume_shown;

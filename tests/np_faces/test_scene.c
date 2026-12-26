@@ -552,6 +552,31 @@ static void a_home_scene_reads_the_selection_slide(void)
     CHECK_EQUAL(RED, at(&scene, 12, 42));
 }
 
+static void loudness_gives_a_recent_tenth_or_nothing(void)
+{
+    static const int EXPECTED[][2] = {{0, 200}, {3, 255}, {4, 0}, {16, 0}, {-1, 0}};
+    for (size_t index = 0; index < sizeof EXPECTED / sizeof EXPECTED[0]; index++) {
+        Program program = {0};
+        red(&program, FIRST_FREE);
+        op(&program, OP_LOUDNESS);
+        put(&program, FIRST_FREE + 1);
+        put(&program, number(EXPECTED[index][0]));
+        op(&program, OP_RECT);
+        put(&program, number(0));
+        put(&program, number(0));
+        put(&program, FIRST_FREE + 1);
+        put(&program, number(1));
+        put(&program, FIRST_FREE);
+        op(&program, OP_END);
+        (void)run(&program, NULL, 0);
+        int width = 0;
+        while (width < NP_TEST_LAYOUTS[0].width && pixels[width] == RED) {
+            width++;
+        }
+        CHECK_EQUAL(EXPECTED[index][1], width);
+    }
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -569,6 +594,7 @@ int main(void)
         TEST_CASE(without_a_menu_or_an_icon_a_tile_draws_no_icon),
         TEST_CASE(a_scene_caches_its_static_draws_across_frames),
         TEST_CASE(a_home_scene_reads_the_selection_slide),
+        TEST_CASE(loudness_gives_a_recent_tenth_or_nothing),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

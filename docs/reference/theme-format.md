@@ -236,6 +236,7 @@ repeat mark from 0 to 48 {
 | `polar_x(x, fine, r)`, `polar_y(y, fine, r)` | A point `r` px from (`x`, `y`) at 1,024 steps per turn |
 | `progress(w)`, `queue_progress(w)` | How much of `w` the track, or the whole queue, has played |
 | `volume_width(w)` | How much of `w` the volume fills |
+| `loudness(n)` | How loud the music was `n` tenths of a second ago, 0 to 255, for `n` up to 15. It's measured before the volume and in decibels, so it doesn't change with the volume |
 | `present(text)`, `width(text, font)` | 1 when the text is there; its width in px |
 | `segments(digit)` | A digit's seven-segment pattern |
 | `items()`, `selected()`, `item(n)` | On Home: the menu's length, the highlighted item, item `n` as text |

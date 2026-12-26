@@ -135,6 +135,7 @@ NpTestScene np_test_scene(uint8_t face, NpTestLayout layout, NpTestState state)
                                   .position_ms = POSITION_MS,
                                   .duration_ms = DURATION_MS,
                                   .volume = VOLUME};
+    static const uint8_t LOUDNESS[NP_FACE_LOUDNESS_COUNT] = {200, 90, 30, 255};
     scene.frame = (NowPlayingFrame){.song = TITLES[0],
                                     .artist = "The Long Way Home",
                                     .album = "Analog Hours",
@@ -148,6 +149,7 @@ NpTestScene np_test_scene(uint8_t face, NpTestLayout layout, NpTestState state)
                                     .text_ms = TEXT_MS,
                                     .shown_ms = POSITION_MS,
                                     .tick = POSITION_MS / TICK_MS,
+                                    .loudness = LOUDNESS,
                                     .playing = true};
     const ThemeColors *chrome;
     (void)np_test_scene_code(face, &scene.frame.scene, &chrome);

@@ -338,7 +338,7 @@ if badge != none {
 let bx = wide ? px + 222 : cx - 25
 let by = wide ? cy : py + 136
 repeat stick from 0 to 6 {
-    let tall = playing ? 6 + abs(sin(tick * (29 + stick * 6) + stick * 70)) * 26 / 255 : 4
+    let tall = playing ? 4 + loudness(5 - stick) * 28 / 255 : 4
     rounded(bx + stick * 9, by - tall / 2, 5, tall, 2, HOT)
 }
 let tx = wide ? px + 76 : x + 8

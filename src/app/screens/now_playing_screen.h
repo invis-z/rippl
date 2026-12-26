@@ -106,6 +106,8 @@ typedef struct NowPlayingScreen {
     char album[NOW_PLAYING_TEXT_CAPACITY];
     NowPlayingLyrics lyrics;
     bool sliding;
+    uint32_t heard_tick;
+    uint8_t loudness[NP_FACE_LOUDNESS_COUNT];
 } NowPlayingScreen;
 
 NowPlayingCommand now_playing_command_for(KeyEvent event, bool scrubbing);

@@ -30,6 +30,8 @@ enum {
     SAMPLE_RATE = 44100,
     SAMPLE_BITS = 16,
     BITRATE_KBPS = 912,
+    BEAT_MS = 600,
+    LOUD = 240,
     RED_SHIFT = 11,
     GREEN_SHIFT = 5,
     RED_MASK = 0x1F,
@@ -253,6 +255,8 @@ static void follow_playback(uint32_t elapsed_ms)
         }
     }
     fake_hal_audio_set_position(position_ms);
+    uint32_t since_beat = position_ms % BEAT_MS;
+    fake_hal_audio_set_loudness((uint8_t)(LOUD - since_beat * LOUD / BEAT_MS));
 }
 
 EMSCRIPTEN_KEEPALIVE void preview_step(uint32_t elapsed_ms)

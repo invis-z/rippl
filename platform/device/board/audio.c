@@ -18,6 +18,7 @@
 #include "device/track_limits.h"
 #include "device/wav_format.h"
 #include "dmac.h"
+#include "dsp/loudness.h"
 #include "gfx/pool.h"
 #include "hal/audio.h"
 #include "hal/clock.h"
@@ -35,6 +36,7 @@ enum {
     FILL_BUDGET_BYTES = 16384,
     IDLE_SHUTDOWN_MS = 3000,
     PAUSE_REST_MS = 30000,
+    LOUDNESS_PER_SECOND = 10,
     AUDIO_CLOCK_MHZ = 200,
     SLOW_CLOCK_MHZ = 96,
     SLOW_CLOCK_MAX_RATE = 48000,
@@ -972,6 +974,19 @@ static HalAudioFormat format_of(AudioTrackInfo track)
             (TrackKind){track.codec, stream.bits_per_sample, track.long_prediction}),
         .bitrate_kbps = average_kbps(track.audio_bytes, stream.total_samples, stream.sample_rate),
     };
+}
+
+uint8_t hal_audio_loudness(void)
+{
+    uint32_t ahead = audio_engine_buffered(&engine, consumed);
+    uint32_t wanted = audio_engine_rate(&engine) / LOUDNESS_PER_SECOND;
+    if (!transferring || ahead > RING_FRAMES) {
+        return 0;
+    }
+    return loudness_of((LoudnessSpan){.words = ring(),
+                                      .frames = RING_FRAMES,
+                                      .from = consumed,
+                                      .count = ahead < wanted ? ahead : wanted});
 }
 
 static bool output_idle(void)

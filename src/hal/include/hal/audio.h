@@ -136,6 +136,7 @@ typedef bool (*HalEqualizerFitReader)(uint32_t slot, uint32_t key, uint32_t rate
 void hal_audio_set_equalizer_fits(HalEqualizerFitReader reader, uint32_t slot, uint32_t key);
 void hal_audio_set_word_output(bool words);
 bool hal_audio_word_output(void);
+uint8_t hal_audio_loudness(void);
 void hal_audio_allow_slow_clock(bool allowed);
 HalAudioStatus hal_audio_status(void);
 HalAudioStats hal_audio_stats(void);
