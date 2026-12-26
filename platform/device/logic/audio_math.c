@@ -28,3 +28,18 @@ uint32_t i2s_clock_register(uint32_t divider)
 {
     return divider << I2S_DIVIDER_SHIFT | I2S_FRAME_BITS;
 }
+
+bool audio_same_folder(const char *path, const char *other)
+{
+    while (*path != '\0' && *path == *other) {
+        path++;
+        other++;
+    }
+    while (*path != '\0' && *path != '/') {
+        path++;
+    }
+    while (*other != '\0' && *other != '/') {
+        other++;
+    }
+    return *path == '\0' && *other == '\0';
+}

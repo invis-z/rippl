@@ -25,6 +25,21 @@ static void the_i2s_clock_register_holds_the_divider(void)
     CHECK_EQUAL(0x00033F3Fu, i2s_clock_register(3));
 }
 
+static void tracks_in_one_folder_share_it(void)
+{
+    CHECK(audio_same_folder("/Music/Album/01.flac", "/Music/Album/02.flac"));
+    CHECK(audio_same_folder("/Music/Album/01.flac", "/Music/Album/01.flac"));
+    CHECK(audio_same_folder("/a.flac", "/b.mp3"));
+}
+
+static void tracks_in_other_folders_do_not(void)
+{
+    CHECK(!audio_same_folder("/Music/A/01.flac", "/Music/AB/01.flac"));
+    CHECK(!audio_same_folder("/Music/A/01.flac", "/Music/A/Disc 2/01.flac"));
+    CHECK(!audio_same_folder("/Music/A/Disc 2/01.flac", "/Music/A/01.flac"));
+    CHECK(!audio_same_folder("/Music/A/01.flac", "/Music/B/01.flac"));
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -32,6 +47,8 @@ int main(void)
         TEST_CASE(the_i2c_divider_follows_pclk),
         TEST_CASE(the_i2s_divider_rounds),
         TEST_CASE(the_i2s_clock_register_holds_the_divider),
+        TEST_CASE(tracks_in_one_folder_share_it),
+        TEST_CASE(tracks_in_other_folders_do_not),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

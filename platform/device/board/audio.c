@@ -640,13 +640,26 @@ static bool core1_restart_for(TrackProbe probe)
     return board_core1_needs_restart(core1_track(probe));
 }
 
+static bool clock_change_at_handover(void)
+{
+    uint32_t now = hal_system_clock_mhz();
+    if (clock_for(queued_light) == now) {
+        return false;
+    }
+    if (now < AUDIO_CLOCK_MHZ && (!queued_light || board_core1_equalizer_shapes())) {
+        return true;
+    }
+    const char *current = audio_engine_current_path(&engine);
+    return current == NULL || !audio_same_folder(current, queued_path);
+}
+
 static void follow_queue(void)
 {
     if (!engine_ready || queued_path[0] == '\0') {
         return;
     }
-    bool restart = stream_service == NULL && (clock_for(queued_light) != hal_system_clock_mhz() ||
-                                              core1_restart_for(queued_probe));
+    bool restart =
+        stream_service == NULL && (clock_change_at_handover() || core1_restart_for(queued_probe));
     audio_engine_queue_next(&engine, restart ? NULL : queued_path, queued_token);
     deferred = restart;
 }
