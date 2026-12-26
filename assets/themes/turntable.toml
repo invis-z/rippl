@@ -1,7 +1,27 @@
+id = "turntable"
 name = "Turntable"
 author = "Rippl"
 adapted_from = "hva314"
 description = "A record spinning on a walnut deck, the label turning with it and the tonearm crossing it as the queue plays"
+
+[names]
+da = "Pladespiller"
+de = "Plattenspieler"
+es = "Tocadiscos"
+fi = "Levysoitin"
+fr = "Platine vinyle"
+id = "Pemutar piringan hitam"
+it = "Giradischi"
+ja = "レコードプレーヤー"
+ko = "턴테이블"
+nl = "Platenspeler"
+no = "Platespiller"
+pl = "Gramofon"
+pt = "Gira-discos"
+ru = "Проигрыватель пластинок"
+sv = "Skivspelare"
+uk = "Програвач платівок"
+zh = "唱片机"
 
 [colors]
 background = "#301c10"

@@ -54,9 +54,11 @@ Typical sizes: 205 bytes with no icons; about 2,000 with every status and list i
 
 | Key | Meaning |
 |---|---|
-| `name` | 1 to 23 bytes. Required. The player lists the theme under it. `assets/lang/theme_names.json` holds the names of Rippl's own themes in other languages |
+| `id` | 1 to 23 small letters and digits, with `-` between words. The player's settings and the file on the player use it, so keep it when the name changes. Left out, it's made from the name: `Nuit d'été` gives `nuit-d-ete` |
+| `name` | The English name, 1 to 63 bytes without `/`. Required |
+| `names` | Names in other languages, by language code, 1 to 63 bytes each: `[names]`, then `de = "Nachteule"`. The player shows the one for its language, or else the English one |
 | `author` | Up to 40 characters |
-| `adapted_from` | Optional original author, up to 40 characters |
+| `adapted_from` | Optional original theme and author, such as `Cassette by hva314`, up to 40 characters |
 | `description` | Up to 120 characters |
 | `selection` | The box that draws the selected row: `selection`, `selection_flat`, `selection_outline` or any other box |
 | `cover_flow` | Cover Flow's stage is always black. `"theme"` (default) puts the theme's text colours on it; `"dark"` the dark look's, for light themes |

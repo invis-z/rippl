@@ -1,8 +1,10 @@
 import argparse
+import json
 import re
 import struct
 import sys
 import tomllib
+import unicodedata
 import zlib
 from pathlib import Path
 
@@ -12,7 +14,10 @@ MAGIC = b"RPTH"
 VERSION = 1
 HEADER_SIZE = 48
 CHECKED_FROM = 16
-NAME_SIZE = 24
+ID_SIZE = 24
+MOST_NAME_BYTES = 63
+NAMES_END = struct.Struct("<I4s")
+NAMES_MAGIC = b"RPTN"
 MAX_SIZE = 3072
 BOX_SIZE = 12
 OPAQUE = 15
@@ -22,7 +27,7 @@ ALL_EDGES = 15
 BYTE_FIELDS = ("border_width", "shine_height")
 BOX_KEYS = {"fill", "border", "shine", "ink", "border_width", "border_edges", "shine_height", "inset",
             "radius", "opacity"}
-THEME_KEYS = {"name", "author", "adapted_from", "description", "selection", "colors", "boxes",
+THEME_KEYS = {"id", "name", "names", "author", "adapted_from", "description", "selection", "colors", "boxes",
               "spacing", "icons", "wallpaper", "wallpaper_portrait", "now_playing",
               "now_playing_portrait", "accents", "cover_flow", "now_playing_scene",
               "home_art", "now_playing_first", "home_scene"}
@@ -69,6 +74,9 @@ HEX_DIGITS = "0123456789abcdef"
 ICON_LEVELS = ".123456789abcdef"
 ICON_PAIRS = (("battery", "battery_level"), ("battery_large", "battery_level_large"))
 CREDIT_LIMITS = {"author": 40, "adapted_from": 40, "description": 120}
+THEME_ID = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
+LANGUAGE_CODE = re.compile(r"[a-z]{2}")
+UNFIT_IN_NAMES = re.compile(r"[\x00-\x1f/]")
 HEX_COLOR = re.compile(r"^#([0-9a-fA-F]{6})$")
 ENTRY = re.compile(r"^THEME_(?:COLOR|BOX)\(\w+,\s*(\w+)\)\s*$")
 SPACING_ENTRY = re.compile(r"^THEME_SPACING\(\w+,\s*(\w+),\s*(\d+),\s*(\d+)\)\s*$")
@@ -249,11 +257,46 @@ def icon_section(table, icons, where):
     return count, entries + data
 
 
-def name_bytes(name, where):
-    encoded = name.encode("utf-8") if isinstance(name, str) else b""
-    if not encoded or len(encoded) >= NAME_SIZE:
-        raise ThemeError(f"{where}: the name needs 1 to {NAME_SIZE - 1} bytes of UTF-8")
-    return encoded.ljust(NAME_SIZE, b"\x00")
+def id_from(name):
+    plain = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode("ascii").lower()
+    short = re.sub(r"[^a-z0-9]+", "-", plain).strip("-")[:ID_SIZE - 1]
+    return short.strip("-") or "theme"
+
+
+def checked_name(name, what, where):
+    if (not isinstance(name, str) or not 1 <= len(name.encode("utf-8")) <= MOST_NAME_BYTES
+            or UNFIT_IN_NAMES.search(name)):
+        raise ThemeError(f"{where}: {what} needs 1 to {MOST_NAME_BYTES} bytes of UTF-8, "
+                         "without / or line breaks")
+    return name
+
+
+def names_of(theme, where):
+    names = {"en": checked_name(theme.get("name"), "the name", where)}
+    others = own_table(theme, "names", where)
+    for code in sorted(others):
+        if not LANGUAGE_CODE.fullmatch(code) or code == "en":
+            raise ThemeError(f"{where}: names has {code!r}, not the code of another language, like de")
+        names[code] = checked_name(others[code], f"the name for {code}", where)
+    return names
+
+
+def id_bytes(theme, where):
+    given = theme.get("id", id_from(theme["name"]))
+    if not isinstance(given, str) or len(given) >= ID_SIZE or not THEME_ID.fullmatch(given):
+        raise ThemeError(f"{where}: the id needs 1 to {ID_SIZE - 1} small letters and digits, "
+                         "with - between words")
+    return given.encode("ascii").ljust(ID_SIZE, b"\x00")
+
+
+def names_section(names):
+    text = json.dumps(names, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    return text + NAMES_END.pack(len(text), NAMES_MAGIC)
+
+
+def without_names(package):
+    size, magic = NAMES_END.unpack_from(package, len(package) - NAMES_END.size)
+    return package[:len(package) - NAMES_END.size - size] if magic == NAMES_MAGIC else package
 
 
 def check_keys(theme, where):
@@ -562,7 +605,8 @@ def pack(theme, base, colors, boxes, where="theme", spacing=(), icons=(),
     long_header = bool(assets) or any(count for count, _ in placed) or bool(accents) or flags
     body = struct.pack("<HHBBBB", len(colors), len(boxes), BOX_SIZE, boxes.index(selection),
                        len(spaces), icon_count)
-    body += name_bytes(theme.get("name"), where)
+    names = names_of(theme, where)
+    body += id_bytes(theme, where)
     body += bytes([len(assets), placed[0][0], placed[1][0], len(accents), flags, 0, 0, 0]
                   if long_header else [])
     body += b"".join(struct.pack("<H", rgb565(color_table[name], f"{where}: {name}"))
@@ -576,7 +620,7 @@ def pack(theme, base, colors, boxes, where="theme", spacing=(), icons=(),
                          f"{MAX_SIZE:,} the player keeps for them; make some icons smaller, or draw fewer")
     header_size = ASSET_HEADER_SIZE if long_header else HEADER_SIZE
     core = MAGIC + struct.pack("<BBHII", VERSION, 0, header_size, size, checksum(body)) + body
-    return core + b"".join(section for _, section, _ in assets)
+    return core + b"".join(section for _, section, _ in assets) + names_section(names)
 
 
 CHECKS = (
@@ -776,7 +820,7 @@ def write_builtin_c(path, packages, order):
     entries = []
     for name in order:
         if name in packages:
-            hex_bytes = ",".join(f"0x{byte:02x}" for byte in packages[name])
+            hex_bytes = ",".join(f"0x{byte:02x}" for byte in without_names(packages[name]))
             arrays.append(f"static const uint8_t THEME_{name}[] = {{{hex_bytes}}};\n")
             entries.append(f"    {{THEME_{name}, sizeof THEME_{name}}},\n")
         else:

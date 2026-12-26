@@ -1,7 +1,27 @@
+id = "dusk"
 name = "Dusk"
 author = "hva314"
 description = "Deep purple with a cyan selection"
 selection = "selection"
+
+[names]
+da = "Skumring"
+de = "Abenddämmerung"
+es = "Atardecer"
+fi = "Iltahämärä"
+fr = "Crépuscule"
+id = "Senja"
+it = "Crepuscolo"
+ja = "夕暮れ"
+ko = "황혼"
+nl = "Schemering"
+no = "Skumring"
+pl = "Zmierzch"
+pt = "Anoitecer"
+ru = "Сумерки"
+sv = "Skymning"
+uk = "Сутінки"
+zh = "暮色"
 
 [colors]
 background = "#181030"

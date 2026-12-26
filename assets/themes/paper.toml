@@ -1,8 +1,28 @@
+id = "paper"
 name = "Paper"
 author = "hva314"
 description = "Warm off-white with a brick-red selection"
 selection = "selection"
 cover_flow = "dark"
+
+[names]
+da = "Papir"
+de = "Papier"
+es = "Papel"
+fi = "Paperi"
+fr = "Papier"
+id = "Kertas"
+it = "Carta"
+ja = "紙"
+ko = "종이"
+nl = "Papier"
+no = "Papir"
+pl = "Papier"
+pt = "Papel"
+ru = "Бумага"
+sv = "Papper"
+uk = "Папір"
+zh = "纸张"
 
 [colors]
 background = "#f0e8d8"

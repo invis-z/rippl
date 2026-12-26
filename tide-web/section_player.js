@@ -2,25 +2,18 @@
   "use strict";
 
   const { pages } = root.RipplPage;
-  const { createPlayerBox, MOST_THEMES, MOST_STEM_BYTES } = root.RipplPlayerBox;
-  const { stemOf, encoder } = root.RipplThemeFile;
-  const { isTheme, nameIn } = root.RipplThemePack;
+  const { createPlayerBox, MOST_THEMES } = root.RipplPlayerBox;
+  const { stemOf } = root.RipplThemeFile;
+  const { isTheme, about } = root.RipplThemePack;
 
   function bytesOf(text) {
     return Uint8Array.from(atob(text), (letter) => letter.charCodeAt(0));
   }
 
-  function nameProblem(stem) {
-    if (encoder.encode(stem).length > MOST_STEM_BYTES) {
-      return `${stem}: the player shows names of up to ${MOST_STEM_BYTES} bytes.`;
-    }
-    return stem.includes("/") ? `${stem}: a theme's name can't have a / in it.` : "";
-  }
-
   function ourThemes() {
     return root.RipplPlayerOffers.themes.map(({ file }) => {
       const bytes = bytesOf(file);
-      return { stem: nameIn(bytes), bytes };
+      return { ...about(bytes), bytes };
     });
   }
 
@@ -33,17 +26,14 @@
     blocked: "",
     languages: [],
     themes: [],
+    titles: {},
   });
   const box = createPlayerBox(navigator.usb, state);
 
   async function sendTheme(bytes, fileName) {
-    const stem = nameIn(bytes) || fileName;
-    const problem = nameProblem(stem);
-    if (problem) {
-      return problem;
-    }
+    const { id } = about(bytes, fileName);
     await box.apply(
-      { themes: new Map([[stem, bytes]]) },
+      { themes: new Map([[id, bytes]]) },
       "The theme is on the player. Choose it under Settings, Display, Theme.",
     );
     return state.problem || state.done;
@@ -58,15 +48,15 @@
       const fresh = Vue.ref([]);
 
       const rows = Vue.computed(() => {
-        const known = files.value.map(({ stem }) => stem);
-        const others = state.themes.filter((stem) => !known.includes(stem));
-        return [...others.map((stem) => ({ stem })), ...files.value];
+        const known = files.value.map(({ id }) => id);
+        const others = state.themes.filter((id) => !known.includes(id));
+        return [...others.map((id) => ({ id, name: state.titles[id] })), ...files.value];
       });
       const changed = Vue.computed(() => {
         const differ = (wanted, there) =>
           wanted.length !== there.length || wanted.some((each) => !there.includes(each));
         return differ(languages.value, state.languages) || differ(themes.value, state.themes) ||
-          fresh.value.some((stem) => themes.value.includes(stem));
+          fresh.value.some((id) => themes.value.includes(id));
       });
 
       function reset() {
@@ -82,10 +72,10 @@
           code,
           bytesOf(own.find((each) => each.code === code).file),
         ]);
-        const kept = state.themes.filter((stem) => !fresh.value.includes(stem));
-        const packages = added(themes.value, kept).map((stem) => [
-          stem,
-          files.value.find((each) => each.stem === stem).bytes,
+        const kept = state.themes.filter((id) => !fresh.value.includes(id));
+        const packages = added(themes.value, kept).map((id) => [
+          id,
+          files.value.find((each) => each.id === id).bytes,
         ]);
         box.apply(
           {
@@ -105,19 +95,15 @@
         input.addEventListener("change", async () => {
           const [file] = input.files;
           const bytes = new Uint8Array(await file.arrayBuffer());
-          const whole = isTheme(bytes);
-          const stem = (whole && nameIn(bytes)) || stemOf(file.name);
-          state.problem = whole
-            ? nameProblem(stem)
-            : `${file.name} is damaged, or made for another version of Rippl.`;
-          if (state.problem === "") {
-            files.value = [
-              { stem, bytes },
-              ...files.value.filter((each) => each.stem !== stem),
-            ];
-            themes.value = [...themes.value.filter((each) => each !== stem), stem];
-            fresh.value = [...fresh.value, stem];
+          if (!isTheme(bytes)) {
+            state.problem = `${file.name} is damaged, or made for another version of Rippl.`;
+            return;
           }
+          state.problem = "";
+          const { id, name } = about(bytes, stemOf(file.name));
+          files.value = [{ id, name, bytes }, ...files.value.filter((each) => each.id !== id)];
+          themes.value = [...themes.value.filter((each) => each !== id), id];
+          fresh.value = [...fresh.value, id];
         });
         input.click();
       }
@@ -169,10 +155,10 @@
             <section>
               <h2>Themes</h2>
               <p class="hint">Dark, Light and High contrast are built in. The player shows up to {{ most }} more.</p>
-              <label v-for="theme in rows" :key="theme.stem" class="switch">
-                <span>{{ theme.stem }}</span>
-                <v-switch v-model="themes" :value="theme.stem" :disabled="state.busy"
-                  :aria-label="theme.stem"></v-switch></label>
+              <label v-for="theme in rows" :key="theme.id" class="switch">
+                <span>{{ theme.name }}</span>
+                <v-switch v-model="themes" :value="theme.id" :disabled="state.busy"
+                  :aria-label="theme.name"></v-switch></label>
               <v-btn variant="text" prepend-icon="add" :disabled="state.busy" @click="addFile()">Add a theme file</v-btn>
             </section>
           </div>

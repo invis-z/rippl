@@ -129,8 +129,26 @@
             set: (value) => editor.set([key], value === fallback ? null : value, null),
           });
         const boxes = Object.entries(words.boxes).map(([value, [title]]) => ({ value, title }));
+        const fits = (value) => {
+          const size = new TextEncoder().encode(value).length;
+          return (size > 0 && size <= 63 && !value.includes("/")) || "1 to 63 bytes, without /";
+        };
+        const names = Vue.computed(() => state.theme.names ?? {});
+        const others = root.RipplPlayerOffers.languageNames;
         return {
           name: text("name"),
+          id: Vue.computed({
+            get: () => editor.id(),
+            set: (value) => editor.set(["id"], value || null),
+          }),
+          names,
+          unnamed: Vue.computed(() => others.filter(({ code }) => names.value[code] === undefined)),
+          languageOf: (code) => others.find((each) => each.code === code)?.name ?? code,
+          setName: (code, value) => editor.set(["names", code], value),
+          fits,
+          fitsId: (value) =>
+            (/^[a-z0-9]+(-[a-z0-9]+)*$/.test(value) && value.length <= 23) ||
+            "Up to 23 small letters and digits, with - between words",
           author: text("author"),
           adapted: text("adapted_from"),
           description: text("description"),
@@ -143,13 +161,27 @@
             { value: "theme", title: "The theme's colours" },
             { value: "dark", title: "The dark look, for light themes" },
           ],
-          bytes: (value) => new TextEncoder().encode(value).length <= 23 || "At most 23 bytes",
         };
       },
       template: `
         <h2>Theme</h2>
         <div class="form">
-          <v-text-field v-model="name" label="Name" :rules="[bytes]"></v-text-field>
+          <v-text-field v-model="name" label="Name" :rules="[fits]"></v-text-field>
+          <v-text-field v-model="id" label="Id" :rules="[fitsId]" persistent-hint
+            hint="The player knows the theme by it. Keep it when you change the name."></v-text-field>
+          <v-text-field v-for="(title, code) in names" :key="code" :model-value="title" :rules="[fits]"
+            :label="'Name in ' + languageOf(code)" append-icon="delete"
+            @click:append="setName(code, null)" @update:model-value="setName(code, $event)"></v-text-field>
+          <v-menu v-if="unnamed.length" max-height="360">
+            <template #activator="{ props }">
+              <v-btn v-bind="props" variant="text" prepend-icon="translate" class="start">Add a name in another
+                language</v-btn>
+            </template>
+            <v-list>
+              <v-list-item v-for="each in unnamed" :key="each.code" :title="each.name"
+                @click="setName(each.code, name || 'Name')"></v-list-item>
+            </v-list>
+          </v-menu>
           <v-text-field v-model="author" label="Author" maxlength="40"></v-text-field>
           <v-text-field v-model="adapted" label="Adapted from" maxlength="40"></v-text-field>
           <v-textarea v-model="description" label="Description" maxlength="120" counter="120" rows="2"

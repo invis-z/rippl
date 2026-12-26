@@ -1,3 +1,4 @@
+id = "capsule"
 name = "Capsule"
 author = "Rippl"
 adapted_from = "EchoPod"
@@ -5,6 +6,23 @@ description = "Warm paper and one black pill: the song, a round cover and dancin
 selection = "selection"
 cover_flow = "dark"
 now_playing_first = true
+
+[names]
+da = "Kapsel"
+de = "Kapsel"
+es = "Cápsula"
+fi = "Kapseli"
+id = "Kapsul"
+it = "Capsula"
+ja = "カプセル"
+ko = "캡슐"
+no = "Kapsel"
+pl = "Kapsułka"
+pt = "Cápsula"
+ru = "Капсула"
+sv = "Kapsel"
+uk = "Капсула"
+zh = "胶囊"
 
 [spacing]
 row_height = 28

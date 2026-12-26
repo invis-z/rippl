@@ -1,7 +1,6 @@
 (function (root) {
   "use strict";
 
-  const MOST_STEM_BYTES = 23;
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
 
@@ -11,17 +10,6 @@
 
   function stemOf(name) {
     return name.replace(/\.[^.]*$/, "");
-  }
-
-  function fileStem(name) {
-    let stem = name
-      .toLowerCase()
-      .replace(/[^\p{L}\p{N}]+/gu, "_")
-      .replace(/^_+|_+$/g, "");
-    while (encoder.encode(stem).length > MOST_STEM_BYTES) {
-      stem = stem.slice(0, -1);
-    }
-    return stem || "theme";
   }
 
   function expand(entries, unzip) {
@@ -54,7 +42,7 @@
     return new Map([[`${stem}.toml`, encoder.encode(text)], ...beside]);
   }
 
-  const file = { baseName, stemOf, fileStem, expand, sort, namesIn, sourceFiles, encoder, decoder };
+  const file = { baseName, stemOf, expand, sort, namesIn, sourceFiles, encoder, decoder };
   root.RipplThemeFile = file;
   if (typeof module !== "undefined" && module.exports) {
     module.exports = file;

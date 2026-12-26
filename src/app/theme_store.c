@@ -18,6 +18,7 @@ enum {
     FOLDER_BYTES = 7,
     CODE_BYTES = 2,
     SUFFIX_BYTES = 11,
+    TITLE_BYTES = 64,
     NO_BUILTIN = -1,
     SCENES_MOST_BYTES = 6144,
     WORD_BYTES = 4
@@ -36,7 +37,7 @@ typedef struct ThemeMemory {
     bool listed;
     uint8_t language;
     char names[THEME_STORE_FILES][THEME_PACKAGE_NAME_BYTES];
-    char titles[THEME_STORE_FILES][THEME_PACKAGE_NAME_BYTES];
+    char titles[THEME_STORE_FILES][TITLE_BYTES];
     const char *options[THEME_STORE_OPTIONS];
     ThemeIcons icons;
     ThemeAssets assets;
@@ -64,20 +65,10 @@ static ThemeMemory *memory(void)
     return size >= sizeof(ThemeMemory) ? block : NULL;
 }
 
-static void copy_name(char *target, const char *source, size_t length)
-{
-    bool ended = false;
-    for (size_t index = 0; index < THEME_PACKAGE_NAME_BYTES; index++) {
-        ended = ended || index >= length || source[index] == '\0';
-        target[index] = ended ? '\0' : source[index];
-    }
-}
-
-static size_t stem_length(const char *name, size_t folder)
+static size_t stem_length(const char *name, size_t folder, size_t capacity)
 {
     size_t length = strlen(name);
-    if (length <= folder + SUFFIX_BYTES ||
-        length - folder - SUFFIX_BYTES >= THEME_PACKAGE_NAME_BYTES ||
+    if (length <= folder + SUFFIX_BYTES || length - folder - SUFFIX_BYTES >= capacity ||
         memcmp(name, FOLDER, FOLDER_BYTES) != 0 ||
         memcmp(name + length - SUFFIX_BYTES, SUFFIX, SUFFIX_BYTES) != 0) {
         return 0;
@@ -135,18 +126,27 @@ static bool read_package(ThemeMemory *block, ThemeSource *source)
 {
     uint8_t *file = file_bytes();
     uint32_t held = source->size < THEME_PACKAGE_MAX_BYTES ? source->size : THEME_PACKAGE_MAX_BYTES;
-    bool read = file != NULL && theme_source_read(source, 0, file, held);
-    return read && decode(block, held);
+    char worn[THEME_PACKAGE_NAME_BYTES];
+    memcpy(worn, block->package.name, sizeof worn);
+    if (file == NULL || !theme_source_read(source, 0, file, held) || !decode(block, held)) {
+        return false;
+    }
+    if (source->builtin < 0) {
+        memcpy(block->package.name, worn, sizeof worn);
+    }
+    return true;
 }
 
 static bool read_file(ThemeMemory *block, const char *name)
 {
     ThemeSource source;
-    if (name[0] == '\0' || !open_file(name, &source) || !read_package(block, &source)) {
+    if (name[0] == '\0' || !open_file(name, &source)) {
         return false;
     }
-    copy_name(block->package.name, name, THEME_PACKAGE_NAME_BYTES - 1);
-    return true;
+    if (name != block->package.name) {
+        strlcpy(block->package.name, name, THEME_PACKAGE_NAME_BYTES);
+    }
+    return read_package(block, &source);
 }
 
 static bool read_builtin(ThemeMemory *block)
@@ -392,16 +392,20 @@ static void read_titles(ThemeMemory *block, uint32_t files_end)
     InternalFile link = {.next = files_end};
     char target[INTERNAL_FILE_NAME_CAPACITY];
     while (code[0] != '\0' && internal_files_next_link(&link, target)) {
-        size_t length = stem_length(link.name, FOLDER_BYTES + CODE_BYTES + 1);
-        size_t named = stem_length(target, FOLDER_BYTES);
-        if (length == 0 || named == 0 || memcmp(link.name + FOLDER_BYTES, code, CODE_BYTES) != 0 ||
-            link.name[FOLDER_BYTES + CODE_BYTES] != '/') {
+        const char *title = link.name + FOLDER_BYTES + CODE_BYTES + 1;
+        size_t length = stem_length(link.name, FOLDER_BYTES + CODE_BYTES + 1, TITLE_BYTES);
+        size_t named = stem_length(target, FOLDER_BYTES, THEME_PACKAGE_NAME_BYTES);
+        bool own = memcmp(link.name + FOLDER_BYTES, code, CODE_BYTES) == 0;
+        if (length == 0 || named == 0 || title[-1] != '/' ||
+            (!own && memcmp(link.name + FOLDER_BYTES, "en", CODE_BYTES) != 0)) {
             continue;
         }
         target[FOLDER_BYTES + named] = '\0';
         for (int index = 0; index < block->count; index++) {
-            if (strcmp(block->names[index], target + FOLDER_BYTES) == 0) {
-                copy_name(block->titles[index], link.name + FOLDER_BYTES + CODE_BYTES + 1, length);
+            const char *name = block->names[index];
+            if (strcmp(name, target + FOLDER_BYTES) == 0 &&
+                (own || strcmp(name, block->titles[index]) == 0)) {
+                strlcpy(block->titles[index], title, length + 1);
             }
         }
     }
@@ -417,10 +421,10 @@ int theme_store_scan(void)
     block->count = 0;
     uint32_t files_end = 0;
     while (internal_files_next(&file)) {
-        size_t length = stem_length(file.name, FOLDER_BYTES);
+        size_t length = stem_length(file.name, FOLDER_BYTES, THEME_PACKAGE_NAME_BYTES);
         if (length > 0 && block->count < THEME_STORE_FILES) {
-            copy_name(block->names[block->count], file.name + FOLDER_BYTES, length);
-            copy_name(block->titles[block->count++], file.name + FOLDER_BYTES, length);
+            strlcpy(block->names[block->count], file.name + FOLDER_BYTES, length + 1);
+            strlcpy(block->titles[block->count++], file.name + FOLDER_BYTES, length + 1);
         }
         files_end = file.next;
     }

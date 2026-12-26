@@ -1,7 +1,27 @@
+id = "phosphor"
 name = "Phosphor"
 author = "hva314"
 description = "Green on black, like an old terminal"
 selection = "selection_flat"
+
+[names]
+da = "Fosforgrøn"
+de = "Leuchtgrün"
+es = "Verde fósforo"
+fi = "Fosforinvihreä"
+fr = "Vert phosphore"
+id = "Hijau fosfor"
+it = "Verde fosforo"
+ja = "蛍光グリーン"
+ko = "형광 녹색"
+nl = "Fosforgroen"
+no = "Fosforgrønn"
+pl = "Zielony fosfor"
+pt = "Verde-fósforo"
+ru = "Зелёный фосфор"
+sv = "Fosforgrön"
+uk = "Зелений фосфор"
+zh = "荧光绿"
 
 [colors]
 background = "#000c00"

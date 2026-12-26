@@ -1,3 +1,4 @@
+#include <stdio.h>
 #include <string.h>
 
 #include "check.h"
@@ -6,6 +7,7 @@
 #include "fake_hal.h"
 #include "gfx/text.h"
 #include "hal/audio.h"
+#include "internal_files.h"
 #include "settings/settings.h"
 #include "settings_screens.h"
 #include "theme_fixture.h"
@@ -335,6 +337,24 @@ static void a_chosen_theme_file_is_worn_named_and_remembered(void)
     CHECK_EQUAL(0, strcmp("Ember", decoded.theme_name));
 }
 
+static void a_long_name_is_shown_whole_and_a_longer_one_not_at_all(void)
+{
+    static const char LONG[] = "Кассетный плеер из 80-х, с радио........";
+    SettingsStore store;
+    uint32_t size = 0;
+    char path[INTERNAL_FILE_NAME_CAPACITY];
+    start_with_theme(&store, THEME_DARK);
+    theme_fixture_installed("ember.rippltheme", "ember.rippltheme", &size);
+    theme_fixture_installed("dark.rippltheme", "owl.rippltheme", &size);
+    snprintf(path, sizeof path, "themes/zh/%s.rippltheme", LONG);
+    fake_hal_add_internal_link(path, "themes/ember.rippltheme");
+    snprintf(path, sizeof path, "themes/zh/%sx.rippltheme", LONG);
+    fake_hal_add_internal_link(path, "themes/owl.rippltheme");
+    open_theme_choice();
+    CHECK_EQUAL(0, strcmp(LONG, screens.choice.config.options[THEME_COUNT]));
+    CHECK_EQUAL(0, strcmp("owl", screens.choice.config.options[THEME_COUNT + 1]));
+}
+
 static void theme_files_show_their_name_in_the_language(void)
 {
     SettingsStore store;
@@ -345,6 +365,7 @@ static void theme_files_show_their_name_in_the_language(void)
     fake_hal_add_internal_link("themes/de/Glut.rippltheme", "themes/Ember.rippltheme");
     fake_hal_add_internal_link("themes/zh/Gone.rippltheme", "themes/Fjord.rippltheme");
     fake_hal_add_internal_link("themes/zh/余烬.rippltheme", "themes/Ember.rippltheme");
+    fake_hal_add_internal_link("themes/en/Ember, warm.rippltheme", "themes/Ember.rippltheme");
     fake_hal_add_internal_link("themes/zh/notes.txt", "themes/Night Owl.rippltheme");
     open_theme_choice();
     CHECK_EQUAL(THEME_COUNT + 2, screens.choice.config.option_count);
@@ -357,7 +378,7 @@ static void theme_files_show_their_name_in_the_language(void)
     theme_store_start(THEME_DARK, store.settings.theme_name, LANGUAGE_GERMAN);
     CHECK_EQUAL(0, strcmp("Glut", screens.rows[0].value(screens.rows[0].context)));
     theme_store_start(THEME_DARK, store.settings.theme_name, LANGUAGE_FRENCH);
-    CHECK_EQUAL(0, strcmp("Ember", screens.rows[0].value(screens.rows[0].context)));
+    CHECK_EQUAL(0, strcmp("Ember, warm", screens.rows[0].value(screens.rows[0].context)));
 }
 
 static void a_theme_file_without_accents_hides_the_accent_row(void)
@@ -384,7 +405,7 @@ static void choosing_a_built_in_theme_takes_the_theme_file_off(void)
     choose_theme_option(THEME_COUNT);
     choose_theme_option(THEME_HIGH_CONTRAST);
     CHECK(!theme_store_own());
-    CHECK_EQUAL(0, strcmp("High Contrast", theme_store_package()->name));
+    CHECK_EQUAL(0, strcmp("high-contrast", theme_store_package()->name));
     CHECK_EQUAL(THEME_HIGH_CONTRAST, store.settings.options[OPTION_THEME]);
     CHECK_EQUAL(THEME_HIGH_CONTRAST, screens.choice.config.current(screens.choice.config.context));
     CHECK_EQUAL('\0', store.settings.theme_name[0]);
@@ -521,6 +542,7 @@ int main(void)
         TEST_CASE(a_card_without_a_themes_folder_lists_only_the_built_in_themes),
         TEST_CASE(a_chosen_theme_file_is_worn_named_and_remembered),
         TEST_CASE(theme_files_show_their_name_in_the_language),
+        TEST_CASE(a_long_name_is_shown_whole_and_a_longer_one_not_at_all),
         TEST_CASE(a_theme_file_without_accents_hides_the_accent_row),
         TEST_CASE(choosing_a_built_in_theme_takes_the_theme_file_off),
         TEST_CASE(a_damaged_theme_file_is_not_worn),

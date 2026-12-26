@@ -43,7 +43,7 @@ Every path is on the microSD card.
 The eMMC's user volume holds one plain ustar tar file from its first block, with no file system around it, and the rest is trimmed. Tide writes it over the [USB channel](hardware.md#usb) and the player only reads it.
 
 - The player uses each header's name (up to 99 bytes, no prefix), size, checksum, type `0` and `ustar` magic, and ignores the rest except the links below. The first header that isn't valid ends the list.
-- A theme's file name is its normal name. After all the files, hard links (type `1`) name themes in other languages: `themes/zh/唱片机.rippltheme` links to `themes/Turntable.rippltheme`. The player shows the link for its language, or the file name when there's none, and always remembers a theme by its file name. Tide writes links only for the languages on the player, new with every change, from `assets/lang/theme_names.json`.
+- A theme's file name is its id. After all the files, hard links (type `1`) give its names: `themes/en/Turntable.rippltheme` and `themes/zh/唱片机.rippltheme` link to `themes/turntable.rippltheme`. The player shows the link for its language, or else the English one, or else the id, and always remembers a theme by its id. A name takes up to 63 bytes; a longer one is ignored. Tide writes links only for the languages on the player, new with every change, from the names in the theme files.
 - The files carry their own CRC-32, so the tar adds none.
 - To change anything, Tide reads the files, clears the first 2 KB, writes everything after them, and writes the first 2 KB last. A cut-off change leaves no files, never half of one. Then the player reloads its theme, and Tide trims what the old files leave behind.
 
@@ -294,8 +294,9 @@ Theme files live in internal storage; built-in themes use the same format embedd
 | 0 | 8 | header | `RPTH`, `version = 1`, `flags = 0`, `extra = header_bytes` (`48` or `56`) |
 | 8 | 4 | `u32` | `head_bytes` (size of checked head: header, tables and icons; ≤ 3,072) |
 | 12 | 4 | `u32` | IEEE CRC-32 over checked head bytes `16 .. head_bytes - 1` |
-| 16 | … | head | Colour, box, spacing, accent, icon and asset counts, selection box, 24 B name, theme flags (bit 0: dark Cover Flow, bit 1: no Home art, bit 2: Now Playing first), RGB565 colours, 12 B boxes, spacings, layouts, accents, asset table and icon masks |
+| 16 | … | head | Colour, box, spacing, accent, icon and asset counts, selection box, 24 B id, theme flags (bit 0: dark Cover Flow, bit 1: no Home art, bit 2: Now Playing first), RGB565 colours, 12 B boxes, spacings, layouts, accents, asset table and icon masks |
 | `head_bytes` | … | assets | Wallpapers (16-colour, 4 bpp) and compiled scenes, each carrying its own IEEE CRC-32 |
+| after the assets | … | names | The names by language code as JSON, `{"en":"Turntable","zh":"唱片机"}`, its size as `u32` and `RPTN`. Only Tide reads them |
 
 Asset kinds:
 

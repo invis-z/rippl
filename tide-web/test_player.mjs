@@ -17,7 +17,7 @@ const channel = await require(process.env.RIPPL_CHANNEL_JS)();
 
 const german = Uint8Array.from({ length: 15000 }, (_, at) => at);
 const theme = new Uint8Array(200000).fill(7);
-const THEME = "themes/Night Owl.rippltheme";
+const THEME = "themes/night-owl.rippltheme";
 const GERMAN = "languages/de.bin";
 const EMPTY = {
   busy: false,
@@ -28,38 +28,42 @@ const EMPTY = {
   blocked: "",
   languages: [],
   themes: [],
+  titles: {},
 };
+
+function named(bytes, names) {
+  const text = Buffer.from(JSON.stringify(names));
+  const size = Buffer.alloc(4);
+  size.writeUInt32LE(text.length);
+  return new Uint8Array(Buffer.concat([bytes, text, size, Buffer.from("RPTN")]));
+}
 
 const boxed = (device) => createPlayerBox(new FakeUsb(device), { ...EMPTY });
 
 test("the tar file is the one Tide writes, with links for theme names", () => {
   const folder = mkdtempSync(join(tmpdir(), "rippl-"));
   try {
-    const files = new Map([[THEME, theme], [GERMAN, german], ["themes/ä.rippltheme", new Uint8Array(512)]]);
+    const night = named(theme, { en: "Night Owl", zh: "夜猫子", de: "Nachteule", fr: "Hibou" });
+    const files = new Map([
+      [THEME, night],
+      [GERMAN, german],
+      ["themes/a-b.rippltheme", named(new Uint8Array(512), { en: "Ä b", de: "Zwei" })],
+      ["themes/old.rippltheme", new Uint8Array(512)],
+    ]);
     [...files.values()].forEach((bytes, index) => writeFileSync(join(folder, String(index)), bytes));
-    const themeNames = {
-      builtin: ["en", "zh"],
-      names: {
-        zh: { "Night Owl": "夜猫子", Gone: "没有" },
-        de: { ä: "Ä", "Night Owl": "Nachteule" },
-        fr: { "Night Owl": "Hibou" },
-      },
-    };
     const script = `
-import json, sys
+import sys
 from pathlib import Path
-tools, wanted, folder, *names = sys.argv[1:]
+tools, folder, *names = sys.argv[1:]
 sys.path.insert(0, tools)
-from tide import player_files, theme_names
-theme_names.names = lambda: json.loads(wanted)
+from tide import player_files
 files = {name: (Path(folder) / str(index)).read_bytes() for index, name in enumerate(names)}
 sys.stdout.buffer.write(player_files.packed(files))`;
     const tools = fileURLToPath(new URL("../tools", import.meta.url));
-    const wanted = JSON.stringify(themeNames.names);
-    const expected = execFileSync(process.env.RIPPL_PYTHON, ["-c", script, tools, wanted, folder, ...files.keys()], {
+    const expected = execFileSync(process.env.RIPPL_PYTHON, ["-c", script, tools, folder, ...files.keys()], {
       maxBuffer: 1 << 24,
     });
-    assert.ok(expected.equals(Buffer.from(pack(files, themeNames))));
+    assert.ok(expected.equals(Buffer.from(pack(files, ["en", "zh"]))));
   } finally {
     rmSync(folder, { recursive: true });
   }
@@ -73,7 +77,7 @@ test("files are added, replaced and removed, and the player lists them", async (
   assert.deepEqual(device.files(), { [GERMAN]: german.length, [THEME]: 3 });
   await change(player, new Map([[THEME, theme]]), [GERMAN]);
   assert.deepEqual(device.files(), { [THEME]: theme.length });
-  assert.deepEqual(await names(player), [THEME]);
+  assert.deepEqual(await names(player), { files: [THEME], titles: {} });
   assert.deepEqual((await read(player)).files.get(THEME), theme);
   await change(player, new Map(), [THEME]);
   assert.deepEqual(device.files(), {});
@@ -117,7 +121,7 @@ test("a damaged size ends the list", async () => {
   const sum = header.reduce((total, byte, index) => total + (index >= 148 && index < 156 ? 0x20 : byte), 0);
   header.set(new TextEncoder().encode(`${sum.toString(8).padStart(6, "0")}\0 `), 148);
   await player.write(0, bytes.slice(0, 64 * 1024));
-  assert.deepEqual(await names(player), [GERMAN]);
+  assert.deepEqual((await names(player)).files, [GERMAN]);
 });
 
 test("what was in the storage before is freed", async () => {
@@ -142,14 +146,17 @@ test("the clock is set with the computer's offset", async () => {
   assert.deepEqual([clock.getInt32(0, true), clock.getInt32(4, true)], [1_800_000_000, -330]);
 });
 
-test("the box connects, applies changes and replaces a theme of the same name", async () => {
+test("the box connects, applies changes and replaces a theme with the same id", async () => {
   const device = new FakeDevice(channel);
   const box = boxed(device);
-  assert.ok(await box.apply({ languages: new Map([["de", german]]), themes: new Map([["Night Owl", theme]]) }, "Done"));
+  const first = named(theme, { en: "Night Owl", de: "Nachteule" });
+  assert.ok(await box.apply({ languages: new Map([["de", german]]), themes: new Map([["night-owl", first]]) }, "Done"));
   assert.deepEqual([box.state.done, box.state.version], ["Done", "1.2.3"]);
-  assert.deepEqual([box.state.languages, box.state.themes], [["de"], ["Night Owl"]]);
-  await box.apply({ themes: new Map([["night owl", theme]]), without: ["de"] });
-  assert.deepEqual([box.state.languages, box.state.themes], [[], ["night owl"]]);
+  assert.deepEqual([box.state.languages, box.state.themes], [["de"], ["night-owl"]]);
+  assert.deepEqual(box.state.titles, { "night-owl": "Night Owl" });
+  await box.apply({ themes: new Map([["NIGHT-OWL", theme]]), without: ["de"] });
+  assert.deepEqual([box.state.languages, box.state.themes], [[], ["NIGHT-OWL"]]);
+  assert.deepEqual(box.state.titles, { "NIGHT-OWL": "NIGHT-OWL" });
 });
 
 for (const [mode, words] of [[1, /Eject it first/], [2, /sound card/]]) {

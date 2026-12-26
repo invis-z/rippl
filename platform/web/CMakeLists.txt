@@ -98,7 +98,7 @@ add_custom_command(
     DEPENDS ${RIPPL_LANGUAGE_PACK_FILES} rippl_language_packs rippl_themes
         ${CMAKE_BINARY_DIR}/themes/themes.stamp
         ${PROJECT_SOURCE_DIR}/tools/embed_player_files.py
-        ${PROJECT_SOURCE_DIR}/assets/lang/theme_names.json
+        ${PROJECT_SOURCE_DIR}/assets/lang/languages.json
     COMMENT "Embedding the languages and themes"
     VERBATIM
 )

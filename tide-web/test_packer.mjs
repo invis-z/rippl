@@ -8,7 +8,7 @@ import { python, randomFrom } from "./beside_python.mjs";
 
 const require = createRequire(import.meta.url);
 const Packer = require("./packer.js");
-const { pack, ThemeError } = require("./theme_pack.js");
+const { pack, about, idFrom, namesIn, ThemeError } = require("./theme_pack.js");
 const { findings } = require("./theme_checks.js");
 const { compileScene, outline, SceneError } = require("./scene_compile.js");
 const { resized, paletteOf, dithered } = require("./picture.js");
@@ -48,7 +48,7 @@ for (const stem of themes) {
 }
 
 const ODD = [
-  null, true, false, -1, 0, 3, 40, 101, 300, "", "text", "#12345", "#a0b0c0", "all", "left", "Ünïcode ’",
+  null, true, false, -1, 0, 3, 40, 101, 300, "", "text", "#12345", "#a0b0c0", "all", "left", "Ünïcode ’", "a/b", "Ä & \"b\" \\", { de: "Ein Name", zh: "名" }, { en: "x" },
   [], ["top"], ["top", "left"], [1, 2], [1, 2, 3], ["..", "ff"], ["..", "f"], ["zz"], {}, { x: 1 }, { hide: true },
   { hide: false }, "let a = 1", { script: "end(" }, [{}], [{ name: "Ruby" }],
   [{ name: "Ruby", selection_background: "#102030", selection_top: "#000000", selection_shine: "#ffffff" }],
@@ -101,7 +101,7 @@ test("changed and broken themes give the same bytes or the same words as in Pyth
   const chance = randomFrom(7);
   const whole = themes.map((stem) => made.withScenes(read(source(stem)).theme));
   const extra = {
-    home_art: false, now_playing_first: true, cover_flow: "dark", author: "Me", selection: "selection_flat",
+    id: "my-id", names: { de: "Meins", zh: "我的" }, home_art: false, now_playing_first: true, cover_flow: "dark", author: "Me", selection: "selection_flat",
     wallpaper: { palette: ["#000000", "#ff8800"], rows: ["0101", "1010"] },
     now_playing: { cover: { x: 4, y: 5, size: 60 }, title: { x: 80, y: 4, width: 90, align: "center" } },
     now_playing_portrait: { album: { hide: true } },
@@ -148,6 +148,19 @@ print(json.dumps(said))`,
   });
   assert.ok(packed > 200, String(packed));
   assert.ok(expected.filter((each) => each === null).length < 200);
+});
+
+test("a theme's id and names are found in its file", () => {
+  const { package: bytes } = packer().build('name = "Nuit d\'été"\n[names]\nzh = "夏夜"\n');
+  assert.deepEqual(about(bytes, "file"), {
+    id: "nuit-d-ete",
+    name: "Nuit d'été",
+  });
+  assert.deepEqual(namesIn(bytes), { en: "Nuit d'été", zh: "夏夜" });
+  const old = new Uint8Array(48);
+  old.set(new TextEncoder().encode("Cassette Player"), 24);
+  assert.deepEqual([namesIn(old), about(old, "x").id, about(new Uint8Array(48), "My File").id], [{ en: "Cassette Player" }, "cassette-player", "my-file"]);
+  assert.deepEqual(["磁带", "A".repeat(30), `${"a".repeat(22)} bc`].map(idFrom), ["theme", "a".repeat(23), "a".repeat(22)]);
 });
 
 test("scenes compile as in Python, whole, cut short and with parts swapped", () => {

@@ -8,8 +8,8 @@ A theme sets Rippl's colours, the shape of its rows and bars, its spacing, and o
 2. On the player, pick it in Settings → Display → Theme. Theme files come after the built-in themes.
 
 - The list shows up to 8 theme files, each under the name its author gave it. Renaming the file changes nothing.
-- Rippl's own themes have Chinese names too, shown when the player is in Chinese. Themes without a name in your language keep their own.
-- A theme installed again under the same name takes the place of the old one.
+- A theme can have names in several languages, as Rippl's own do. The player shows the one for its language, or else the English one.
+- The player knows a theme by its id. One with the same id takes the place of the old one, even when its name is new.
 - Accent colour lists the theme's own accents, and is hidden when it has none.
 - If the file is removed or damaged, the player goes back to the built-in theme used last.
 

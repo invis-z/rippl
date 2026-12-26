@@ -1,7 +1,17 @@
+id = "neon"
 name = "Neon"
 author = "hva314"
 description = "Black with a glowing pink outline"
 selection = "selection_outline"
+
+[names]
+es = "Neón"
+fr = "Néon"
+ja = "ネオン"
+ko = "네온"
+ru = "Неон"
+uk = "Неон"
+zh = "霓虹"
 
 [colors]
 background = "#000000"

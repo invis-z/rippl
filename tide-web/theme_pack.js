@@ -11,7 +11,13 @@
   const HEADER_SIZE = 48;
   const ASSET_HEADER_SIZE = 56;
   const CHECKED_FROM = 16;
-  const NAME_SIZE = 24;
+  const ID_SIZE = 24;
+  const MOST_NAME_BYTES = 63;
+  const NAMES_MAGIC = "RPTN";
+  const NAMES_END = 8;
+  const THEME_ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+  const LANGUAGE_CODE = /^[a-z]{2}$/;
+  const UNFIT_IN_NAMES = /[\x00-\x1f/]/;
   const MAX_SIZE = 3072;
   const BOX_SIZE = 12;
   const OPAQUE = 15;
@@ -23,7 +29,7 @@
     "opacity",
   ];
   const THEME_KEYS = [
-    "name", "author", "adapted_from", "description", "selection", "colors", "boxes", "spacing", "icons",
+    "id", "name", "names", "author", "adapted_from", "description", "selection", "colors", "boxes", "spacing", "icons",
     "wallpaper", "wallpaper_portrait", "now_playing", "now_playing_portrait", "accents", "cover_flow",
     "now_playing_scene", "home_art", "now_playing_first", "home_scene",
   ];
@@ -250,12 +256,49 @@
     return { count, bytes: join([...heads, ...masks.flatMap((mask) => (mask ? [mask.bytes] : []))]) };
   }
 
-  function nameBytes(name, where) {
-    const encoded = encoder.encode(isText(name) ? name : "");
-    if (encoded.length === 0 || encoded.length >= NAME_SIZE) {
-      throw new ThemeError(`${where}: the name needs 1 to ${NAME_SIZE - 1} bytes of UTF-8`);
+  function idFrom(name) {
+    const plain = name.normalize("NFKD").replace(/[^\x00-\x7f]/g, "").toLowerCase();
+    const short = plain.replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, ID_SIZE - 1);
+    return short.replace(/-+$/, "") || "theme";
+  }
+
+  function fits(name) {
+    const size = encoder.encode(name).length;
+    return size > 0 && size <= MOST_NAME_BYTES && !UNFIT_IN_NAMES.test(name);
+  }
+
+  function checkedName(name, what, where) {
+    if (!isText(name) || !fits(name)) {
+      throw new ThemeError(`${where}: ${what} needs 1 to ${MOST_NAME_BYTES} bytes of UTF-8, without / or line breaks`);
     }
-    return join([encoded, new Uint8Array(NAME_SIZE - encoded.length)]);
+    return name;
+  }
+
+  function namesOf(theme, where) {
+    const names = { en: checkedName(own(theme, "name"), "the name", where) };
+    const others = ownTable(theme, "names", where);
+    for (const code of Object.keys(others).sort()) {
+      if (!LANGUAGE_CODE.test(code) || code === "en") {
+        throw new ThemeError(`${where}: names has ${quoted(code)}, not the code of another language, like de`);
+      }
+      names[code] = checkedName(others[code], `the name for ${code}`, where);
+    }
+    return names;
+  }
+
+  function idBytes(theme, where) {
+    const given = own(theme, "id") ?? idFrom(own(theme, "name"));
+    if (typeof given !== "string" || given.length >= ID_SIZE || !THEME_ID.test(given)) {
+      throw new ThemeError(
+        `${where}: the id needs 1 to ${ID_SIZE - 1} small letters and digits, with - between words`,
+      );
+    }
+    return join([encoder.encode(given), new Uint8Array(ID_SIZE - given.length)]);
+  }
+
+  function namesSection(names) {
+    const text = encoder.encode(JSON.stringify(names));
+    return join([text, packed("I", text.length), encoder.encode(NAMES_MAGIC)]);
   }
 
   function checkKeys(theme, where) {
@@ -546,9 +589,10 @@
     const flags = flagsOf(theme, where);
     const counts = [assets.length, placed[0].length, placed[1].length, accents.length, flags];
     const long = counts.some((count) => count > 0);
+    const names = namesOf(theme, where);
     const body = join([
       packed("HHBBBB", colors.length, boxes.length, BOX_SIZE, boxes.indexOf(selection), spaces.length, icons.count),
-      nameBytes(own(theme, "name"), where),
+      idBytes(theme, where),
       Uint8Array.from(long ? [...counts, 0, 0, 0] : []),
       ...colors.map((name) => packed("H", shade(colorTable[name], `${where}: ${name}`))),
       ...boxes.map((name) => boxBytes(boxTable[name], colors, `${where}: box ${name}`)),
@@ -565,12 +609,36 @@
     }
     const checked = join([body, ...assetTable(assets, size), icons.bytes]);
     const header = packed("BBHII", VERSION, 0, long ? ASSET_HEADER_SIZE : HEADER_SIZE, size, crc32(checked));
-    return join([encoder.encode("RPTH"), header, checked, ...assets.map(({ bytes }) => bytes)]);
+    return join([encoder.encode("RPTH"), header, checked, ...assets.map(({ bytes }) => bytes), namesSection(names)]);
   }
 
-  function nameIn(bytes) {
-    const field = bytes.subarray(24, 48);
-    return new TextDecoder().decode(field.subarray(0, (field.indexOf(0) + 25) % 25));
+  function idIn(bytes) {
+    const field = bytes.subarray(24, 24 + ID_SIZE);
+    const end = field.indexOf(0);
+    return new TextDecoder().decode(end < 0 ? field : field.subarray(0, end));
+  }
+
+  function namesIn(bytes) {
+    const end = bytes.length - NAMES_END;
+    const text = new TextDecoder();
+    const size = end >= 0 ? viewOf(bytes).getUint32(end, true) : 0;
+    const inside = idIn(bytes);
+    let names = THEME_ID.test(inside) ? {} : { en: inside };
+    if (end >= size && text.decode(bytes.subarray(end + 4)) === NAMES_MAGIC) {
+      try {
+        names = JSON.parse(text.decode(bytes.subarray(end - size, end)));
+      } catch {
+        return {};
+      }
+    }
+    return Object.fromEntries(Object.entries(names).filter(([, name]) => fits(name)));
+  }
+
+  function about(bytes, fileName) {
+    const inside = idIn(bytes);
+    const names = namesIn(bytes);
+    const name = names.en ?? (inside || fileName);
+    return { id: THEME_ID.test(inside) ? inside : idFrom(name), name };
   }
 
   function isTheme(bytes) {
@@ -609,7 +677,9 @@
     assetMemory,
     formatOf,
     isTheme,
-    nameIn,
+    about,
+    idFrom,
+    namesIn,
     ownTable,
     pack,
   };

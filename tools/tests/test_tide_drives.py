@@ -1,4 +1,5 @@
 import json
+import struct
 import unittest
 
 from fake_player import FakeDevice, connect, stored
@@ -126,6 +127,13 @@ class LanguagesTest(CardTest):
         self.assertEqual([], device.writes)
 
 
+def named_theme(key, names):
+    head = bytes(8) + key.encode().ljust(24, b"\0")
+    text = json.dumps(names, ensure_ascii=False).encode()
+    return (themes.HEADER.pack(b"RPTH", 1, 0, 48, 48, themes.crc32(head)) + head + text
+            + struct.pack("<I4s", len(text), b"RPTN"))
+
+
 class ThemesTest(CardTest):
     def setUp(self):
         super().setUp()
@@ -136,25 +144,30 @@ class ThemesTest(CardTest):
         connect(self, FakeDevice())
 
     def test_themes_are_installed_listed_and_removed(self):
-        self.assertIn("Midnight", self.tide("themes", "install", self.file)[1])
-        self.assertEqual({"themes/Midnight.rippltheme": self.data}, stored())
+        self.assertIn("midnight", self.tide("themes", "install", self.file)[1])
+        self.assertEqual({"themes/midnight.rippltheme": self.data}, stored())
         self.assertIn("No theme files", self.tide("themes", "remove", "midnight")[1])
-        self.assertEqual(2, self.tide("themes", "remove", "Midnight")[0])
+        self.assertEqual(2, self.tide("themes", "remove", "midnight")[0])
 
-    def test_a_theme_goes_under_the_name_inside_it(self):
-        head = bytes(8) + "Cassette Player".encode().ljust(24, b"\0")
-        data = themes.HEADER.pack(b"RPTH", 1, 0, 48, 48, themes.crc32(head)) + head
-        path = self.root / "cassette_player.rippltheme"
+    def test_a_theme_goes_under_its_id_and_is_shown_by_name(self):
+        data = named_theme("tape-deck", {"en": "Tape Deck", "zh": "磁带机", "de": "Kassettendeck"})
+        path = self.root / "whatever.rippltheme"
         path.write_bytes(data)
-        self.assertIn("Cassette Player", self.tide("themes", "install", path)[1])
-        self.assertEqual({"themes/Cassette Player.rippltheme": data}, stored())
+        self.assertIn("Tape Deck", self.tide("themes", "install", path)[1])
+        self.assertEqual({"themes/tape-deck.rippltheme": data}, stored())
+        self.assertIn("Tape Deck", self.tide("themes")[1])
+
+    def test_a_theme_from_before_gets_its_id_from_its_name(self):
+        head = bytes(8) + "Nuit d'été".encode().ljust(24, b"\0")
+        path = self.root / "old.rippltheme"
+        path.write_bytes(themes.HEADER.pack(b"RPTH", 1, 0, 48, 48, themes.crc32(head)) + head)
+        self.tide("themes", "install", path)
+        self.assertEqual(["themes/nuit-d-ete.rippltheme"], list(stored()))
 
     def test_files_the_player_would_refuse_are_refused(self):
-        bad = (self.root / "Bad.rippltheme", self.root / ("n" * 24 + ".rippltheme"),
-               self.root / "theme.toml")
+        bad = (self.root / "Bad.rippltheme", self.root / "theme.toml")
         bad[0].write_bytes(self.data[:-1] + b"\1")
         bad[1].write_bytes(self.data)
-        bad[2].write_bytes(self.data)
         for path in bad:
             self.assertEqual(2, self.tide("themes", "install", self.file, path)[0])
         self.assertEqual({}, stored())
@@ -163,7 +176,7 @@ class ThemesTest(CardTest):
         self.tide("themes", "install", self.file)
         other = self.file.rename(self.root / "MIDNIGHT.rippltheme")
         self.tide("themes", "install", other)
-        self.assertEqual(["themes/MIDNIGHT.rippltheme"], list(stored()))
+        self.assertEqual(["themes/midnight.rippltheme"], list(stored()))
 
 
 if __name__ == "__main__":

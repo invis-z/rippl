@@ -1,7 +1,18 @@
+id = "mixtape"
 name = "Mixtape"
 author = "Rippl"
 adapted_from = "Cassette by hva314"
 description = "A tape in its shell, the reels turning while a track plays"
+
+[names]
+da = "Blandebånd"
+ja = "ミックステープ"
+ko = "믹스테이프"
+pl = "Składanka"
+ru = "Микстейп"
+sv = "Blandband"
+uk = "Мікстейп"
+zh = "混音带"
 
 [colors]
 background = "#181418"

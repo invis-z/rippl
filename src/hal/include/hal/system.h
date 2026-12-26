@@ -108,7 +108,7 @@ bool hal_system_fit_start(const EqualizerCurve *curve, uint32_t rate, const Equa
 HalFitState hal_system_fit_poll(EqualizerFit *candidate, bool *found);
 
 enum {
-    HAL_THEME_MEMORY_BYTES = 1536,
+    HAL_THEME_MEMORY_BYTES = 1792,
     HAL_THEME_ASSET_BYTES = 28224,
     HAL_THEME_FILE_BYTES = 3072
 };

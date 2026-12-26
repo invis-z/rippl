@@ -1,7 +1,8 @@
 (function (root) {
   "use strict";
 
-  const { fileStem, stemOf, expand, sort, sourceFiles, encoder, decoder } = root.RipplThemeFile;
+  const { idFrom } = root.RipplThemePack;
+  const { stemOf, expand, sort, sourceFiles, encoder, decoder } = root.RipplThemeFile;
   const TOGETHER_MS = 900;
   const MOST_STEPS = 200;
   const DRAFT = "rippl-theme-draft";
@@ -271,8 +272,12 @@
         }
       },
 
+      id() {
+        return String(state.theme.id ?? idFrom(String(state.theme.name ?? "")));
+      },
+
       stem() {
-        return state.stem || fileStem(String(state.theme.name ?? ""));
+        return state.stem || this.id().replaceAll("-", "_");
       },
 
       saveSource() {
@@ -285,7 +290,7 @@
       },
 
       download() {
-        save(`${this.stem()}.rippltheme`, state.package);
+        save(`${this.id()}.rippltheme`, state.package);
       },
     };
     return editor;

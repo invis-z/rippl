@@ -154,7 +154,7 @@ class ScreensTest(CardTest, unittest.IsolatedAsyncioTestCase):
             await pilot.pause()
             await pilot.press("ctrl+r")
             await self.settle(app, pilot)
-            self.assertEqual(["themes/Night.rippltheme"], list(stored()))
+            self.assertEqual(["themes/night.rippltheme"], list(stored()))
 
     async def test_a_drive_that_went_away_is_said(self):
         app = Tide()

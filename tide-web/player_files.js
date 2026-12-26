@@ -4,6 +4,9 @@
   const { Problem, BLOCK, CHUNK, encoder } =
     typeof module !== "undefined" && module.exports ? require("./player_link.js") : root.RipplPlayerLink;
 
+  const { namesIn } =
+    typeof module !== "undefined" && module.exports ? require("./theme_pack.js") : root.RipplThemePack;
+
   const MOST_NAME_BYTES = 99;
   const RECORD = 20 * BLOCK;
   const TRIM_BLOCKS = 0x10000;
@@ -60,25 +63,31 @@
       name: text(header, 0, 100),
       size,
       regular: header[TYPE_AT] === 0x30 || header[TYPE_AT] === 0,
+      target: header[TYPE_AT] === 0x31 ? text(header, TARGET_AT, 100) : null,
     };
   }
 
-  const inOrder = (names) => [...names].sort((first, second) => (first < second ? -1 : 1));
-
-  function linksTo(files, { builtin, names }) {
-    const there = (code) => builtin.includes(code) || files.has(`languages/${code}.bin`);
-    return inOrder(Object.keys(names))
-      .filter(there)
-      .flatMap((code) =>
-        inOrder(Object.keys(names[code]))
-          .map((name) => [`themes/${code}/${names[code][name]}.rippltheme`, `themes/${name}.rippltheme`])
-          .filter(([, target]) => files.has(target)),
-      );
+  function byCode(first, second) {
+    const [one, other] = [first, second].map((text) => Array.from(text, (letter) => letter.codePointAt(0)));
+    const at = one.findIndex((code, index) => code !== other[index]);
+    return at < 0 ? one.length - other.length : one[at] - (other[at] ?? -1);
   }
 
-  function pack(files, themeNames = root.RipplPlayerOffers?.themeNames ?? { builtin: [], names: {} }) {
+  const inOrder = (names) => [...names].sort(byCode);
+
+  function linksTo(files, builtin) {
+    const there = (code) => builtin.includes(code) || files.has(`languages/${code}.bin`);
+    const links = [...files].filter(([file]) => file.startsWith("themes/")).flatMap(([file, bytes]) =>
+      Object.entries(namesIn(bytes))
+        .filter(([code]) => there(code))
+        .map(([code, title]) => [`themes/${code}/${title}.rippltheme`, file]),
+    );
+    return links.sort(([one, first], [other, second]) => byCode(one, other) || byCode(first, second));
+  }
+
+  function pack(files, builtin = root.RipplPlayerOffers?.builtinLanguages ?? ["en"]) {
     const names = inOrder(files.keys());
-    const links = linksTo(files, themeNames);
+    const links = linksTo(files, builtin);
     const sizes = names.map((name) => BLOCK + roundUp(files.get(name).length, BLOCK));
     const used = sizes.reduce((sum, size) => sum + size, links.length * BLOCK);
     const bytes = new Uint8Array(roundUp(used + 2 * BLOCK, RECORD));
@@ -114,13 +123,16 @@
   }
 
   async function names(player) {
-    const found = [];
-    for await (const { name, regular } of members(player)) {
+    const files = [];
+    const titles = {};
+    for await (const { name, regular, target } of members(player)) {
       if (regular) {
-        found.push(name);
+        files.push(name);
+      } else if (target && name.startsWith("themes/en/")) {
+        titles[target] = name.slice("themes/en/".length, -".rippltheme".length);
       }
     }
-    return found;
+    return { files, titles };
   }
 
   async function contents(player, { at, size }) {

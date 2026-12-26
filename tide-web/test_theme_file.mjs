@@ -3,15 +3,9 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { fileStem, expand, sort, sourceFiles, encoder, decoder } = require("./theme_file.js");
+const { expand, sort, sourceFiles, encoder, decoder } = require("./theme_file.js");
 
 const entry = (name, text = "") => ({ name, bytes: encoder.encode(text) });
-
-test("a theme's name becomes a file name the player lists", () => {
-  assert.equal(fileStem("Deep Rosewood!"), "deep_rosewood");
-  assert.equal(fileStem("***"), "theme");
-  assert.ok(encoder.encode(fileStem("日本語のとても長いテーマの名前")).length <= 23);
-});
 
 test("files are told apart by their endings", () => {
   const { sources, packed, beside } = sort([

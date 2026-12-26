@@ -1,7 +1,27 @@
+id = "cassette-player"
 name = "Cassette Player"
 author = "Rippl"
 description = "A cassette's label and window, the hubs turning while a track plays"
 cover_flow = "dark"
+
+[names]
+da = "Kassettebåndspiller"
+de = "Kassettenspieler"
+es = "Reproductor de casetes"
+fi = "Kasettisoitin"
+fr = "Lecteur de cassettes"
+id = "Pemutar kaset"
+it = "Mangianastri"
+ja = "カセットプレーヤー"
+ko = "카세트 플레이어"
+nl = "Cassettespeler"
+no = "Kassettspiller"
+pl = "Odtwarzacz kasetowy"
+pt = "Leitor de cassetes"
+ru = "Кассетный плеер"
+sv = "Kassettbandspelare"
+uk = "Касетний плеєр"
+zh = "磁带随身听"
 
 [colors]
 background = "#eeece4"

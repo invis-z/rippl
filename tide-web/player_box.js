@@ -12,9 +12,8 @@
   const PACK = ".bin";
   const THEME = ".rippltheme";
   const MOST_THEMES = 8;
-  const MOST_STEM_BYTES = 23;
 
-  const themeFile = (stem) => `${THEMES}${stem}${THEME}`;
+  const themeFile = (id) => `${THEMES}${id}${THEME}`;
   const languageFile = (code) => `${LANGUAGES}${code}${PACK}`;
 
   function inside(name, folder, ending) {
@@ -23,10 +22,12 @@
       : [];
   }
 
-  function listed(found) {
+  function listed({ files, titles }) {
+    const themes = files.flatMap((name) => inside(name, THEMES, THEME));
     return {
-      languages: found.flatMap((name) => inside(name, LANGUAGES, PACK)),
-      themes: found.flatMap((name) => inside(name, THEMES, THEME)),
+      languages: files.flatMap((name) => inside(name, LANGUAGES, PACK)),
+      themes,
+      titles: Object.fromEntries(themes.map((id) => [id, titles[themeFile(id)] ?? id])),
     };
   }
 
@@ -37,10 +38,10 @@
   function planned(there, { languages = new Map(), themes = new Map(), without = [], gone = [] }) {
     const added = new Map([
       ...[...languages].map(([code, bytes]) => [languageFile(code), bytes]),
-      ...[...themes].map(([stem, bytes]) => [themeFile(stem), bytes]),
+      ...[...themes].map(([id, bytes]) => [themeFile(id), bytes]),
     ]);
     const replaced = there.themes.filter(
-      (stem) => gone.includes(stem) || [...themes.keys()].some((each) => sameTheme(each, stem)),
+      (id) => gone.includes(id) || [...themes.keys()].some((each) => sameTheme(each, id)),
     );
     return { added, removed: [...without.map(languageFile), ...replaced.map(themeFile)] };
   }
@@ -50,7 +51,7 @@
 
     function forget() {
       player = null;
-      Object.assign(state, { version: "", blocked: "", languages: [], themes: [] });
+      Object.assign(state, { version: "", blocked: "", languages: [], themes: [], titles: {} });
     }
 
     async function look() {
@@ -135,7 +136,7 @@
     };
   }
 
-  const box = { createPlayerBox, planned, listed, MOST_THEMES, MOST_STEM_BYTES };
+  const box = { createPlayerBox, planned, listed, MOST_THEMES };
   root.RipplPlayerBox = box;
   if (node) {
     module.exports = box;

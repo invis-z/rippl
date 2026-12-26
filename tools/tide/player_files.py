@@ -60,6 +60,15 @@ def names(player):
     return [member.name for member in members if member.isreg()]
 
 
+def titles(player):
+    """The English names of the themes on the player, by their files."""
+    files = opened(player)
+    members = members_of(files, player.blocks * BLOCK) if files else []
+    folder = f"{theme_names.FOLDER}en/"
+    return {member.linkname: member.name.removeprefix(folder).removesuffix(theme_names.SUFFIX)
+            for member in members if member.islnk() and member.name.startswith(folder)}
+
+
 def read(player):
     files = opened(player)
     members = members_of(files, player.blocks * BLOCK) if files else []

@@ -83,7 +83,7 @@ static void the_packed_dark_theme_holds_the_standard_boxes(void)
     CHECK(theme_package_decode(dark.bytes, dark.size, &package));
     CHECK(memcmp(&package.boxes, &THEME_STANDARD_BOXES, sizeof package.boxes) == 0);
     CHECK_EQUAL(THEME_BOX_SELECTION, package.selection);
-    CHECK(strcmp("Dark", package.name) == 0);
+    CHECK(strcmp("dark", package.name) == 0);
 }
 
 static void a_packed_theme_brings_its_name_colours_and_boxes(void)
@@ -91,7 +91,7 @@ static void a_packed_theme_brings_its_name_colours_and_boxes(void)
     Built ember = fixture("ember.rippltheme");
     ThemePackage package = defaults();
     CHECK(theme_package_decode(ember.bytes, ember.size, &package));
-    CHECK(strcmp("Ember", package.name) == 0);
+    CHECK(strcmp("ember", package.name) == 0);
     CHECK_EQUAL(COLOR_RGB(0x18, 0x12, 0x10), package.colors.background);
     CHECK_EQUAL(COLOR_RGB(0xf8, 0xa0, 0x30), package.colors.selection_top);
     CHECK_EQUAL(THEME_COLOR_SELECTION_TOP, package.boxes.selection.border);
@@ -514,7 +514,9 @@ static void the_packed_sample_brings_a_small_wallpaper_to_repeat(void)
     ThemePackageWallpaper tile = package.wallpapers[THEME_WALLPAPER_LANDSCAPE];
     CHECK_EQUAL(16, tile.width);
     CHECK_EQUAL(16, tile.height);
-    CHECK_EQUAL(ember.size, tile.offset + THEME_PACKAGE_PALETTE_BYTES + 8u * 16u);
+    uint32_t names = tile.offset + THEME_PACKAGE_PALETTE_BYTES + 8u * 16u;
+    CHECK_EQUAL('{', ember.bytes[names]);
+    CHECK_EQUAL(0, memcmp(ember.bytes + ember.size - 4, "RPTN", 4));
     CHECK_EQUAL(0, package.wallpapers[THEME_WALLPAPER_PORTRAIT].width);
     CHECK_EQUAL(22, package.icons[THEME_ICON_BATTERY].width);
 }

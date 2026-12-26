@@ -17,7 +17,7 @@ Build the page from the source ([building](../development/building.md#tide-for-t
 This works in Chrome, Edge and other browsers built on Chromium, on a computer. Connect the player with a data cable, leave it on, then press **Connect** and choose it. On Linux, add [Tide's rule](tide.md#connect-the-player) first.
 
 - **Set the clock** gives the player this computer's time and time zone.
-- Switch on the languages and themes you want on the player, switch off the others, then press **Apply**. A new language needs a restart of the player. **Add a theme file** takes a `.rippltheme` of your own, under the name inside it. Rippl's own themes get their Chinese names too.
+- Switch on the languages and themes you want on the player, switch off the others, then press **Apply**. A new language needs a restart of the player. **Add a theme file** takes a `.rippltheme` of your own. Themes get their names in the languages on the player.
 
 While the player is a drive or a sound card, only the clock can be set: eject the card, or hold ↩ on the player for a second, then connect again. If it's unplugged while files are being written, its languages and themes are gone, and you can apply them again.
 
@@ -41,7 +41,7 @@ This hasn't been tried with a player's card yet.
 The theme you're working on is kept in the browser, so it's still there when you come back.
 
 - **Save source** saves the `.toml`, as a `.zip` when the theme has pictures or scenes of its own. Keep it: it's what you edit later.
-- **Send to player** puts the theme on a [connected player](#player). It goes under the name in **Theme**, and replaces a theme of the same name.
+- **Send to player** puts the theme on a [connected player](#player). It replaces a theme with the same **Id**, set under **Theme**.
 - **Download theme** saves the `.rippltheme` for the player ([using a theme file](themes.md#using-a-theme-file)).
 
 ### The preview
@@ -65,7 +65,7 @@ The button at the top says **Ready**, or what's wrong: text that's hard to read,
 
 | Section | What's there |
 |---|---|
-| Theme | Name, author, description, and choices for Home and Cover Flow |
+| Theme | Name, its id and names in other languages, author, description, and choices for Home and Cover Flow |
 | Colours | The 16 colours, shown as the player shows them. Start from three colours or a picture, and the others are worked out so they're easy to read |
 | Accents | Up to eight colour choices for the selected row |
 | Boxes | The selected row, header, toast, scrollbar and progress bar: shading, border, corners |

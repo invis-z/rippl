@@ -18,11 +18,15 @@ def languages(root, packs):
             for language in listed["languages"] if not language.get("builtin")]
 
 
-def theme_names(root):
-    lang = root / "assets/lang"
-    listed = json.loads((lang / "languages.json").read_text(encoding="utf-8"))["languages"]
-    return {"builtin": [language["code"] for language in listed if language.get("builtin")],
-            "names": json.loads((lang / "theme_names.json").read_text(encoding="utf-8"))}
+def builtin_languages(root):
+    listed = json.loads((root / "assets/lang/languages.json").read_text(encoding="utf-8"))
+    return [language["code"] for language in listed["languages"] if language.get("builtin")]
+
+
+def language_names(root):
+    listed = json.loads((root / "assets/lang/languages.json").read_text(encoding="utf-8"))
+    return [{"code": language["code"], "name": language["name"]}
+            for language in listed["languages"] if language["code"] != "en"]
 
 
 def themes(folder, builtin):
@@ -41,7 +45,8 @@ def main():
     arguments = parser.parse_args()
     files = {"languages": languages(arguments.root, arguments.languages),
              "themes": themes(arguments.themes, arguments.builtin),
-             "themeNames": theme_names(arguments.root)}
+             "builtinLanguages": builtin_languages(arguments.root),
+             "languageNames": language_names(arguments.root)}
     arguments.output.parent.mkdir(parents=True, exist_ok=True)
     arguments.output.write_text(
         f"globalThis.RipplPlayerOffers = {json.dumps(files, ensure_ascii=False)};\n", encoding="utf-8")

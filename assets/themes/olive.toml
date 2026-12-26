@@ -1,8 +1,27 @@
+id = "olive"
 name = "Olive"
 author = "hva314"
 description = "Olive green, like an old handheld screen"
 selection = "selection_flat"
 cover_flow = "dark"
+
+[names]
+da = "Oliven"
+de = "Oliv"
+es = "Oliva"
+fi = "Oliivi"
+id = "Zaitun"
+it = "Oliva"
+ja = "オリーブ"
+ko = "올리브"
+nl = "Olijf"
+no = "Oliven"
+pl = "Oliwkowy"
+pt = "Verde-azeitona"
+ru = "Олива"
+sv = "Oliv"
+uk = "Олива"
+zh = "橄榄绿"
 
 [colors]
 background = "#b0bc68"

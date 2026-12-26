@@ -1,7 +1,20 @@
+id = "fjord"
 name = "Fjord"
 author = "hva314"
 description = "Cool slate blue"
 selection = "selection"
+
+[names]
+es = "Fiordo"
+fi = "Vuono"
+it = "Fiordo"
+ja = "フィヨルド"
+ko = "피오르"
+pl = "Fiord"
+pt = "Fiorde"
+ru = "Фьорд"
+uk = "Фіорд"
+zh = "峡湾"
 
 [colors]
 background = "#182028"

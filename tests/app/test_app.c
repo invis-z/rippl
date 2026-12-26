@@ -4402,7 +4402,11 @@ static void a_wallpaper_that_fails_its_check_leaves_the_plain_background(void)
     uint32_t size = 0;
     fake_hal_reset();
     uint8_t *bytes = theme_fixture_installed("ember.rippltheme", "Ember.rippltheme", &size);
-    bytes[size - 1] ^= 0x10;
+    uint32_t names = size - 1;
+    while (bytes[names] != '{') {
+        names--;
+    }
+    bytes[names - 1] ^= 0x10;
     remember_theme_file("Ember");
     now_ms = START_MS;
     fake_hal_set_milliseconds(now_ms);

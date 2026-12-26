@@ -38,7 +38,7 @@ The line at the bottom shows the command that does the same, to copy into a scri
 | Bookmarks | `tide bookmarks E:` |
 | EQ presets | `tide eq E:` |
 | Languages | `tide languages install de fr` or `remove de` |
-| Themes | `tide themes install turntable.rippltheme` or `remove Turntable` |
+| Themes | `tide themes install turntable.rippltheme` or `remove turntable` (its id) |
 | Player | `tide player --clock --rescan --mode storage` |
 | Update | `tide update RIPPL.UF2` |
 

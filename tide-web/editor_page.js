@@ -140,7 +140,7 @@
         editor.flush();
         const { package: bytes, error } = state;
         if (!error) {
-          state.message = await sendTheme(bytes, editor.stem());
+          state.message = await sendTheme(bytes, editor.id());
         }
       }
 
